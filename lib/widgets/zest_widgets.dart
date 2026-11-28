@@ -1,0 +1,642 @@
+import 'package:flutter/material.dart';
+
+import '../theme/zest.dart';
+
+/// Zest signature: an ink outline and a solid "lip" under the block.
+class ZBlock extends StatelessWidget {
+  const ZBlock({
+    super.key,
+    required this.child,
+    this.fill = Z.surface,
+    this.radius = 28,
+    this.padding = EdgeInsets.zero,
+    this.lip = 4,
+    this.border = 2,
+    this.onTap,
+    this.gradient,
+  });
+
+  final Widget child;
+  final Color fill;
+  final double radius;
+  final EdgeInsetsGeometry padding;
+  final double lip;
+  final double border;
+  final VoidCallback? onTap;
+  final Gradient? gradient;
+
+  @override
+  Widget build(BuildContext context) {
+    final box = Container(
+      padding: padding,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: gradient == null ? fill : null,
+        gradient: gradient,
+        borderRadius: BorderRadius.circular(radius),
+        border: Border.all(color: Z.ink, width: border),
+        boxShadow: lip > 0
+            ? [BoxShadow(color: Z.ink, offset: Offset(0, lip), blurRadius: 0)]
+            : null,
+      ),
+      child: child,
+    );
+    if (onTap == null) return box;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: box,
+    );
+  }
+}
+
+/// A page body: scrollable column with the usual bottom breathing room.
+class ZPage extends StatelessWidget {
+  const ZPage({super.key, required this.children});
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      bottom: false,
+      child: ListView(
+        padding: const EdgeInsets.only(bottom: 28),
+        children: children,
+      ),
+    );
+  }
+}
+
+/// Pill button with outline and lip.
+class ZButton extends StatelessWidget {
+  const ZButton({
+    super.key,
+    required this.label,
+    this.icon,
+    this.trailingIcon,
+    this.tone = ZTone.plain,
+    this.onTap,
+    this.block = true,
+    this.small = false,
+  });
+
+  final String label;
+  final IconData? icon;
+  final IconData? trailingIcon;
+  final ZTone tone;
+  final VoidCallback? onTap;
+  final bool block;
+  final bool small;
+
+  @override
+  Widget build(BuildContext context) {
+    final on = Z.on(tone);
+    final iconSize = small ? 15.0 : 18.0;
+    return ZBlock(
+      radius: 999,
+      lip: small ? 2 : 3,
+      fill: Z.fill(tone),
+      onTap: onTap ?? () {},
+      child: SizedBox(
+        height: small ? 34 : 52,
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: small ? 14 : 20),
+          child: Row(
+            mainAxisSize: block ? MainAxisSize.max : MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              if (icon != null) ...[
+                Icon(icon, size: iconSize, color: on),
+                const SizedBox(width: 8),
+              ],
+              Text(label,
+                  style: Z.text(small ? 13 : 15, w: FontWeight.w700, color: on)),
+              if (trailingIcon != null) ...[
+                const SizedBox(width: 8),
+                Icon(trailingIcon, size: iconSize, color: on),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Round icon button (42px) with outline and a small lip.
+class ZIconButton extends StatelessWidget {
+  const ZIconButton({
+    super.key,
+    required this.icon,
+    this.onTap,
+    this.size = 42,
+    this.tone = ZTone.plain,
+    this.iconSize = 19,
+    this.lip = 2,
+  });
+
+  final IconData icon;
+  final VoidCallback? onTap;
+  final double size;
+  final ZTone tone;
+  final double iconSize;
+  final double lip;
+
+  @override
+  Widget build(BuildContext context) {
+    return ZBlock(
+      radius: 999,
+      lip: lip,
+      fill: Z.fill(tone),
+      onTap: onTap ?? () {},
+      child: SizedBox(
+        width: size,
+        height: size,
+        child: Center(child: Icon(icon, size: iconSize, color: Z.on(tone))),
+      ),
+    );
+  }
+}
+
+/// Small pill label ("Suggested", "Pinned", "@alexchen").
+class ZBadge extends StatelessWidget {
+  const ZBadge(this.label, {super.key, this.fill = Z.secondarySoft, this.color = Z.onSecondarySoft, this.size = 11});
+  final String label;
+  final Color fill;
+  final Color color;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
+      decoration: BoxDecoration(
+        color: fill,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: Z.ink, width: 1.5),
+      ),
+      child: Text(label, style: Z.text(size, w: FontWeight.w800, color: color)),
+    );
+  }
+}
+
+/// Pressed-in text field with a label above.
+class ZField extends StatelessWidget {
+  const ZField({
+    super.key,
+    this.label,
+    required this.hint,
+    this.icon,
+    this.trailing,
+    this.obscure = false,
+    this.maxLines = 1,
+    this.helper,
+    this.controller,
+  });
+
+  final String? label;
+  final String hint;
+  final IconData? icon;
+  final IconData? trailing;
+  final bool obscure;
+  final int maxLines;
+  final String? helper;
+  final TextEditingController? controller;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (label != null) ...[
+          Text(label!, style: Z.text(12.5, w: FontWeight.w800)),
+          const SizedBox(height: 6),
+        ],
+        Container(
+          padding: EdgeInsets.symmetric(horizontal: 14, vertical: maxLines > 1 ? 12 : 0),
+          constraints: const BoxConstraints(minHeight: 50),
+          decoration: BoxDecoration(
+            color: Z.surface,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: Z.ink, width: 2),
+          ),
+          child: Row(
+            crossAxisAlignment:
+                maxLines > 1 ? CrossAxisAlignment.start : CrossAxisAlignment.center,
+            children: [
+              if (icon != null) ...[
+                Icon(icon, size: 18, color: Z.ink2),
+                const SizedBox(width: 10),
+              ],
+              Expanded(
+                child: TextField(
+                  controller: controller,
+                  obscureText: obscure,
+                  maxLines: maxLines,
+                  style: Z.text(14, w: FontWeight.w600),
+                  decoration: InputDecoration(
+                    isCollapsed: true,
+                    border: InputBorder.none,
+                    hintText: hint,
+                    hintStyle: Z.text(14, color: Z.ink3),
+                    contentPadding: const EdgeInsets.symmetric(vertical: 15),
+                  ),
+                ),
+              ),
+              if (trailing != null) Icon(trailing, size: 18, color: Z.ink2),
+            ],
+          ),
+        ),
+        if (helper != null) ...[
+          const SizedBox(height: 6),
+          Text(helper!, style: Z.text(11.5, color: Z.ink3)),
+        ],
+      ],
+    );
+  }
+}
+
+/// Toggle with outline.
+class ZSwitch extends StatelessWidget {
+  const ZSwitch({super.key, required this.value, required this.onChanged});
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: () => onChanged(!value),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        width: 52,
+        height: 30,
+        padding: const EdgeInsets.all(2),
+        alignment: value ? Alignment.centerRight : Alignment.centerLeft,
+        decoration: BoxDecoration(
+          color: value ? Z.primary : Z.primarySoft,
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: Z.ink, width: 2),
+        ),
+        child: Container(
+          width: 22,
+          height: 22,
+          decoration: BoxDecoration(
+            color: Z.surface,
+            shape: BoxShape.circle,
+            border: Border.all(color: Z.ink, width: 2),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Circular avatar placeholder (pastel fill + person glyph).
+class ZAvatar extends StatelessWidget {
+  const ZAvatar({super.key, this.size = 48, this.tone = 0});
+  final double size;
+  final int tone;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: Z.avatarFills[tone % Z.avatarFills.length],
+        shape: BoxShape.circle,
+        border: Border.all(color: Z.ink, width: size < 32 ? 1.5 : 2),
+      ),
+      child: Icon(Icons.person_outline, size: size * 0.55, color: Z.artInk),
+    );
+  }
+}
+
+/// Gradient image placeholder with an outline and a glyph.
+class ZMedia extends StatelessWidget {
+  const ZMedia({
+    super.key,
+    this.aspect = 16 / 9,
+    this.tone = 0,
+    this.icon = Icons.landscape_outlined,
+    this.radius = 20,
+    this.child,
+    this.height,
+  });
+
+  final double aspect;
+  final int tone;
+  final IconData icon;
+  final double radius;
+  final Widget? child;
+  final double? height;
+
+  @override
+  Widget build(BuildContext context) {
+    final box = Container(
+      decoration: BoxDecoration(
+        gradient: Z.artGradient(tone),
+        borderRadius: BorderRadius.circular(radius),
+        border: Border.all(color: Z.ink, width: 2),
+      ),
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          Icon(icon, size: 34, color: Z.artInk),
+          if (child != null) Positioned.fill(child: child!),
+        ],
+      ),
+    );
+    if (height != null) return SizedBox(height: height, child: box);
+    return AspectRatio(aspectRatio: aspect, child: box);
+  }
+}
+
+/// Brand mark: primary blob with a sparkle.
+class ZMark extends StatelessWidget {
+  const ZMark({super.key, this.size = 40});
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: const BoxDecoration(
+        color: Z.primary,
+        borderRadius: BorderRadius.only(
+          topLeft: Radius.circular(999),
+          topRight: Radius.circular(999),
+          bottomLeft: Radius.circular(999),
+          bottomRight: Radius.circular(14),
+        ),
+      ),
+      child: Icon(Icons.auto_awesome, size: size * 0.5, color: Z.onPrimary),
+    );
+  }
+}
+
+/// Dashed hairline used between list rows.
+class ZDash extends StatelessWidget {
+  const ZDash({super.key, this.color = Z.line});
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 1,
+      width: double.infinity,
+      child: CustomPaint(painter: _DashPainter(color)),
+    );
+  }
+}
+
+class _DashPainter extends CustomPainter {
+  _DashPainter(this.color);
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final p = Paint()
+      ..color = color
+      ..strokeWidth = 1.5;
+    double x = 0;
+    while (x < size.width) {
+      canvas.drawLine(Offset(x, 0), Offset(x + 5, 0), p);
+      x += 9;
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _DashPainter old) => old.color != color;
+}
+
+/// Screen title row. [large] = big display title with an orange underline
+/// (Explore, Settings, Profile); otherwise a compact bar.
+class ZHeader extends StatelessWidget {
+  const ZHeader({
+    super.key,
+    this.title,
+    this.titleWidget,
+    this.large = false,
+    this.showBack = false,
+    this.actions = const [],
+  });
+
+  final String? title;
+  final Widget? titleWidget;
+  final bool large;
+  final bool showBack;
+  final List<Widget> actions;
+
+  @override
+  Widget build(BuildContext context) {
+    final Widget heading = titleWidget ??
+        (large
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title ?? '', style: Z.display(36)),
+                  const SizedBox(height: 4),
+                  Transform.rotate(
+                    angle: -0.04,
+                    child: Container(
+                      width: 46,
+                      height: 7,
+                      decoration: BoxDecoration(
+                        color: Z.secondary,
+                        borderRadius: BorderRadius.circular(6),
+                        border: Border.all(color: Z.ink, width: 1.5),
+                      ),
+                    ),
+                  ),
+                ],
+              )
+            : Text(title ?? '', style: Z.display(20)));
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          if (showBack) ...[
+            ZIconButton(
+              icon: Icons.arrow_back,
+              onTap: () => Navigator.of(context).maybePop(),
+            ),
+            const SizedBox(width: 12),
+          ],
+          Expanded(child: Align(alignment: Alignment.centerLeft, child: heading)),
+          for (int i = 0; i < actions.length; i++) ...[
+            if (i > 0) const SizedBox(width: 8),
+            actions[i],
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Search pill (display only, like the wireframe).
+class ZSearch extends StatelessWidget {
+  const ZSearch({super.key, required this.hint, this.padding});
+  final String hint;
+  final EdgeInsetsGeometry? padding;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: padding ?? const EdgeInsets.fromLTRB(16, 4, 16, 8),
+      child: ZBlock(
+        radius: 999,
+        lip: 2,
+        padding: const EdgeInsets.fromLTRB(6, 6, 16, 6),
+        child: Row(
+          children: [
+            Container(
+              width: 30,
+              height: 30,
+              decoration: const BoxDecoration(color: Z.primary, shape: BoxShape.circle),
+              child: const Icon(Icons.search, size: 17, color: Z.onPrimary),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: TextField(
+                style: Z.text(13.5, w: FontWeight.w600),
+                decoration: InputDecoration(
+                  isCollapsed: true,
+                  border: InputBorder.none,
+                  hintText: hint,
+                  hintStyle: Z.text(13.5, w: FontWeight.w600, color: Z.ink3),
+                  contentPadding: const EdgeInsets.symmetric(vertical: 8),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Floating "add" button.
+class ZFab extends StatelessWidget {
+  const ZFab({super.key, required this.onTap});
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return ZBlock(
+      radius: 999,
+      lip: 3,
+      fill: Z.secondary,
+      onTap: onTap,
+      child: const SizedBox(
+        width: 54,
+        height: 54,
+        child: Icon(Icons.add, size: 26, color: Z.onSecondary),
+      ),
+    );
+  }
+}
+
+/// Bottom dock: Feed / Explore / Profile / Settings.
+class ZDock extends StatelessWidget {
+  const ZDock({super.key, required this.index, required this.onChanged});
+  final int index;
+  final ValueChanged<int> onChanged;
+
+  static const _items = <(IconData, String)>[
+    (Icons.movie_outlined, 'Feed'),
+    (Icons.explore_outlined, 'Explore'),
+    (Icons.person_outline, 'Profile'),
+    (Icons.settings_outlined, 'Settings'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return ZBlock(
+      radius: 999,
+      lip: 3,
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+      child: Row(
+        children: [
+          for (int i = 0; i < _items.length; i++)
+            Expanded(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => onChanged(i),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 46,
+                      height: 30,
+                      decoration: BoxDecoration(
+                        color: i == index ? Z.primary : Colors.transparent,
+                        borderRadius: BorderRadius.circular(999),
+                        border: i == index
+                            ? Border.all(color: Z.ink, width: 2)
+                            : null,
+                      ),
+                      child: Icon(
+                        _items[i].$1,
+                        size: 21,
+                        color: i == index ? Z.onPrimary : Z.ink3,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      _items[i].$2,
+                      style: Z.text(
+                        10.5,
+                        w: i == index ? FontWeight.w800 : FontWeight.w700,
+                        color: i == index ? Z.ink : Z.ink3,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Rounded-square icon tile used in settings, linked accounts, etc.
+class ZIconTile extends StatelessWidget {
+  const ZIconTile({super.key, required this.icon, this.tone = ZTone.primary, this.size = 38});
+  final IconData icon;
+  final ZTone tone;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: Z.fill(tone),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Z.ink, width: 2),
+      ),
+      child: Icon(icon, size: size * 0.5, color: Z.on(tone)),
+    );
+  }
+}
+
+/// Small soft chevron chip used at the end of list rows.
+class ZChevron extends StatelessWidget {
+  const ZChevron({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 28,
+      height: 28,
+      decoration: const BoxDecoration(color: Z.primarySoft, shape: BoxShape.circle),
+      child: const Icon(Icons.chevron_right, size: 17, color: Z.onPrimarySoft),
+    );
+  }
+}
