@@ -1,0 +1,30 @@
+import 'package:flutter/material.dart';
+import '../../../../../theme/zest.dart';
+import '../../../../../widgets/zest_widgets.dart';
+
+class AuthDivider extends StatelessWidget {
+  const AuthDivider({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        const Expanded(child: ZDash()),
+        Container(
+          margin: const EdgeInsets.symmetric(horizontal: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+          decoration: BoxDecoration(
+            color: Z.secondary,
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: Z.ink, width: 1.5),
+          ),
+          child: Text(
+            'or',
+            style: Z.text(11, w: FontWeight.w800, color: Z.onSecondary),
+          ),
+        ),
+        const Expanded(child: ZDash()),
+      ],
+    );
+  }
+}
