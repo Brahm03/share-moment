@@ -160,7 +160,11 @@ class ZIconButton extends StatelessWidget {
 
 /// Small pill label ("Suggested", "Pinned", "@alexchen").
 class ZBadge extends StatelessWidget {
-  const ZBadge(this.label, {super.key, this.fill = Z.secondarySoft, this.color = Z.onSecondarySoft, this.size = 11});
+  const ZBadge(this.label,
+      {super.key,
+      this.fill = Z.secondarySoft,
+      this.color = Z.onSecondarySoft,
+      this.size = 11});
   final String label;
   final Color fill;
   final Color color;
@@ -192,6 +196,10 @@ class ZField extends StatelessWidget {
     this.maxLines = 1,
     this.helper,
     this.controller,
+    this.onTrailingTap,
+    this.errorText,
+    this.keyboardType,
+    this.textInputAction,
   });
 
   final String? label;
@@ -202,6 +210,10 @@ class ZField extends StatelessWidget {
   final int maxLines;
   final String? helper;
   final TextEditingController? controller;
+  final VoidCallback? onTrailingTap;
+  final String? errorText;
+  final TextInputType? keyboardType;
+  final TextInputAction? textInputAction;
 
   @override
   Widget build(BuildContext context) {
@@ -213,12 +225,16 @@ class ZField extends StatelessWidget {
           const SizedBox(height: 6),
         ],
         Container(
-          padding: EdgeInsets.symmetric(horizontal: 14, vertical: maxLines > 1 ? 12 : 0),
+          padding: EdgeInsets.symmetric(
+              horizontal: 14, vertical: maxLines > 1 ? 12 : 0),
           constraints: const BoxConstraints(minHeight: 50),
           decoration: BoxDecoration(
             color: Z.surface,
             borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: Z.ink, width: 2),
+            border: Border.all(
+              color: errorText != null ? Z.danger : Z.ink,
+              width: 2,
+            ),
           ),
           child: Row(
             crossAxisAlignment:
@@ -233,6 +249,8 @@ class ZField extends StatelessWidget {
                   controller: controller,
                   obscureText: obscure,
                   maxLines: maxLines,
+                  keyboardType: keyboardType,
+                  textInputAction: textInputAction,
                   style: Z.text(14, w: FontWeight.w600),
                   decoration: InputDecoration(
                     isCollapsed: true,
@@ -243,11 +261,22 @@ class ZField extends StatelessWidget {
                   ),
                 ),
               ),
-              if (trailing != null) Icon(trailing, size: 18, color: Z.ink2),
+              if (trailing != null)
+                onTrailingTap != null
+                    ? GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: onTrailingTap,
+                        child: Icon(trailing, size: 18, color: Z.ink2),
+                      )
+                    : Icon(trailing, size: 18, color: Z.ink2),
             ],
           ),
         ),
-        if (helper != null) ...[
+        if (errorText != null) ...[
+          const SizedBox(height: 6),
+          Text(errorText!,
+              style: Z.text(11.5, w: FontWeight.w700, color: Z.danger)),
+        ] else if (helper != null) ...[
           const SizedBox(height: 6),
           Text(helper!, style: Z.text(11.5, color: Z.ink3)),
         ],
@@ -496,7 +525,8 @@ class ZSearch extends StatelessWidget {
             Container(
               width: 30,
               height: 30,
-              decoration: const BoxDecoration(color: Z.primary, shape: BoxShape.circle),
+              decoration:
+                  const BoxDecoration(color: Z.primary, shape: BoxShape.circle),
               child: const Icon(Icons.search, size: 17, color: Z.onPrimary),
             ),
             const SizedBox(width: 10),
@@ -606,7 +636,11 @@ class ZDock extends StatelessWidget {
 
 /// Rounded-square icon tile used in settings, linked accounts, etc.
 class ZIconTile extends StatelessWidget {
-  const ZIconTile({super.key, required this.icon, this.tone = ZTone.primary, this.size = 38});
+  const ZIconTile(
+      {super.key,
+      required this.icon,
+      this.tone = ZTone.primary,
+      this.size = 38});
   final IconData icon;
   final ZTone tone;
   final double size;
@@ -635,7 +669,8 @@ class ZChevron extends StatelessWidget {
     return Container(
       width: 28,
       height: 28,
-      decoration: const BoxDecoration(color: Z.primarySoft, shape: BoxShape.circle),
+      decoration:
+          const BoxDecoration(color: Z.primarySoft, shape: BoxShape.circle),
       child: const Icon(Icons.chevron_right, size: 17, color: Z.onPrimarySoft),
     );
   }

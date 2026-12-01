@@ -61,7 +61,7 @@ class _FeedScreenState extends State<FeedScreen> {
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
             itemCount: _tabs.length,
-            separatorBuilder: (_, __) => const SizedBox(width: 8),
+            separatorBuilder: (_, _) => const SizedBox(width: 8),
             itemBuilder: (_, i) => _TabPill(
               label: _tabs[i].$1,
               count: _tabs[i].$2,
