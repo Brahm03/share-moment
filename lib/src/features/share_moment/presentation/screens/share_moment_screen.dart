@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:share_moment/src/core/consts/theme/zest.dart';
 
-import '../theme/zest.dart';
-import '../widgets/zest_widgets.dart';
+import '../../../../../widgets/zest_widgets.dart';
 
 class ShareMomentScreen extends StatelessWidget {
   const ShareMomentScreen({super.key});

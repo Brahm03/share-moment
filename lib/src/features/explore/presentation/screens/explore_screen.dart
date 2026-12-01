@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:share_moment/src/core/consts/theme/zest.dart';
 
-import '../theme/zest.dart';
-import '../widgets/zest_widgets.dart';
-import 'creator_moment_screen.dart';
-import 'notifications_screen.dart';
+import '../../../../../widgets/zest_widgets.dart';
+import '../../../creator_moment/presentation/screens/creator_moment_screen.dart';
+import '../../../notification/presentation/screens/notifications_screen.dart';
 
 class ExploreScreen extends StatelessWidget {
   const ExploreScreen({super.key});

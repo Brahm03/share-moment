@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:share_moment/src/core/consts/theme/zest.dart';
 
-import '../theme/zest.dart';
 
 /// Zest signature: an ink outline and a solid "lip" under the block.
 class ZBlock extends StatelessWidget {

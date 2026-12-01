@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:share_moment/src/core/consts/theme/zest.dart';
 
-import '../theme/zest.dart';
-import '../widgets/post_card.dart';
-import '../widgets/zest_widgets.dart';
-import 'moment_view_screen.dart';
-import 'notifications_screen.dart';
+import '../../../../../widgets/post_card.dart';
+import '../../../../../widgets/zest_widgets.dart';
+import '../../../moment_view/presentation/screens/moment_view_screen.dart';
+import '../../../notification/presentation/screens/notifications_screen.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
@@ -79,13 +79,22 @@ class ProfileScreen extends StatelessWidget {
                       const ZBadge('@alexchen · Setlog Creator',
                           fill: Z.primarySoft, color: Z.onPrimarySoft, size: 11.5),
                       const SizedBox(height: 12),
-                      const Row(
+                       Row(
                         children: [
-                          Expanded(child: _Stat('45', 'Uploads', Z.primarySoft, Z.onPrimarySoft)),
+                          AnimatedContainer(
+                            duration:  Duration(milliseconds: 300),
+                            child: _Stat('45', 'Uploads', Z.primarySoft, Z.onPrimarySoft),
+                          ),
                           SizedBox(width: 8),
-                          Expanded(child: _Stat('1,420', 'Followers', Z.secondarySoft, Z.onSecondarySoft)),
+                          AnimatedContainer(
+                            duration: const Duration(milliseconds: 300),
+                            child: _Stat('1,420', 'Followers', Z.secondarySoft, Z.onSecondarySoft),
+                          ),
                           SizedBox(width: 8),
-                          Expanded(child: _Stat('310', 'Following', Z.tertiarySoft, Z.onTertiarySoft)),
+                          AnimatedContainer(
+                            duration: const Duration(milliseconds: 300),
+                            child: _Stat('310', 'Following', Z.tertiarySoft, Z.onTertiarySoft),
+                          ),
                         ],
                       ),
                     ],
@@ -164,7 +173,7 @@ class ProfileScreen extends StatelessWidget {
                                 style: Z.display(13)),
                             const SizedBox(height: 2),
                             Text(g.$2,
-                                maxLines: 2,
+                                maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: Z.text(10, w: FontWeight.w600, color: Z.ink2)),
                           ],

@@ -22,9 +22,9 @@ class MainApp extends StatelessWidget {
     return RepositoryProvider<AuthRepository>(
       create: (_) => AuthRepositoryImpl(authService: AuthService()),
       child: BlocProvider<AuthBloc>(
-        create: (context) => AuthBloc(
-          authRepository: context.read<AuthRepository>(),
-        )..add(const AuthStarted()),
+        create: (context) =>
+            AuthBloc(authRepository: context.read<AuthRepository>())
+              ..add(const AuthStarted()),
         child: MaterialApp(
           debugShowCheckedModeBanner: false,
           theme: Z.theme(),

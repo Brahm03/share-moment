@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../theme/zest.dart';
+import 'package:share_moment/src/core/consts/theme/zest.dart';
+
 import 'zest_widgets.dart';
 
 class CommentTile extends StatelessWidget {
@@ -38,19 +39,31 @@ class CommentTile extends StatelessWidget {
                   children: [
                     Text(author, style: Z.text(12, w: FontWeight.w800)),
                     const SizedBox(width: 6),
-                    Text(time, style: Z.text(11, w: FontWeight.w600, color: Z.ink3)),
+                    Text(
+                      time,
+                      style: Z.text(11, w: FontWeight.w600, color: Z.ink3),
+                    ),
                   ],
                 ),
                 const SizedBox(height: 2),
-                Text(text, style: Z.text(12.5, w: FontWeight.w500, height: 1.4)),
+                Text(
+                  text,
+                  style: Z.text(12.5, w: FontWeight.w500, height: 1.4),
+                ),
                 const SizedBox(height: 4),
                 Row(
                   children: [
                     const Icon(Icons.favorite_border, size: 13, color: Z.ink3),
                     const SizedBox(width: 4),
-                    Text('$likes', style: Z.text(11, w: FontWeight.w700, color: Z.ink3)),
+                    Text(
+                      '$likes',
+                      style: Z.text(11, w: FontWeight.w700, color: Z.ink3),
+                    ),
                     const SizedBox(width: 14),
-                    Text('Reply', style: Z.text(11, w: FontWeight.w800, color: Z.ink3)),
+                    Text(
+                      'Reply',
+                      style: Z.text(11, w: FontWeight.w800, color: Z.ink3),
+                    ),
                   ],
                 ),
               ],
