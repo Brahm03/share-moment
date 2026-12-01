@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:share_moment/screens/shell.dart';
+import 'package:share_moment/src/core/consts/theme/zest.dart';
 import 'package:share_moment/src/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:share_moment/src/features/auth/presentation/screens/sign_in_screen.dart';
-import 'package:share_moment/theme/zest.dart';
+import 'package:share_moment/src/features/main/presentation/screens/shell.dart';
 
 class AuthGate extends StatelessWidget {
   const AuthGate({super.key});

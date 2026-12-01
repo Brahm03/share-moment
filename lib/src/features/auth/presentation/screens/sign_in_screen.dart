@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:share_moment/src/core/consts/theme/zest.dart';
 import 'package:share_moment/src/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:share_moment/src/features/auth/presentation/screens/sign_up_screen.dart';
 import 'package:share_moment/src/features/auth/presentation/widget/auth_divider.dart';
 import 'package:share_moment/src/features/auth/presentation/widget/auth_header.dart';
 import 'package:share_moment/src/features/auth/presentation/widget/social_auth_section.dart';
-import 'package:share_moment/theme/zest.dart';
 import 'package:share_moment/widgets/zest_widgets.dart';
 
 class SignInScreen extends StatefulWidget {

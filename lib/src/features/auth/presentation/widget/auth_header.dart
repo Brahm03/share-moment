@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:share_moment/theme/zest.dart';
+import 'package:share_moment/src/core/consts/theme/zest.dart';
 import 'package:share_moment/widgets/zest_widgets.dart';
 
 class AuthHeader extends StatelessWidget {

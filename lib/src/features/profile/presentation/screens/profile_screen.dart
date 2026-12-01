@@ -1,3 +1,4 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
 
@@ -74,7 +75,7 @@ class ProfileScreen extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Alex Chen', style: Z.display(30)),
+                      Text(FirebaseAuth.instance.currentUser != null ? FirebaseAuth.instance.currentUser!.email ?? 'No email' : "No user", style: Z.display(30)),
                       const SizedBox(height: 8),
                       const ZBadge('@alexchen · Setlog Creator',
                           fill: Z.primarySoft, color: Z.onPrimarySoft, size: 11.5),
