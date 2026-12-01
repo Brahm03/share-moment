@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 
-import '../theme/zest.dart';
-import '../widgets/post_card.dart';
-import '../widgets/zest_widgets.dart';
-import 'moment_view_screen.dart';
-import 'notifications_screen.dart';
+import '../../../../../theme/zest.dart';
+import '../../../../../widgets/post_card.dart';
+import '../../../../../widgets/zest_widgets.dart';
+import '../../../moment_view/presentation/screens/moment_view_screen.dart';
+import '../../../notification/presentation/screens/notifications_screen.dart';
 
 class FeedScreen extends StatefulWidget {
   const FeedScreen({super.key});

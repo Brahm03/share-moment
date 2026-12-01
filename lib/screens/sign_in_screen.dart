@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/zest.dart';
 import '../widgets/zest_widgets.dart';
-import 'shell.dart';
+import '../src/features/main/presentation/screens/shell.dart';
 
 class SignInScreen extends StatelessWidget {
   const SignInScreen({super.key});

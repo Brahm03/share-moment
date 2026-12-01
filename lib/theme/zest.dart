@@ -1,3 +1,5 @@
+import 'dart:ui';
+
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -124,7 +126,7 @@ class Z {
         primary: primary,
         surface: surface,
       ),
-      textTheme: GoogleFonts.plusJakartaSansTextTheme(),
+      // textTheme: GoogleFonts.plusJakartaSansTextTheme(),
       splashFactory: NoSplash.splashFactory,
       highlightColor: Colors.transparent,
     );

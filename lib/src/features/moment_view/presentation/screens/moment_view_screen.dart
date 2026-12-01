@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
-import '../theme/zest.dart';
-import '../widgets/comment_tile.dart';
-import '../widgets/zest_widgets.dart';
+import '../../../../../theme/zest.dart';
+import '../../../../../widgets/comment_tile.dart';
+import '../../../../../widgets/zest_widgets.dart';
 
 /// Moment View (crew, related moments, comments, capture details).
 class MomentViewScreen extends StatelessWidget {
