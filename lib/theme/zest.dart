@@ -124,7 +124,6 @@ class Z {
         primary: primary,
         surface: surface,
       ),
-      textTheme: GoogleFonts.plusJakartaSansTextTheme(),
       splashFactory: NoSplash.splashFactory,
       highlightColor: Colors.transparent,
     );
