@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:share_moment/src/core/consts/theme/zest.dart';
 
-import '../../../../../theme/zest.dart';
 import '../../../../../widgets/comment_tile.dart';
 import '../../../../../widgets/zest_widgets.dart';
 

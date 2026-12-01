@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../theme/zest.dart';
+import 'package:share_moment/src/core/consts/theme/zest.dart';
+
 import 'zest_widgets.dart';
 
 /// A post: author row, text, media and a reaction bar.
@@ -55,10 +56,12 @@ class PostCard extends StatelessWidget {
                     Row(
                       children: [
                         Flexible(
-                          child: Text(author,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: Z.text(13.5, w: FontWeight.w800)),
+                          child: Text(
+                            author,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Z.text(13.5, w: FontWeight.w800),
+                          ),
                         ),
                         if (badge != null) ...[
                           const SizedBox(width: 6),
@@ -66,10 +69,12 @@ class PostCard extends StatelessWidget {
                         ],
                       ],
                     ),
-                    Text('$byline · $time',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Z.text(11.5, w: FontWeight.w600, color: Z.ink3)),
+                    Text(
+                      '$byline · $time',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Z.text(11.5, w: FontWeight.w600, color: Z.ink3),
+                    ),
                   ],
                 ),
               ),
@@ -96,8 +101,14 @@ class PostCard extends StatelessWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(reactions ?? '', style: Z.text(11.5, w: FontWeight.w600, color: Z.ink3)),
-                Text(comments ?? '', style: Z.text(11.5, w: FontWeight.w600, color: Z.ink3)),
+                Text(
+                  reactions ?? '',
+                  style: Z.text(11.5, w: FontWeight.w600, color: Z.ink3),
+                ),
+                Text(
+                  comments ?? '',
+                  style: Z.text(11.5, w: FontWeight.w600, color: Z.ink3),
+                ),
               ],
             ),
           ],
@@ -110,7 +121,8 @@ class PostCard extends StatelessWidget {
               const SizedBox(width: 18),
               _Action(Icons.share_outlined, 'Share'),
               const Spacer(),
-              if (showFollow) const Icon(Icons.bookmark_border, size: 18, color: Z.ink),
+              if (showFollow)
+                const Icon(Icons.bookmark_border, size: 18, color: Z.ink),
             ],
           ),
         ],
@@ -130,7 +142,10 @@ class _Action extends StatelessWidget {
       children: [
         Icon(icon, size: 16, color: Z.ink2),
         const SizedBox(width: 5),
-        Text(label, style: Z.text(11.5, w: FontWeight.w700, color: Z.ink2)),
+        Text(
+          label,
+          style: Z.text(11.5, w: FontWeight.w700, color: Z.ink2),
+        ),
       ],
     );
   }

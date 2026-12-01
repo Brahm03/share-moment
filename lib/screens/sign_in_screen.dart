@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:share_moment/src/core/consts/theme/zest.dart';
 
-import '../theme/zest.dart';
+import 'package:share_moment/src/core/consts/theme/zest.dart';
+
 import '../widgets/zest_widgets.dart';
 import '../src/features/main/presentation/screens/shell.dart';
 
@@ -8,9 +10,8 @@ class SignInScreen extends StatelessWidget {
   const SignInScreen({super.key});
 
   void _enter(BuildContext context) {
-    Navigator.of(context).pushReplacement(
-      MaterialPageRoute(builder: (_) => const Shell()),
-    );
+    Navigator.of(context)
+        .pushReplacement(MaterialPageRoute(builder: (_) => const Shell()));
   }
 
   @override
@@ -30,7 +31,11 @@ class SignInScreen extends StatelessWidget {
                   const Positioned(
                     left: 6,
                     top: 14,
-                    child: Icon(Icons.star_rounded, size: 46, color: Z.secondary),
+                    child: Icon(
+                      Icons.star_rounded,
+                      size: 46,
+                      color: Z.secondary,
+                    ),
                   ),
                   Positioned(
                     right: 26,
@@ -39,7 +44,9 @@ class SignInScreen extends StatelessWidget {
                       width: 26,
                       height: 26,
                       decoration: const BoxDecoration(
-                          color: Z.tertiary, shape: BoxShape.circle),
+                        color: Z.tertiary,
+                        shape: BoxShape.circle,
+                      ),
                     ),
                   ),
                   const Positioned(
@@ -49,7 +56,10 @@ class SignInScreen extends StatelessWidget {
                   ),
                   Positioned(
                     top: 26,
-                    child: Transform.rotate(angle: -0.12, child: const ZMark(size: 76)),
+                    child: Transform.rotate(
+                      angle: -0.12,
+                      child: const ZMark(size: 76),
+                    ),
                   ),
                   Positioned(
                     bottom: 10,
@@ -57,13 +67,21 @@ class SignInScreen extends StatelessWidget {
                     right: 0,
                     child: Column(
                       children: [
-                        Text('Welcome to Setlog',
-                            textAlign: TextAlign.center, style: Z.display(32)),
+                        Text(
+                          'Welcome to Setlog',
+                          textAlign: TextAlign.center,
+                          style: Z.display(32),
+                        ),
                         const SizedBox(height: 8),
                         Text(
                           'Share moments through photos and short videos with friends',
                           textAlign: TextAlign.center,
-                          style: Z.text(13.5, w: FontWeight.w600, color: Z.ink2, height: 1.4),
+                          style: Z.text(
+                            13.5,
+                            w: FontWeight.w600,
+                            color: Z.ink2,
+                            height: 1.4,
+                          ),
                         ),
                       ],
                     ),
@@ -84,13 +102,19 @@ class SignInScreen extends StatelessWidget {
                 const Expanded(child: ZDash()),
                 Container(
                   margin: const EdgeInsets.symmetric(horizontal: 10),
-                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 9,
+                    vertical: 3,
+                  ),
                   decoration: BoxDecoration(
                     color: Z.secondary,
                     borderRadius: BorderRadius.circular(999),
                     border: Border.all(color: Z.ink, width: 1.5),
                   ),
-                  child: Text('or', style: Z.text(11, w: FontWeight.w800, color: Z.onSecondary)),
+                  child: Text(
+                    'or',
+                    style: Z.text(11, w: FontWeight.w800, color: Z.onSecondary),
+                  ),
                 ),
                 const Expanded(child: ZDash()),
               ],
@@ -127,8 +151,10 @@ class SignInScreen extends StatelessWidget {
             GestureDetector(
               onTap: () => _enter(context),
               child: Center(
-                child: Text('Already have an account? Sign in',
-                    style: Z.text(12.5, w: FontWeight.w700, color: Z.ink2)),
+                child: Text(
+                  'Already have an account? Sign in',
+                  style: Z.text(12.5, w: FontWeight.w700, color: Z.ink2),
+                ),
               ),
             ),
           ],

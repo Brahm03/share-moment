@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:share_moment/src/core/consts/theme/zest.dart';
 
-import '../../../../../theme/zest.dart';
 import '../../../../../widgets/post_card.dart';
 import '../../../../../widgets/zest_widgets.dart';
 import '../../../moment_view/presentation/screens/moment_view_screen.dart';
