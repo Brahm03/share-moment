@@ -1,6 +1,7 @@
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter_facebook_auth/flutter_facebook_auth.dart';
 import 'package:google_sign_in/google_sign_in.dart';
-import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 
 class AuthException implements Exception {
   final String message;
@@ -14,11 +15,14 @@ class AuthService {
   AuthService({
     FirebaseAuth? firebaseAuth,
     GoogleSignIn? googleSignIn,
+    FacebookAuth? facebookAuth,
   })  : _auth = firebaseAuth ?? FirebaseAuth.instance,
-        _googleSignIn = googleSignIn ?? GoogleSignIn.instance;
+        _googleSignIn = googleSignIn ?? GoogleSignIn.instance,
+        _facebookAuth = facebookAuth ?? FacebookAuth.instance;
 
   final FirebaseAuth _auth;
   final GoogleSignIn _googleSignIn;
+  final FacebookAuth _facebookAuth;
   bool _isGoogleInitialized = false;
 
   Stream<User?> get authStateChanges => _auth.authStateChanges();
@@ -84,40 +88,51 @@ class AuthService {
     }
   }
 
-  Future<User?> signInWithApple() async {
+  Future<User?> signInWithFacebook() async {
     try {
-      final AuthorizationCredentialAppleID appleCredential =
-          await SignInWithApple.getAppleIDCredential(
-        scopes: [
-          AppleIDAuthorizationScopes.email,
-          AppleIDAuthorizationScopes.fullName,
-        ],
+      final LoginResult result = await _facebookAuth.login(
+        permissions: ['email', 'public_profile'],
       );
 
-      final OAuthProvider oAuthProvider = OAuthProvider('apple.com');
-      final OAuthCredential credential = oAuthProvider.credential(
-        idToken: appleCredential.identityToken,
-        accessToken: appleCredential.authorizationCode,
+      if (result.status == LoginStatus.cancelled) {
+        return null;
+      }
+
+      if (result.status != LoginStatus.success || result.accessToken == null) {
+        throw AuthException(
+          result.message ?? 'Facebook orqali kirishda xatolik yuz berdi.',
+        );
+      }
+
+      final OAuthCredential credential = FacebookAuthProvider.credential(
+        result.accessToken!.tokenString,
       );
 
       final userCredential = await _auth.signInWithCredential(credential);
       return userCredential.user;
-    } on SignInWithAppleAuthorizationException catch (e) {
-      if (e.code == AuthorizationErrorCode.canceled) {
-        return null;
-      }
-      throw const AuthException('Apple orqali kirishda xatolik yuz berdi.');
-    } on FirebaseAuthException catch (e) {
-      throw AuthException(_mapFirebaseError(e));
-    }
-  }
+   } on FirebaseAuthException catch (e) {
+  debugPrint('FB FirebaseAuthException: ${e.code} -> ${e.message}');
+  throw AuthException(_mapFirebaseError(e));
+} on AuthException catch (e) {
+  debugPrint('FB AuthException: ${e.message}');
+  rethrow;
+} catch (e, st) {
+  debugPrint('FB Unknown error: $e\n$st');
+  throw AuthException('Facebook xatolik: $e');
+}
+  } 
 
   Future<void> signOut() async {
     try {
       await _ensureGoogleInitialized();
       await _googleSignIn.signOut();
     } catch (_) {
-      // Email bilan kirgan bo'lsa Google signOut xatosi chiqishga to'sqinlik qilmasin
+      // Boshqa provayder bilan kirgan bo'lsa chiqishga to'sqinlik qilmasin
+    }
+    try {
+      await _facebookAuth.logOut();
+    } catch (_) {
+      // Facebook sessiyasi bo'lmasa chiqishga to'sqinlik qilmasin
     }
     await _auth.signOut();
   }

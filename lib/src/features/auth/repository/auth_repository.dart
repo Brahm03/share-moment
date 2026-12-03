@@ -16,13 +16,12 @@ abstract interface class AuthRepository {
   });
 
   Future<User?> signInWithGoogle();
-  Future<User?> signInWithApple();
+  Future<User?> signInWithFacebook();
   Future<void> signOut();
 }
 
 class AuthRepositoryImpl implements AuthRepository {
-  AuthRepositoryImpl({required AuthService authService})
-      : _authService = authService;
+  AuthRepositoryImpl({required this._authService});
 
   final AuthService _authService;
 
@@ -52,7 +51,7 @@ class AuthRepositoryImpl implements AuthRepository {
   Future<User?> signInWithGoogle() => _authService.signInWithGoogle();
 
   @override
-  Future<User?> signInWithApple() => _authService.signInWithApple();
+  Future<User?> signInWithFacebook() => _authService.signInWithFacebook();
 
   @override
   Future<void> signOut() => _authService.signOut();

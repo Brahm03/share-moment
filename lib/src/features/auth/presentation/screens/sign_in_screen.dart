@@ -89,11 +89,11 @@ class _SignInScreenState extends State<SignInScreen> {
                           : () => context
                               .read<AuthBloc>()
                               .add(const AuthSignInWithGoogleRequested()),
-                      onAppleTap: isLoading
+                      onFacebookTap: isLoading
                           ? null
                           : () => context
                               .read<AuthBloc>()
-                              .add(const AuthSignInWithAppleRequested()),
+                              .add(const AuthSignInWithFacebookRequested()),
                     ),
                     const SizedBox(height: 18),
                     const AuthDivider(),

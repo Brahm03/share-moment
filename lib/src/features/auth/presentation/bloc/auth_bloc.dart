@@ -9,15 +9,14 @@ part 'auth_event.dart';
 part 'auth_state.dart';
 
 class AuthBloc extends Bloc<AuthEvent, AuthState> {
-  AuthBloc({required AuthRepository authRepository})
-      : _authRepository = authRepository,
-        super(const AuthInitial()) {
+  AuthBloc({required this._authRepository})
+      : super(const AuthInitial()) {
     on<AuthStarted>(_onStarted);
     on<_AuthUserChanged>(_onUserChanged);
     on<AuthSignInWithEmailRequested>(_onSignInWithEmail);
     on<AuthSignUpWithEmailRequested>(_onSignUpWithEmail);
     on<AuthSignInWithGoogleRequested>(_onSignInWithGoogle);
-    on<AuthSignInWithAppleRequested>(_onSignInWithApple);
+    on<AuthSignInWithFacebookRequested>(_onSignInWithFacebook);
     on<AuthSignOutRequested>(_onSignOut);
   }
 
@@ -84,11 +83,11 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     await _runAuthAction(emit, _authRepository.signInWithGoogle);
   }
 
-  Future<void> _onSignInWithApple(
-    AuthSignInWithAppleRequested event,
+  Future<void> _onSignInWithFacebook(
+    AuthSignInWithFacebookRequested event,
     Emitter<AuthState> emit,
   ) async {
-    await _runAuthAction(emit, _authRepository.signInWithApple);
+    await _runAuthAction(emit, _authRepository.signInWithFacebook);
   }
 
   Future<void> _onSignOut(
@@ -114,7 +113,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
       if (user != null) {
         emit(AuthAuthenticated(user));
       } else {
-        // Foydalanuvchi Google/Apple oynasini bekor qilgan bo'lsa
+        // Foydalanuvchi Google/Facebook oynasini bekor qilgan bo'lsa
         emit(const AuthUnauthenticated());
       }
     } on AuthException catch (e) {
