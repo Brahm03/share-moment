@@ -8,6 +8,7 @@ import 'package:share_moment/src/core/consts/theme/zest.dart';
 import 'package:share_moment/widgets/attachSourcetSheet.dart';
 
 import '../../../../../widgets/zest_widgets.dart';
+import 'watermark_screen.dart';
 
 class ShareMomentScreen extends StatefulWidget {
   const ShareMomentScreen({super.key});
@@ -336,6 +337,16 @@ class _ShareMomentScreenState extends State<ShareMomentScreen> {
                       onRemove: () => _removeAttachment(attachment),
                     ),
                 ],
+                const SizedBox(height: 16),
+                ZButton(
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const WatermarkScreen()),
+                  ),
+                  label: 'Фото со штампом',
+                  icon: Icons.branding_watermark_outlined,
+                  small: true,
+                  block: false,
+                ),
                 const SizedBox(height: 24),
                 ZButton(
                   label: 'Publish Now',
