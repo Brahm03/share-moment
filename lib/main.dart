@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:share_moment/firebase_options.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
+import 'package:share_moment/src/core/consts/utils/appWrite_service.dart';
 import 'package:share_moment/src/core/service/auth_service.dart';
 import 'package:share_moment/src/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:share_moment/src/features/auth/presentation/screens/auth_gate.dart';
@@ -14,6 +15,7 @@ import 'package:share_moment/src/features/settings/repository/setting_repository
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await AppwriteService.ping();
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
 
   runApp(const MainApp());
