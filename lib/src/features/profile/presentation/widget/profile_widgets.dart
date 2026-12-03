@@ -1,0 +1,241 @@
+import 'package:flutter/material.dart';
+import 'package:share_moment/src/core/consts/theme/zest.dart';
+import 'package:share_moment/src/features/profile/repository/profile_repository.dart';
+import 'package:share_moment/widgets/zest_widgets.dart';
+
+class ProfileBigAvatar extends StatelessWidget {
+  const ProfileBigAvatar({super.key, this.photoUrl});
+  final String? photoUrl;
+
+  @override
+  Widget build(BuildContext context) {
+    const fallback = Icon(Icons.person_outline, size: 44, color: Z.artInk);
+
+    return Container(
+      width: 80,
+      height: 80,
+      decoration: BoxDecoration(
+        color: Z.avatarFills[1],
+        shape: BoxShape.circle,
+        border: Border.all(color: Z.ink, width: 2.5),
+      ),
+      child: ClipOval(
+        child: photoUrl != null && photoUrl!.isNotEmpty
+            ? Image.network(
+                photoUrl!,
+                fit: BoxFit.cover,
+                errorBuilder: (_, _, _) => fallback,
+              )
+            : fallback,
+      ),
+    );
+  }
+}
+
+class ProfileStatTile extends StatelessWidget {
+  const ProfileStatTile(this.value, this.label, this.fill, this.on, {super.key});
+  final String value;
+  final String label;
+  final Color fill;
+  final Color on;
+
+  @override
+  Widget build(BuildContext context) {
+    return ZBlock(
+      radius: 16,
+      lip: 3,
+      fill: fill,
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Column(
+        children: [
+          Text(value, style: Z.display(18, color: on)),
+          Text(label, style: Z.text(10.5, w: FontWeight.w700, color: on)),
+        ],
+      ),
+    );
+  }
+}
+
+class ProfileMetricRow extends StatelessWidget {
+  const ProfileMetricRow(this.icon, this.tone, this.label, this.value, {super.key});
+  final IconData icon;
+  final ZTone tone;
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Row(
+        children: [
+          Container(
+            width: 30,
+            height: 30,
+            decoration: BoxDecoration(
+              color: Z.fill(tone),
+              shape: BoxShape.circle,
+              border: Border.all(color: Z.ink, width: 2),
+            ),
+            child: Icon(icon, size: 15, color: Z.on(tone)),
+          ),
+          const SizedBox(width: 12),
+          Expanded(child: Text(label, style: Z.text(12.5, w: FontWeight.w800))),
+          Text(value, style: Z.display(26)),
+        ],
+      ),
+    );
+  }
+}
+
+class ProfileLinkedRow extends StatelessWidget {
+  const ProfileLinkedRow(this.tone, this.icon, this.title, {super.key});
+  final int tone;
+  final IconData icon;
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Row(
+        children: [
+          Container(
+            width: 48,
+            height: 48,
+            decoration: BoxDecoration(
+              gradient: Z.artGradient(tone * 2),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: Z.ink, width: 2),
+            ),
+            child: Icon(icon, size: 22, color: Z.artInk),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Z.text(13.5, w: FontWeight.w800),
+            ),
+          ),
+          const ZChevron(),
+        ],
+      ),
+    );
+  }
+}
+
+class ProfileActivityRow extends StatelessWidget {
+  const ProfileActivityRow(this.text, {super.key});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        children: [
+          Container(
+            width: 8,
+            height: 8,
+            decoration: const BoxDecoration(color: Z.primary, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 12),
+          Expanded(child: Text(text, style: Z.text(12.5, w: FontWeight.w600, color: Z.ink2))),
+        ],
+      ),
+    );
+  }
+}
+
+class ProfileEventRow extends StatelessWidget {
+  const ProfileEventRow(this.item, {super.key});
+  final ProfileEventItem item;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(
+        children: [
+          ZAvatar(size: 36, tone: item.tone),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text.rich(
+              TextSpan(
+                style: Z.text(12.5, w: FontWeight.w600, color: Z.ink2),
+                children: [
+                  TextSpan(text: item.who, style: Z.text(12.5, w: FontWeight.w800)),
+                  TextSpan(text: ' ${item.verb} '),
+                  TextSpan(text: item.what, style: Z.text(12.5, w: FontWeight.w800)),
+                ],
+              ),
+            ),
+          ),
+          Text(item.when, style: Z.text(11, w: FontWeight.w600, color: Z.ink3)),
+        ],
+      ),
+    );
+  }
+}
+
+Future<void> showEditProfileSheet(
+  BuildContext context, {
+  required String currentName,
+  required String currentBio,
+  required void Function(String name, String bio) onSave,
+}) {
+  final nameCtrl = TextEditingController(text: currentName);
+  final bioCtrl = TextEditingController(text: currentBio);
+
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Z.bg,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+    ),
+    builder: (ctx) => Padding(
+      padding: EdgeInsets.fromLTRB(
+        20,
+        20,
+        20,
+        MediaQuery.of(ctx).viewInsets.bottom + 24,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Edit Profile', style: Z.display(22)),
+          const SizedBox(height: 16),
+          ZField(
+            label: 'Display name',
+            hint: 'Your name',
+            icon: Icons.person_outline,
+            controller: nameCtrl,
+          ),
+          const SizedBox(height: 12),
+          ZField(
+            label: 'Bio',
+            hint: 'Setlog Creator',
+            icon: Icons.edit_outlined,
+            controller: bioCtrl,
+          ),
+          const SizedBox(height: 18),
+          ZButton(
+            label: 'Save changes',
+            tone: ZTone.primary,
+            onTap: () {
+              onSave(nameCtrl.text, bioCtrl.text);
+              Navigator.pop(ctx);
+            },
+          ),
+        ],
+      ),
+    ),
+  ).whenComplete(() {
+    nameCtrl.dispose();
+    bioCtrl.dispose();
+  });
+}
