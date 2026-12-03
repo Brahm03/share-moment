@@ -1,6 +1,5 @@
 part of 'auth_bloc.dart';
 
-
 sealed class AuthEvent {
   const AuthEvent();
 }
@@ -38,8 +37,8 @@ final class AuthSignInWithGoogleRequested extends AuthEvent {
   const AuthSignInWithGoogleRequested();
 }
 
-final class AuthSignInWithAppleRequested extends AuthEvent {
-  const AuthSignInWithAppleRequested();
+final class AuthSignInWithFacebookRequested extends AuthEvent {
+  const AuthSignInWithFacebookRequested();
 }
 
 final class AuthSignOutRequested extends AuthEvent {

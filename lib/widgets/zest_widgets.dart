@@ -285,6 +285,125 @@ class ZField extends StatelessWidget {
   }
 }
 
+
+
+// Tappable field in ZField style with border color change on press.
+class ZSelectField extends StatefulWidget {
+  const ZSelectField({
+    super.key,
+    this.label,
+    required this.hint,
+    this.value,
+    this.icon,
+    this.trailing,
+    this.helper,
+    this.errorText,
+    this.onTap,
+    this.borderColor,
+    this.pressedBorderColor,
+    this.fillColor,
+  });
+
+  final String? label;
+  final String hint;
+  final String? value;
+  final IconData? icon;
+  final IconData? trailing;
+  final String? helper;
+  final String? errorText;
+  final VoidCallback? onTap;
+  final Color? borderColor;
+  final Color? pressedBorderColor;
+  final Color? fillColor;
+
+  @override
+  State<ZSelectField> createState() => _ZSelectFieldState();
+}
+
+class _ZSelectFieldState extends State<ZSelectField> {
+  bool _isPressed = false;
+
+  Color get _borderColor {
+    if (widget.errorText != null) return Z.danger;
+    if (_isPressed) {
+      return widget.pressedBorderColor ?? Z.primary;
+    }
+    return widget.borderColor ?? Z.ink;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final hasValue = widget.value != null && widget.value!.trim().isNotEmpty;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (widget.label != null) ...[
+          Text(widget.label!, style: Z.text(12.5, w: FontWeight.w800)),
+          const SizedBox(height: 6),
+        ],
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTapDown: (_) => setState(() => _isPressed = true),
+          onTapUp: (_) {
+            setState(() => _isPressed = false);
+            widget.onTap?.call();
+          },
+          onTapCancel: () => setState(() => _isPressed = false),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 120),
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            constraints: const BoxConstraints(minHeight: 50),
+            decoration: BoxDecoration(
+              color: widget.fillColor ?? Z.surface,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(
+                color: _borderColor,
+                width: 2,
+              ),
+            ),
+            child: Row(
+              children: [
+                if (widget.icon != null) ...[
+                  Icon(widget.icon, size: 18, color: Z.ink2),
+                  const SizedBox(width: 10),
+                ],
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 15),
+                    child: Text(
+                      hasValue ? widget.value! : widget.hint,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: hasValue
+                          ? Z.text(14, w: FontWeight.w600)
+                          : Z.text(14, color: Z.ink3),
+                    ),
+                  ),
+                ),
+                if (widget.trailing != null) ...[
+                  const SizedBox(width: 8),
+                  Icon(widget.trailing, size: 18, color: Z.ink2),
+                ],
+              ],
+            ),
+          ),
+        ),
+        if (widget.errorText != null) ...[
+          const SizedBox(height: 6),
+          Text(
+            widget.errorText!,
+            style: Z.text(11.5, w: FontWeight.w700, color: Z.danger),
+          ),
+        ] else if (widget.helper != null) ...[
+          const SizedBox(height: 6),
+          Text(widget.helper!, style: Z.text(11.5, color: Z.ink3)),
+        ],
+      ],
+    );
+  }
+}
+
 /// Toggle with outline.
 class ZSwitch extends StatelessWidget {
   const ZSwitch({super.key, required this.value, required this.onChanged});
@@ -674,4 +793,9 @@ class ZChevron extends StatelessWidget {
       child: const Icon(Icons.chevron_right, size: 17, color: Z.onPrimarySoft),
     );
   }
+
+
+
+
+  
 }

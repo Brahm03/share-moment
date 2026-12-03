@@ -17,10 +17,7 @@ import 'package:flutter/foundation.dart'
 class DefaultFirebaseOptions {
   static FirebaseOptions get currentPlatform {
     if (kIsWeb) {
-      throw UnsupportedError(
-        'DefaultFirebaseOptions have not been configured for web - '
-        'you can reconfigure this by running the FlutterFire CLI again.',
-      );
+      return web;
     }
     switch (defaultTargetPlatform) {
       case TargetPlatform.android:
@@ -56,14 +53,23 @@ class DefaultFirebaseOptions {
     projectId: 'setlog-7554a',
     storageBucket: 'setlog-7554a.firebasestorage.app',
   );
-
   static const FirebaseOptions ios = FirebaseOptions(
     apiKey: 'AIzaSyCKVIgm-bN_w1Bim28pLCizLBJrMBOafHA',
     appId: '1:957426657940:ios:e411df8b1fe7306a662281',
     messagingSenderId: '957426657940',
     projectId: 'setlog-7554a',
     storageBucket: 'setlog-7554a.firebasestorage.app',
+    androidClientId: '957426657940-nh3mf0bonb2l0ivsgijghnvvdq828pc3.apps.googleusercontent.com',
     iosClientId: '957426657940-q4sbp4h339ccft7vs339pouc70biv9d4.apps.googleusercontent.com',
     iosBundleId: 'com.momentlab.shareMoment',
+  );
+  static const FirebaseOptions web = FirebaseOptions(
+    apiKey: 'AIzaSyClHdzk4F__nmhiZgfssfvOx-DDj4FC2zk',
+    appId: '1:957426657940:web:4852353d9bb68405662281',
+    messagingSenderId: '957426657940',
+    projectId: 'setlog-7554a',
+    authDomain: 'setlog-7554a.firebaseapp.com',
+    storageBucket: 'setlog-7554a.firebasestorage.app',
+    measurementId: 'G-LRM797TG37',
   );
 }
