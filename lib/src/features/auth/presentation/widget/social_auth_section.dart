@@ -5,11 +5,11 @@ class SocialAuthSection extends StatelessWidget {
   const SocialAuthSection({
     super.key,
     this.onGoogleTap,
-    this.onAppleTap,
+    this.onFacebookTap,
   });
 
   final VoidCallback? onGoogleTap;
-  final VoidCallback? onAppleTap;
+  final VoidCallback? onFacebookTap;
 
   @override
   Widget build(BuildContext context) {
@@ -22,9 +22,9 @@ class SocialAuthSection extends StatelessWidget {
         ),
         const SizedBox(height: 12),
         ZButton(
-          label: 'Continue with Apple',
-          icon: Icons.apple,
-          onTap: onAppleTap,
+          label: 'Continue with Facebook',
+          icon: Icons.facebook,
+          onTap: onFacebookTap,
         ),
       ],
     );

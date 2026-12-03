@@ -14,6 +14,14 @@
       },
       "oauth_client": [
         {
+          "client_id": "957426657940-nh3mf0bonb2l0ivsgijghnvvdq828pc3.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.momentlab.share_moment",
+            "certificate_hash": "5a4fead4063fe3cfca50aec2f479c8cb41da88f7"
+          }
+        },
+        {
           "client_id": "957426657940-j625d8d8kj2c08pksula832n1f1l2ogv.apps.googleusercontent.com",
           "client_type": 3
         }
@@ -29,6 +37,13 @@
             {
               "client_id": "957426657940-j625d8d8kj2c08pksula832n1f1l2ogv.apps.googleusercontent.com",
               "client_type": 3
+            },
+            {
+              "client_id": "957426657940-q4sbp4h339ccft7vs339pouc70biv9d4.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.momentlab.shareMoment"
+              }
             }
           ]
         }
