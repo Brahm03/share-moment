@@ -1,5 +1,4 @@
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
@@ -14,26 +13,8 @@ import 'package:share_moment/widgets/zest_widgets.dart';
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
 
-  Future<void> _confirmSignOut(BuildContext context) async {
-    final confirmed = await showCupertinoDialog<bool>(
-      context: context,
-      builder: (ctx) => CupertinoAlertDialog(
-        title: const Text('Sign out'),
-        content: const Text('Hisobingizdan chiqishni xohlaysizmi?'),
-        actions: [
-          CupertinoDialogAction(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
-          CupertinoDialogAction(
-            isDestructiveAction: true,
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Sign out'),
-          ),
-        ],
-      ),
-    );
-
+  Future<void> _confirmSignOut(BuildContext context, String handle) async {
+    final confirmed = await showSignOutSheet(context, handle: handle);
     if (confirmed == true && context.mounted) {
       context.read<AuthBloc>().add(const AuthSignOutRequested());
     }
@@ -49,8 +30,9 @@ class SettingsScreen extends StatelessWidget {
     final profileName = context.select<ProfileBloc, String?>(
       (bloc) => bloc.state.data.displayName,
     );
-    final displayName =
-        (profileName != null && profileName.isNotEmpty) ? profileName : user.displayNameOrFallback;
+    final displayName = (profileName != null && profileName.isNotEmpty)
+        ? profileName
+        : user.displayNameOrFallback;
 
     return BlocBuilder<SettingsBloc, SettingsState>(
       builder: (context, state) {
@@ -191,7 +173,7 @@ class SettingsScreen extends StatelessWidget {
                   sub: 'Log out from ${user.handle} on this device',
                   titleColor: Z.danger,
                   trailing: const ZChevron(),
-                  onTap: () => _confirmSignOut(context),
+                  onTap: () => _confirmSignOut(context, user.handle),
                 ),
               ],
             ),

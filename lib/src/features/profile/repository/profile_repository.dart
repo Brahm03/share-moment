@@ -1,5 +1,7 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:share_moment/src/core/models/user_model.dart';
+import 'package:share_moment/src/core/service/user_firestore_service.dart';
 import 'package:share_moment/src/features/auth/presentation/extensions/auth_user_x.dart';
 
 class ProfileMomentItem {
@@ -34,21 +36,24 @@ class ProfileEventItem {
 
 class ProfileData {
   const ProfileData({
+    this.uid = '',
     this.displayName = '',
     this.email,
     this.photoUrl,
     this.handle = '@setlog',
     this.bio = 'Setlog Creator',
-    this.uploads = 45,
-    this.followers = '1,420',
-    this.following = '310',
-    this.totalViews = '24.8K',
-    this.engagementRate = '8.4%',
+    this.uploads = 0,
+    this.followers = '0',
+    this.following = '0',
+    this.totalViews = '0',
+    this.engagementRate = '0%',
+    this.providers = const [],
     this.moments = const [],
     this.activities = const [],
     this.events = const [],
   });
 
+  final String uid;
   final String displayName;
   final String? email;
   final String? photoUrl;
@@ -59,157 +64,99 @@ class ProfileData {
   final String following;
   final String totalViews;
   final String engagementRate;
+  final List<String> providers;
   final List<ProfileMomentItem> moments;
   final List<String> activities;
   final List<ProfileEventItem> events;
 
-  ProfileData copyWith({
-    String? displayName,
-    String? email,
-    String? photoUrl,
-    String? handle,
-    String? bio,
-    int? uploads,
-    String? followers,
-    String? following,
-    String? totalViews,
-    String? engagementRate,
-    List<ProfileMomentItem>? moments,
-    List<String>? activities,
-    List<ProfileEventItem>? events,
-  }) {
+  factory ProfileData.fromUserModel(UserModel user, {String? connectedSummary}) {
     return ProfileData(
-      displayName: displayName ?? this.displayName,
-      email: email ?? this.email,
-      photoUrl: photoUrl ?? this.photoUrl,
-      handle: handle ?? this.handle,
-      bio: bio ?? this.bio,
-      uploads: uploads ?? this.uploads,
-      followers: followers ?? this.followers,
-      following: following ?? this.following,
-      totalViews: totalViews ?? this.totalViews,
-      engagementRate: engagementRate ?? this.engagementRate,
-      moments: moments ?? this.moments,
-      activities: activities ?? this.activities,
-      events: events ?? this.events,
+      uid: user.uid,
+      displayName: user.displayName,
+      email: user.email.isEmpty ? null : user.email,
+      photoUrl: user.photoUrl,
+      handle: user.handle,
+      bio: user.bio,
+      uploads: user.momentsCount,
+      followers: _formatCount(user.followersCount),
+      following: _formatCount(user.followingCount),
+      totalViews: _formatCount(user.totalViews),
+      engagementRate: user.totalViews == 0 ? '0%' : '8.4%',
+      providers: user.providers,
+      activities: [
+        if (connectedSummary != null && connectedSummary.isNotEmpty)
+          'Signed in with $connectedSummary',
+      ],
     );
+  }
+
+  static String _formatCount(int count) {
+    if (count >= 1000000) return '${(count / 1000000).toStringAsFixed(1)}M';
+    if (count >= 1000) return '${(count / 1000).toStringAsFixed(1)}K';
+    return '$count';
   }
 }
 
 abstract interface class ProfileRepository {
-  Future<ProfileData> loadProfile();
-  Future<ProfileData> updateProfile({
+  Future<void> syncUserToFirestore(User user);
+  Stream<ProfileData> watchProfile(User user);
+  Future<void> updateProfile({
     required String displayName,
     required String bio,
   });
 }
 
 class ProfileRepositoryImpl implements ProfileRepository {
-  ProfileRepositoryImpl({FirebaseAuth? firebaseAuth})
-      : _auth = firebaseAuth ?? FirebaseAuth.instance;
+  ProfileRepositoryImpl({
+    required UserFirestoreService firestoreService,
+    FirebaseAuth? firebaseAuth,
+  })  : _firestoreService = firestoreService,
+        _auth = firebaseAuth ?? FirebaseAuth.instance;
 
+  final UserFirestoreService _firestoreService;
   final FirebaseAuth _auth;
-  String _bio = 'Setlog Creator';
-
-  static const _defaultMoments = <ProfileMomentItem>[
-    ProfileMomentItem(
-      title: 'Golden Gate Sunrise',
-      subtitle: 'Shot on iPhone 15 Pro',
-      tone: 0,
-      icon: Icons.landscape_outlined,
-    ),
-    ProfileMomentItem(
-      title: 'Downtown Coffee Shop',
-      subtitle: 'Brisk morning editing session',
-      tone: 1,
-      icon: Icons.landscape_outlined,
-    ),
-    ProfileMomentItem(
-      title: 'Studio Lighting Setup',
-      subtitle: 'Behind the scenes rig check',
-      tone: 2,
-      icon: Icons.landscape_outlined,
-    ),
-    ProfileMomentItem(
-      title: 'Autumn Alley Walk',
-      subtitle: 'Afternoon stroll in the park',
-      tone: 3,
-      icon: Icons.landscape_outlined,
-    ),
-    ProfileMomentItem(
-      title: 'Night Skyline Timelapse',
-      subtitle: 'Long exposure testing',
-      tone: 4,
-      icon: Icons.landscape_outlined,
-    ),
-    ProfileMomentItem(
-      title: 'Weekend Desk Setup',
-      subtitle: 'Minimalist gear arrangement',
-      tone: 1,
-      icon: Icons.delete_outline,
-    ),
-  ];
 
   @override
-  Future<ProfileData> loadProfile() async {
-    final user = _auth.currentUser;
-    final name = user.displayNameOrFallback;
-
-    return ProfileData(
-      displayName: name,
-      email: user?.email,
-      photoUrl: user?.photoURL,
-      handle: user.handle,
-      bio: _bio,
-      moments: _defaultMoments,
-      activities: [
-        'Published new video Golden Gate Sunrise',
-        'Updated profile bio and social links',
-        'Signed in with ${user.connectedSummary}',
-      ],
-      events: [
-        ProfileEventItem(
-          who: 'Sarah Jenkins',
-          verb: 'started following',
-          what: name,
-          when: '12m ago',
-          tone: 0,
-        ),
-        const ProfileEventItem(
-          who: 'Marcus Vance',
-          verb: 'liked your video',
-          what: 'Golden Gate Sunrise',
-          when: '1h ago',
-          tone: 1,
-        ),
-        const ProfileEventItem(
-          who: 'Elena Rostova',
-          verb: 'commented on',
-          what: 'Downtown Coffee Shop',
-          when: '3h ago',
-          tone: 2,
-        ),
-      ],
-    );
+  Future<void> syncUserToFirestore(User user) {
+    return _firestoreService.ensureUserExists(user);
   }
 
   @override
-  Future<ProfileData> updateProfile({
+  Stream<ProfileData> watchProfile(User user) {
+    return _firestoreService.watchUser(user.uid).map((userModel) {
+      if (userModel == null) {
+        return ProfileData(
+          uid: user.uid,
+          displayName: user.displayNameOrFallback,
+          email: user.email,
+          photoUrl: user.photoURL,
+          handle: user.handle,
+        );
+      }
+      return ProfileData.fromUserModel(
+        userModel,
+        connectedSummary: user.connectedSummary,
+      );
+    });
+  }
+
+  @override
+  Future<void> updateProfile({
     required String displayName,
     required String bio,
   }) async {
     final user = _auth.currentUser;
+    if (user == null) return;
+
     final trimmedName = displayName.trim();
-    final trimmedBio = bio.trim();
-
-    if (user != null && trimmedName.isNotEmpty) {
+    if (trimmedName.isNotEmpty) {
       await user.updateDisplayName(trimmedName);
-      await user.reload();
-    }
-    if (trimmedBio.isNotEmpty) {
-      _bio = trimmedBio;
     }
 
-    return loadProfile();
+    await _firestoreService.updateProfile(
+      uid: user.uid,
+      displayName: displayName,
+      bio: bio,
+    );
   }
 }
