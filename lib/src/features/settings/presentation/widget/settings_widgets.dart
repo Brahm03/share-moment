@@ -1,4 +1,3 @@
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
 import 'package:share_moment/src/features/auth/presentation/extensions/auth_user_x.dart';
@@ -78,13 +77,13 @@ class SettingsRow extends StatelessWidget {
       ),
     );
 
-   return onTap == null
-    ? content
-    : GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: content,
-      );
+    return onTap == null
+        ? content
+        : GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onTap,
+            child: content,
+          );
   }
 }
 
@@ -114,33 +113,206 @@ class SettingsValue extends StatelessWidget {
   }
 }
 
+Future<T?> _showZestSheet<T>(
+  BuildContext context, {
+  required Widget Function(BuildContext ctx) builder,
+}) {
+  return showModalBottomSheet<T>(
+    context: context,
+    backgroundColor: Colors.transparent,
+    isScrollControlled: true,
+    builder: (ctx) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+        child: ZBlock(
+          radius: 28,
+          fill: Z.bg,
+          padding: const EdgeInsets.fromLTRB(18, 12, 18, 18),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 42,
+                  height: 5,
+                  decoration: BoxDecoration(
+                    color: Z.ink,
+                    borderRadius: BorderRadius.circular(99),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              builder(ctx),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
 Future<void> showVideoQualitySheet(
   BuildContext context, {
   required VideoQuality current,
   required ValueChanged<VideoQuality> onSelected,
 }) {
-  return showCupertinoModalPopup<void>(
-    context: context,
-    builder: (ctx) => CupertinoActionSheet(
-      title: const Text('Video Quality'),
-      message: const Text('Default resolution for uploaded clips'),
-      actions: [
-        for (final quality in VideoQuality.values)
-          CupertinoActionSheetAction(
-            isDefaultAction: quality == current,
-            onPressed: () {
-              Navigator.pop(ctx);
-              onSelected(quality);
+  return _showZestSheet<void>(
+    context,
+    builder: (ctx) => Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Video Quality', style: Z.display(24)),
+        const SizedBox(height: 4),
+        Text(
+          'Default resolution for uploaded clips',
+          style: Z.text(12.5, w: FontWeight.w600, color: Z.ink2),
+        ),
+        const SizedBox(height: 16),
+        for (final quality in VideoQuality.values) ...[
+          Builder(
+            builder: (_) {
+              final selected = quality == current;
+              return ZBlock(
+                radius: 18,
+                lip: 3,
+                fill: selected ? Z.primary : Z.bg,
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  onSelected(quality);
+                },
+                child: Row(
+                  children: [
+                    Icon(
+                      selected
+                          ? Icons.check_circle_rounded
+                          : Icons.radio_button_unchecked,
+                      size: 20,
+                      color: selected ? Z.onPrimary : Z.ink2,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        quality.label,
+                        style: Z.text(
+                          14,
+                          w: FontWeight.w800,
+                          color: selected ? Z.onPrimary : Z.ink,
+                        ),
+                      ),
+                    ),
+                    if (selected)
+                      const ZBadge(
+                        'Active',
+                        fill: Z.primarySoft,
+                        color: Z.onPrimarySoft,
+                        size: 11,
+                      ),
+                  ],
+                ),
+              );
             },
-            child: Text(
-              quality == current ? '${quality.label} ✓' : quality.label,
-            ),
           ),
+          const SizedBox(height: 10),
+        ],
+        const SizedBox(height: 4),
+        ZButton(
+          label: 'Cancel',
+          onTap: () => Navigator.pop(ctx),
+        ),
       ],
-      cancelButton: CupertinoActionSheetAction(
-        onPressed: () => Navigator.pop(ctx),
-        child: const Text('Cancel'),
-      ),
+    ),
+  );
+}
+Future<bool?> showSignOutSheet(
+  BuildContext context, {
+  required String handle,
+}) {
+  return _showZestSheet<bool>(
+    context,
+    builder: (ctx) => Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Container(
+              width: 46,
+              height: 46,
+              decoration: BoxDecoration(
+                color: Z.danger,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: Z.ink, width: 2.2),
+              ),
+              child: const Icon(
+                Icons.logout_rounded,
+                color: Colors.white,
+                size: 22,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Sign out?', style: Z.display(24)),
+                  const SizedBox(height: 2),
+                  ZBadge(
+                    handle,
+                    fill: Z.primarySoft,
+                    color: Z.onPrimarySoft,
+                    size: 11,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        Text(
+          'Are you sure you want to sign out? You will need to sign in again to access your account.',
+          style: Z.text(13, w: FontWeight.w600, color: Z.ink2, height: 1.4),
+        ),
+        const SizedBox(height: 18),
+        Row(
+          children: [
+            Expanded(
+              child: ZBlock(
+                radius: 18,
+                lip: 3,
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                onTap: () => Navigator.pop(ctx, false),
+                child: Center(
+                  child: Text('Cancel', style: Z.text(14, w: FontWeight.w800)),
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: ZBlock(
+                radius: 18,
+                lip: 3,
+                fill: Z.danger,
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                onTap: () => Navigator.pop(ctx, true),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Icon(Icons.logout_rounded, size: 17, color: Colors.white),
+                    const SizedBox(width: 6),
+                    Text(
+                      'Sign out',
+                      style: Z.text(14, w: FontWeight.w800, color: Colors.white),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
     ),
   );
 }
@@ -149,52 +321,44 @@ Future<void> showConnectedAccountsSheet(
   BuildContext context, {
   required List<LinkedProviderInfo> providers,
 }) {
-  return showModalBottomSheet<void>(
-    context: context,
-    backgroundColor: Z.bg,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-    ),
-    builder: (ctx) => SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Connected Accounts', style: Z.display(22)),
-            const SizedBox(height: 14),
-            if (providers.isEmpty)
-              Text(
-                'Ulangan provayderlar topilmadi.',
-                style: Z.text(13, w: FontWeight.w600, color: Z.ink2),
-              )
-            else
-              for (final p in providers)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: ZBlock(
-                    radius: 18,
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                    child: Row(
-                      children: [
-                        Icon(p.icon, size: 22, color: Z.ink),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Text(
-                            p.subtitle,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: Z.text(13, w: FontWeight.w700),
-                          ),
-                        ),
-                      ],
+  return _showZestSheet<void>(
+    context,
+    builder: (ctx) => Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Connected Accounts', style: Z.display(24)),
+        const SizedBox(height: 14),
+        if (providers.isEmpty)
+          Text(
+            'No connected accounts found.',
+            style: Z.text(13, w: FontWeight.w600, color: Z.ink2),
+          )
+        else
+          for (final p in providers)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: ZBlock(
+                radius: 18,
+                lip: 3,
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                child: Row(
+                  children: [
+                    Icon(p.icon, size: 22, color: Z.ink),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        p.subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Z.text(13, w: FontWeight.w700),
+                      ),
                     ),
-                  ),
+                  ],
                 ),
-          ],
-        ),
-      ),
+              ),
+            ),
+      ],
     ),
   );
 }
@@ -204,62 +368,60 @@ Future<void> showBlockedUsersSheet(
   required List<BlockedUser> users,
   required ValueChanged<String> onUnblock,
 }) {
-  return showModalBottomSheet<void>(
-    context: context,
-    backgroundColor: Z.bg,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-    ),
-    builder: (ctx) => SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Blocked Users', style: Z.display(22)),
-            const SizedBox(height: 14),
-            if (users.isEmpty)
-              Text(
-                'Bloklangan foydalanuvchilar yo‘q.',
-                style: Z.text(13, w: FontWeight.w600, color: Z.ink2),
-              )
-            else
-              for (final u in users)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: ZBlock(
-                    radius: 18,
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(u.name, style: Z.text(13.5, w: FontWeight.w800)),
-                              Text(u.handle, style: Z.text(11.5, w: FontWeight.w600, color: Z.ink2)),
-                            ],
+  return _showZestSheet<void>(
+    context,
+    builder: (ctx) => Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Blocked Users', style: Z.display(24)),
+        const SizedBox(height: 14),
+        if (users.isEmpty)
+          Text(
+            'No blocked users.',
+            style: Z.text(13, w: FontWeight.w600, color: Z.ink2),
+          )
+        else
+          for (final u in users)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: ZBlock(
+                radius: 18,
+                lip: 3,
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(u.name, style: Z.text(13.5, w: FontWeight.w800)),
+                          Text(
+                            u.handle,
+                            style: Z.text(11.5, w: FontWeight.w600, color: Z.ink2),
                           ),
-                        ),
-                        CupertinoButton(
-                          padding: const EdgeInsets.symmetric(horizontal: 10),
-                          onPressed: () {
-                            onUnblock(u.id);
-                            Navigator.pop(ctx);
-                          },
-                          child: Text(
-                            'Unblock',
-                            style: Z.text(12.5, w: FontWeight.w800, color: Z.danger),
-                          ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
+                    ZBlock(
+                      radius: 12,
+                      lip: 2,
+                      fill: Z.danger,
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                      onTap: () {
+                        onUnblock(u.id);
+                        Navigator.pop(ctx);
+                      },
+                      child: Text(
+                        'Unblock',
+                        style: Z.text(12, w: FontWeight.w800, color: Colors.white),
+                      ),
+                    ),
+                  ],
                 ),
-          ],
-        ),
-      ),
+              ),
+            ),
+      ],
     ),
   );
 }

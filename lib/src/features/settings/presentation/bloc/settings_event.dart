@@ -1,12 +1,16 @@
 part of 'settings_bloc.dart';
 
-
 sealed class SettingsEvent {
   const SettingsEvent();
 }
 
 final class SettingsStarted extends SettingsEvent {
-  const SettingsStarted();
+  const SettingsStarted({this.user});
+  final User? user;
+}
+
+final class SettingsCleared extends SettingsEvent {
+  const SettingsCleared();
 }
 
 final class SettingsPushToggled extends SettingsEvent {
@@ -32,4 +36,14 @@ final class SettingsVideoQualityChanged extends SettingsEvent {
 final class SettingsUserUnblocked extends SettingsEvent {
   const SettingsUserUnblocked(this.userId);
   final String userId;
+}
+
+final class _SettingsStreamUpdated extends SettingsEvent {
+  const _SettingsStreamUpdated(this.data);
+  final SettingsData data;
+}
+
+final class _SettingsStreamFailed extends SettingsEvent {
+  const _SettingsStreamFailed(this.message);
+  final String message;
 }
