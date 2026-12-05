@@ -1,7 +1,9 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
+import 'package:share_moment/src/core/utils/formate_time.dart';
 import 'package:share_moment/src/features/feed/presentation/bloc/feed_bloc.dart';
 import 'package:share_moment/src/features/moment/model/moment_post.dart';
 import 'package:share_moment/src/features/moment/repository/moment_repository.dart';
@@ -16,9 +18,9 @@ class FeedScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return BlocProvider<FeedBloc>(
-      create: (context) => FeedBloc(
-        momentRepository: context.read<MomentRepository>(),
-      )..add(const FeedStarted()),
+      create: (context) =>
+          FeedBloc(momentRepository: context.read<MomentRepository>())
+            ..add(const FeedStarted()),
       child: const _FeedView(),
     );
   }
@@ -49,10 +51,8 @@ class _FeedViewState extends State<_FeedView> {
   @override
   Widget build(BuildContext context) {
     void openMoment(MomentPost post) => Navigator.of(context).push(
-          MaterialPageRoute(
-            builder: (_) => MomentPostDetailScreen(post: post),
-          ),
-        );
+      MaterialPageRoute(builder: (_) => MomentPostDetailScreen(post: post)),
+    );
 
     return ZPage(
       children: [
@@ -148,13 +148,20 @@ class _FeedViewState extends State<_FeedView> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(_creators[i].$1, style: Z.text(15, w: FontWeight.w800)),
+                        Text(
+                          _creators[i].$1,
+                          style: Z.text(15, w: FontWeight.w800),
+                        ),
                         const SizedBox(height: 2),
                         Text(
                           _creators[i].$2,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: Z.text(11.5, w: FontWeight.w600, color: Z.ink2),
+                          style: Z.text(
+                            11.5,
+                            w: FontWeight.w600,
+                            color: Z.ink2,
+                          ),
                         ),
                       ],
                     ),
@@ -200,10 +207,10 @@ class _MomentCard extends StatelessWidget {
               borderRadius: BorderRadius.circular(18),
               child: AspectRatio(
                 aspectRatio: 4 / 5,
-                child: Image.network(
-                  post.fileUrl,
+                child: CachedNetworkImage(
+                  imageUrl: post.fileUrl,
                   fit: BoxFit.cover,
-                  errorBuilder: (_, error, _) {
+                  errorWidget: (_, error, _) {
                     debugPrint(
                       'Moment image failed: post=${post.id}, '
                       'url=${post.fileUrl}, error=$error',
@@ -217,10 +224,8 @@ class _MomentCard extends StatelessWidget {
                       ),
                     );
                   },
-                  loadingBuilder: (context, child, progress) {
-                    if (progress == null) return child;
-                    return const Center(child: CircularProgressIndicator());
-                  },
+                  placeholder: (context, url) =>
+                      Center(child: CircularProgressIndicator()),
                 ),
               ),
             ),
@@ -228,7 +233,10 @@ class _MomentCard extends StatelessWidget {
             const SizedBox(height: 10),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 4),
-              child: Text(post.description, style: Z.text(13.5, w: FontWeight.w600)),
+              child: Text(
+                post.description,
+                style: Z.text(13.5, w: FontWeight.w600),
+              ),
             ),
           ],
           const SizedBox(height: 10),
@@ -243,8 +251,8 @@ class _MomentCard extends StatelessWidget {
                     post.authorName.trim().isNotEmpty
                         ? post.authorName.trim()
                         : post.userId.isEmpty
-                            ? 'Setlog'
-                            : post.userId,
+                        ? 'Setlog'
+                        : post.userId,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: Z.text(12, w: FontWeight.w700, color: Z.ink2),
@@ -252,7 +260,10 @@ class _MomentCard extends StatelessWidget {
                 ),
                 if (post.uploadedTime != null)
                   Text(
-                    DateFormat('dd.MM.yyyy HH:mm').format(post.uploadedTime!),
+                    context.formatRelativeTime(
+                      post.uploadedTime!,
+                      now: DateTime.now(),
+                    ),
                     style: Z.text(11, w: FontWeight.w600, color: Z.ink3),
                   ),
               ],
@@ -286,7 +297,11 @@ class _TabPill extends StatelessWidget {
         children: [
           Text(
             label,
-            style: Z.text(14, w: FontWeight.w800, color: on ? Z.onPrimary : Z.ink3),
+            style: Z.text(
+              14,
+              w: FontWeight.w800,
+              color: on ? Z.onPrimary : Z.ink3,
+            ),
           ),
           const SizedBox(width: 8),
           ZBadge(count),

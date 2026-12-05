@@ -2,14 +2,15 @@ import 'package:file_picker/file_picker.dart';
 import 'package:appwrite/appwrite.dart' show AppwriteException;
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
+import 'package:share_moment/src/core/utils/curse_words_check.dart';
 import 'package:share_moment/src/features/moment/repository/moment_repository.dart';
 import 'package:share_moment/widgets/attachSourcetSheet.dart';
+import 'package:flutter/material.dart';
 
 import '../../../../../widgets/zest_widgets.dart';
 import 'watermark_screen.dart';
@@ -164,6 +165,15 @@ class _ShareMomentScreenState extends State<ShareMomentScreen> {
   /// метаданные — в Firebase Firestore (`overall` + `users/{uid}/moments`).
   Future<void> _publish() async {
     if (_publishing) return;
+
+    final hasBadWord = ProfanityFilter.hasBadWords(_caption.text.trim());
+
+    if (hasBadWord) {
+      _showMessage(
+        "Can not include these words in your caption ${ProfanityFilter.findBadWords(_caption.text.trim())}",
+      );
+      return;
+    }
 
     final images = _attachments.where((a) => a.isImage).toList();
     if (images.isEmpty) {

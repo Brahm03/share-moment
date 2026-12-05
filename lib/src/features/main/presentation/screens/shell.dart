@@ -1,5 +1,6 @@
-import 'package:flutter/material.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
+
+import 'package:flutter/material.dart';
 
 import '../../../../../widgets/zest_widgets.dart';
 import '../../../explore/presentation/screens/explore_screen.dart';
@@ -33,22 +34,40 @@ class _ShellState extends State<Shell> {
           SettingsScreen(),
         ],
       ),
+      floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
       floatingActionButton: _index < 2
-          ? ZFab(
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const ShareMomentScreen()),
-              ),
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              spacing: 10,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ZFab(
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => const ShareMomentScreen(),
+                    ),
+                  ),
+                ),
+                SafeArea(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 6, 14, 10),
+                    child: ZDock(
+                      index: _index,
+                      onChanged: (i) => setState(() => _index = i),
+                    ),
+                  ),
+                ),
+              ],
             )
-          : null,
-      bottomNavigationBar: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 6, 14, 10),
-          child: ZDock(
-            index: _index,
-            onChanged: (i) => setState(() => _index = i),
-          ),
-        ),
-      ),
+          : SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 6, 14, 10),
+                child: ZDock(
+                  index: _index,
+                  onChanged: (i) => setState(() => _index = i),
+                ),
+              ),
+            ),
     );
   }
 }

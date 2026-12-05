@@ -5,6 +5,7 @@ import 'package:share_moment/firebase_options.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
 import 'package:share_moment/src/core/service/auth_service.dart';
 import 'package:share_moment/src/core/service/user_firestore_service.dart';
+import 'package:share_moment/src/core/utils/device_info_getting.dart';
 import 'package:share_moment/src/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:share_moment/src/features/auth/presentation/screens/auth_gate.dart';
 import 'package:share_moment/src/features/auth/repository/auth_repository.dart';
@@ -17,7 +18,9 @@ import 'package:share_moment/src/features/settings/repository/setting_repository
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
-
+  await getDeviceMetadata().then((v) {
+    print('Device info >>>>> ${v.toMap()}');
+  });
   runApp(const MainApp());
 }
 
@@ -68,15 +71,14 @@ class MainApp extends StatelessWidget {
               profileRepository: context.read<ProfileRepository>(),
               momentRepository: context.read<MomentRepository>(),
             )..add(const ProfileStarted()),
-            ),
           ),
         ],
         child: BlocListener<AuthBloc, AuthState>(
           listener: (context, state) {
             if (state is AuthAuthenticated) {
-              context
-                  .read<ProfileBloc>()
-                  .add(ProfileStarted(uid: state.user.uid));
+              context.read<ProfileBloc>().add(
+                ProfileStarted(uid: state.user.uid),
+              );
               context.read<ProfileBloc>().add(ProfileStarted(user: state.user));
               context.read<SettingsBloc>().add(
                 SettingsStarted(user: state.user),

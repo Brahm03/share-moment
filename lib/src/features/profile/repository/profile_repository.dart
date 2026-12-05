@@ -101,6 +101,42 @@ class ProfileData {
   final List<String> activities;
   final List<ProfileEventItem> events;
 
+  ProfileData copyWith({
+    String? uid,
+    String? displayName,
+    String? email,
+    String? photoUrl,
+    String? handle,
+    String? bio,
+    int? uploads,
+    String? followers,
+    String? following,
+    String? totalViews,
+    String? engagementRate,
+    List<String>? providers,
+    List<ProfileMomentItem>? moments,
+    List<String>? activities,
+    List<ProfileEventItem>? events,
+  }) {
+    return ProfileData(
+      uid: uid ?? this.uid,
+      displayName: displayName ?? this.displayName,
+      email: email ?? this.email,
+      photoUrl: photoUrl ?? this.photoUrl,
+      handle: handle ?? this.handle,
+      bio: bio ?? this.bio,
+      uploads: uploads ?? this.uploads,
+      followers: followers ?? this.followers,
+      following: following ?? this.following,
+      totalViews: totalViews ?? this.totalViews,
+      engagementRate: engagementRate ?? this.engagementRate,
+      providers: providers ?? this.providers,
+      moments: moments ?? this.moments,
+      activities: activities ?? this.activities,
+      events: events ?? this.events,
+    );
+  }
+
   factory ProfileData.fromUserModel(UserModel user, {String? connectedSummary}) {
     return ProfileData(
       uid: user.uid,
@@ -139,8 +175,6 @@ abstract interface class ProfileRepository {
 }
 
 class ProfileRepositoryImpl implements ProfileRepository {
-  ProfileRepositoryImpl({FirebaseAuth? firebaseAuth})
-    : _auth = firebaseAuth ?? FirebaseAuth.instance;
   ProfileRepositoryImpl({
     required UserFirestoreService firestoreService,
     FirebaseAuth? firebaseAuth,
@@ -149,50 +183,12 @@ class ProfileRepositoryImpl implements ProfileRepository {
 
   final UserFirestoreService _firestoreService;
   final FirebaseAuth _auth;
-  String _bio = 'Setlog Creator';
 
   @override
   Future<void> syncUserToFirestore(User user) {
     return _firestoreService.ensureUserExists(user);
   }
 
-    return ProfileData(
-      displayName: name,
-      email: user?.email,
-      photoUrl: user?.photoURL,
-      handle: user.handle,
-      bio: _bio,
-      // Реальные моменты приходят стримом из `users/{uid}/moments`.
-      moments: const [],
-      activities: [
-        'Published new video Golden Gate Sunrise',
-        'Updated profile bio and social links',
-        'Signed in with ${user.connectedSummary}',
-      ],
-      events: [
-        ProfileEventItem(
-          who: 'Sarah Jenkins',
-          verb: 'started following',
-          what: name,
-          when: '12m ago',
-          tone: 0,
-        ),
-        const ProfileEventItem(
-          who: 'Marcus Vance',
-          verb: 'liked your video',
-          what: 'Golden Gate Sunrise',
-          when: '1h ago',
-          tone: 1,
-        ),
-        const ProfileEventItem(
-          who: 'Elena Rostova',
-          verb: 'commented on',
-          what: 'Downtown Coffee Shop',
-          when: '3h ago',
-          tone: 2,
-        ),
-      ],
-    );
   @override
   Stream<ProfileData> watchProfile(User user) {
     return _firestoreService.watchUser(user.uid).map((userModel) {

@@ -16,9 +16,6 @@ class ProfileBloc extends Bloc<ProfileEvent, ProfileState> {
   })  : _repository = profileRepository,
         _momentRepository = momentRepository,
         super(const ProfileState()) {
-  ProfileBloc({required ProfileRepository profileRepository})
-    : _repository = profileRepository,
-      super(const ProfileState()) {
     on<ProfileStarted>(_onStarted);
     on<ProfileCleared>(_onCleared);
     on<ProfileUpdated>(_onUpdated);
@@ -56,28 +53,24 @@ class ProfileBloc extends Bloc<ProfileEvent, ProfileState> {
             onError: (e) => add(_ProfileStreamFailed('Firestore error: $e')),
           );
     } catch (e) {
-      emit(state.copyWith(
-        status: ProfileStatus.failure,
-        errorMessage: 'Profilni yuklashda xatolik: $e',
-      ));
-      return;
       emit(
         state.copyWith(
           status: ProfileStatus.failure,
-          errorMessage: 'Failed to load profile: $e',
+          errorMessage: 'Profilni yuklashda xatolik: $e',
         ),
       );
+      return;
     }
 
-    final uid = event.uid;
-    if (uid == null || uid.isEmpty) return;
+    final uid = event.uid ?? user.uid;
+    if (uid.isEmpty) return;
 
     // Личные моменты из `users/{uid}/moments` — стрим обновляет сетку в профиле.
     await emit.forEach<List<MomentPost>>(
       _momentRepository.userMomentsStream(uid),
       onData: (posts) => state.copyWith(
         status: ProfileStatus.loaded,
-        data: state.data.copyWith(moments: profileMomentsFromPosts(posts)),
+        data: state.data,
       ),
       onError: (_, _) => state,
     );
