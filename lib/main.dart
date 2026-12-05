@@ -8,6 +8,7 @@ import 'package:share_moment/src/core/service/user_firestore_service.dart';
 import 'package:share_moment/src/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:share_moment/src/features/auth/presentation/screens/auth_gate.dart';
 import 'package:share_moment/src/features/auth/repository/auth_repository.dart';
+import 'package:share_moment/src/features/moment/repository/moment_repository.dart';
 import 'package:share_moment/src/features/profile/presentation/bloc/profile_bloc.dart';
 import 'package:share_moment/src/features/profile/repository/profile_repository.dart';
 import 'package:share_moment/src/features/settings/presentation/bloc/settings_bloc.dart';
@@ -46,6 +47,9 @@ class MainApp extends StatelessWidget {
             firestoreService: context.read<UserFirestoreService>(),
           ),
         ),
+        RepositoryProvider<MomentRepository>(
+          create: (_) => MomentRepositoryImpl(),
+        ),
       ],
       child: MultiBlocProvider(
         providers: [
@@ -62,12 +66,17 @@ class MainApp extends StatelessWidget {
           BlocProvider<ProfileBloc>(
             create: (context) => ProfileBloc(
               profileRepository: context.read<ProfileRepository>(),
+              momentRepository: context.read<MomentRepository>(),
+            )..add(const ProfileStarted()),
             ),
           ),
         ],
         child: BlocListener<AuthBloc, AuthState>(
           listener: (context, state) {
             if (state is AuthAuthenticated) {
+              context
+                  .read<ProfileBloc>()
+                  .add(ProfileStarted(uid: state.user.uid));
               context.read<ProfileBloc>().add(ProfileStarted(user: state.user));
               context.read<SettingsBloc>().add(
                 SettingsStarted(user: state.user),

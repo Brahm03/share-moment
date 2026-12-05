@@ -1,8 +1,10 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:share_moment/src/core/models/user_model.dart';
 import 'package:share_moment/src/core/service/user_firestore_service.dart';
 import 'package:share_moment/src/features/auth/presentation/extensions/auth_user_x.dart';
+import 'package:share_moment/src/features/moment/model/moment_post.dart';
 
 class ProfileMomentItem {
   const ProfileMomentItem({
@@ -10,12 +12,42 @@ class ProfileMomentItem {
     required this.subtitle,
     required this.tone,
     required this.icon,
+    required this.post,
+    this.id = '',
+    this.imageUrl,
   });
 
   final String title;
   final String subtitle;
   final int tone;
   final IconData icon;
+  final MomentPost post;
+
+  /// Id документа в Firestore (нужен для удаления из обеих коллекций).
+  final String id;
+
+  /// Публичный URL фото из Appwrite (null — заглушка без картинки).
+  final String? imageUrl;
+}
+
+/// Преобразует посты из `users/{uid}/moments` в элементы сетки профиля.
+List<ProfileMomentItem> profileMomentsFromPosts(List<MomentPost> posts) {
+  return [
+    for (var i = 0; i < posts.length; i++)
+      ProfileMomentItem(
+        id: posts[i].id,
+        title: posts[i].description.trim().isEmpty
+            ? 'Moment'
+            : posts[i].description.trim(),
+        subtitle: posts[i].uploadedTime == null
+            ? ''
+            : DateFormat('dd.MM.yyyy HH:mm').format(posts[i].uploadedTime!),
+        tone: i % 5,
+        icon: Icons.landscape_outlined,
+        post: posts[i],
+        imageUrl: posts[i].fileUrl.isEmpty ? null : posts[i].fileUrl,
+      ),
+  ];
 }
 
 class ProfileEventItem {
@@ -107,6 +139,8 @@ abstract interface class ProfileRepository {
 }
 
 class ProfileRepositoryImpl implements ProfileRepository {
+  ProfileRepositoryImpl({FirebaseAuth? firebaseAuth})
+    : _auth = firebaseAuth ?? FirebaseAuth.instance;
   ProfileRepositoryImpl({
     required UserFirestoreService firestoreService,
     FirebaseAuth? firebaseAuth,
@@ -115,12 +149,50 @@ class ProfileRepositoryImpl implements ProfileRepository {
 
   final UserFirestoreService _firestoreService;
   final FirebaseAuth _auth;
+  String _bio = 'Setlog Creator';
 
   @override
   Future<void> syncUserToFirestore(User user) {
     return _firestoreService.ensureUserExists(user);
   }
 
+    return ProfileData(
+      displayName: name,
+      email: user?.email,
+      photoUrl: user?.photoURL,
+      handle: user.handle,
+      bio: _bio,
+      // Реальные моменты приходят стримом из `users/{uid}/moments`.
+      moments: const [],
+      activities: [
+        'Published new video Golden Gate Sunrise',
+        'Updated profile bio and social links',
+        'Signed in with ${user.connectedSummary}',
+      ],
+      events: [
+        ProfileEventItem(
+          who: 'Sarah Jenkins',
+          verb: 'started following',
+          what: name,
+          when: '12m ago',
+          tone: 0,
+        ),
+        const ProfileEventItem(
+          who: 'Marcus Vance',
+          verb: 'liked your video',
+          what: 'Golden Gate Sunrise',
+          when: '1h ago',
+          tone: 1,
+        ),
+        const ProfileEventItem(
+          who: 'Elena Rostova',
+          verb: 'commented on',
+          what: 'Downtown Coffee Shop',
+          when: '3h ago',
+          tone: 2,
+        ),
+      ],
+    );
   @override
   Stream<ProfileData> watchProfile(User user) {
     return _firestoreService.watchUser(user.uid).map((userModel) {

@@ -5,6 +5,10 @@ sealed class ProfileEvent {
 }
 
 final class ProfileStarted extends ProfileEvent {
+  const ProfileStarted({this.uid});
+
+  /// Uid текущего пользователя — нужен для стрима `users/{uid}/moments`.
+  final String? uid;
   const ProfileStarted({this.user});
   final User? user;
 }
