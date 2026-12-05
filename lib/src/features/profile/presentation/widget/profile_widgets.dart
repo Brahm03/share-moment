@@ -33,7 +33,13 @@ class ProfileBigAvatar extends StatelessWidget {
 }
 
 class ProfileStatTile extends StatelessWidget {
-  const ProfileStatTile(this.value, this.label, this.fill, this.on, {super.key});
+  const ProfileStatTile(
+    this.value,
+    this.label,
+    this.fill,
+    this.on, {
+    super.key,
+  });
   final String value;
   final String label;
   final Color fill;
@@ -49,7 +55,10 @@ class ProfileStatTile extends StatelessWidget {
       child: Column(
         children: [
           Text(value, style: Z.display(18, color: on)),
-          Text(label, style: Z.text(10.5, w: FontWeight.w700, color: on)),
+          Text(
+            label,
+            style: Z.text(10.5, w: FontWeight.w700, color: on),
+          ),
         ],
       ),
     );
@@ -57,7 +66,13 @@ class ProfileStatTile extends StatelessWidget {
 }
 
 class ProfileMetricRow extends StatelessWidget {
-  const ProfileMetricRow(this.icon, this.tone, this.label, this.value, {super.key});
+  const ProfileMetricRow(
+    this.icon,
+    this.tone,
+    this.label,
+    this.value, {
+    super.key,
+  });
   final IconData icon;
   final ZTone tone;
   final String label;
@@ -80,7 +95,9 @@ class ProfileMetricRow extends StatelessWidget {
             child: Icon(icon, size: 15, color: Z.on(tone)),
           ),
           const SizedBox(width: 12),
-          Expanded(child: Text(label, style: Z.text(12.5, w: FontWeight.w800))),
+          Expanded(
+            child: Text(label, style: Z.text(12.5, w: FontWeight.w800)),
+          ),
           Text(value, style: Z.display(26)),
         ],
       ),
@@ -139,10 +156,18 @@ class ProfileActivityRow extends StatelessWidget {
           Container(
             width: 8,
             height: 8,
-            decoration: const BoxDecoration(color: Z.primary, shape: BoxShape.circle),
+            decoration: const BoxDecoration(
+              color: Z.primary,
+              shape: BoxShape.circle,
+            ),
           ),
           const SizedBox(width: 12),
-          Expanded(child: Text(text, style: Z.text(12.5, w: FontWeight.w600, color: Z.ink2))),
+          Expanded(
+            child: Text(
+              text,
+              style: Z.text(12.5, w: FontWeight.w600, color: Z.ink2),
+            ),
+          ),
         ],
       ),
     );
@@ -166,14 +191,23 @@ class ProfileEventRow extends StatelessWidget {
               TextSpan(
                 style: Z.text(12.5, w: FontWeight.w600, color: Z.ink2),
                 children: [
-                  TextSpan(text: item.who, style: Z.text(12.5, w: FontWeight.w800)),
+                  TextSpan(
+                    text: item.who,
+                    style: Z.text(12.5, w: FontWeight.w800),
+                  ),
                   TextSpan(text: ' ${item.verb} '),
-                  TextSpan(text: item.what, style: Z.text(12.5, w: FontWeight.w800)),
+                  TextSpan(
+                    text: item.what,
+                    style: Z.text(12.5, w: FontWeight.w800),
+                  ),
                 ],
               ),
             ),
           ),
-          Text(item.when, style: Z.text(11, w: FontWeight.w600, color: Z.ink3)),
+          Text(
+            item.when,
+            style: Z.text(11, w: FontWeight.w600, color: Z.ink3),
+          ),
         ],
       ),
     );
@@ -186,56 +220,108 @@ Future<void> showEditProfileSheet(
   required String currentBio,
   required void Function(String name, String bio) onSave,
 }) {
-  final nameCtrl = TextEditingController(text: currentName);
-  final bioCtrl = TextEditingController(text: currentBio);
-
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
-    backgroundColor: Z.bg,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+    backgroundColor: Colors.transparent,
+    builder: (_) => _EditProfileSheet(
+      currentName: currentName,
+      currentBio: currentBio,
+      onSave: onSave,
     ),
-    builder: (ctx) => Padding(
-      padding: EdgeInsets.fromLTRB(
-        20,
-        20,
-        20,
-        MediaQuery.of(ctx).viewInsets.bottom + 24,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('Edit Profile', style: Z.display(22)),
-          const SizedBox(height: 16),
-          ZField(
-            label: 'Display name',
-            hint: 'Your name',
-            icon: Icons.person_outline,
-            controller: nameCtrl,
-          ),
-          const SizedBox(height: 12),
-          ZField(
-            label: 'Bio',
-            hint: 'Setlog Creator',
-            icon: Icons.edit_outlined,
-            controller: bioCtrl,
-          ),
-          const SizedBox(height: 18),
-          ZButton(
-            label: 'Save changes',
-            tone: ZTone.primary,
-            onTap: () {
-              onSave(nameCtrl.text, bioCtrl.text);
-              Navigator.pop(ctx);
-            },
-          ),
-        ],
-      ),
-    ),
-  ).whenComplete(() {
-    nameCtrl.dispose();
-    bioCtrl.dispose();
+  );
+}
+
+class _EditProfileSheet extends StatefulWidget {
+  const _EditProfileSheet({
+    required this.currentName,
+    required this.currentBio,
+    required this.onSave,
   });
+
+  final String currentName;
+  final String currentBio;
+  final void Function(String name, String bio) onSave;
+
+  @override
+  State<_EditProfileSheet> createState() => _EditProfileSheetState();
+}
+
+class _EditProfileSheetState extends State<_EditProfileSheet> {
+  late final TextEditingController _nameCtrl;
+  late final TextEditingController _bioCtrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _nameCtrl = TextEditingController(text: widget.currentName);
+    _bioCtrl = TextEditingController(text: widget.currentBio);
+  }
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    _bioCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          14,
+          0,
+          14,
+          MediaQuery.of(context).viewInsets.bottom + 14,
+        ),
+        child: ZBlock(
+          radius: 28,
+          fill: Z.bg,
+          padding: const EdgeInsets.fromLTRB(18, 12, 18, 18),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 42,
+                  height: 5,
+                  decoration: BoxDecoration(
+                    color: Z.ink,
+                    borderRadius: BorderRadius.circular(99),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text('Edit Profile', style: Z.display(22)),
+              const SizedBox(height: 16),
+              ZField(
+                label: 'Display name',
+                hint: 'Your name',
+                icon: Icons.person_outline,
+                controller: _nameCtrl,
+              ),
+              const SizedBox(height: 12),
+              ZField(
+                label: 'Bio',
+                hint: 'Setlog Creator',
+                icon: Icons.edit_outlined,
+                controller: _bioCtrl,
+              ),
+              const SizedBox(height: 18),
+              ZButton(
+                label: 'Save changes',
+                tone: ZTone.primary,
+                onTap: () {
+                  widget.onSave(_nameCtrl.text, _bioCtrl.text);
+                  Navigator.pop(context);
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }

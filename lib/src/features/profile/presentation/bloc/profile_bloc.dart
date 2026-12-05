@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:share_moment/src/features/moment/model/moment_post.dart';
 import 'package:share_moment/src/features/moment/repository/moment_repository.dart';
@@ -13,27 +16,57 @@ class ProfileBloc extends Bloc<ProfileEvent, ProfileState> {
   })  : _repository = profileRepository,
         _momentRepository = momentRepository,
         super(const ProfileState()) {
+  ProfileBloc({required ProfileRepository profileRepository})
+    : _repository = profileRepository,
+      super(const ProfileState()) {
     on<ProfileStarted>(_onStarted);
+    on<ProfileCleared>(_onCleared);
     on<ProfileUpdated>(_onUpdated);
+    on<_ProfileStreamUpdated>(_onStreamUpdated);
+    on<_ProfileStreamFailed>(_onStreamFailed);
   }
 
   final ProfileRepository _repository;
   final MomentRepository _momentRepository;
+  StreamSubscription<ProfileData>? _profileSub;
 
   Future<void> _onStarted(
     ProfileStarted event,
     Emitter<ProfileState> emit,
   ) async {
+    final user = event.user ?? FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      await _profileSub?.cancel();
+      _profileSub = null;
+      emit(const ProfileState());
+      return;
+    }
+
     emit(state.copyWith(status: ProfileStatus.loading));
     try {
-      final data = await _repository.loadProfile();
-      emit(state.copyWith(status: ProfileStatus.loaded, data: data));
+      // 1. Auth user'ni Firestore'ga yozish / tekshirish
+      await _repository.syncUserToFirestore(user);
+
+      // 2. Oldingi stream'ni yopib, real-time snapshots'ga ulanish
+      await _profileSub?.cancel();
+      _profileSub = _repository
+          .watchProfile(user)
+          .listen(
+            (data) => add(_ProfileStreamUpdated(data)),
+            onError: (e) => add(_ProfileStreamFailed('Firestore error: $e')),
+          );
     } catch (e) {
       emit(state.copyWith(
         status: ProfileStatus.failure,
         errorMessage: 'Profilni yuklashda xatolik: $e',
       ));
       return;
+      emit(
+        state.copyWith(
+          status: ProfileStatus.failure,
+          errorMessage: 'Failed to load profile: $e',
+        ),
+      );
     }
 
     final uid = event.uid;
@@ -50,22 +83,55 @@ class ProfileBloc extends Bloc<ProfileEvent, ProfileState> {
     );
   }
 
+  Future<void> _onCleared(
+    ProfileCleared event,
+    Emitter<ProfileState> emit,
+  ) async {
+    await _profileSub?.cancel();
+    _profileSub = null;
+    emit(const ProfileState());
+  }
+
+  void _onStreamUpdated(
+    _ProfileStreamUpdated event,
+    Emitter<ProfileState> emit,
+  ) {
+    emit(state.copyWith(status: ProfileStatus.loaded, data: event.data));
+  }
+
+  void _onStreamFailed(_ProfileStreamFailed event, Emitter<ProfileState> emit) {
+    emit(
+      state.copyWith(
+        status: ProfileStatus.failure,
+        errorMessage: event.message,
+      ),
+    );
+  }
+
   Future<void> _onUpdated(
     ProfileUpdated event,
     Emitter<ProfileState> emit,
   ) async {
     emit(state.copyWith(status: ProfileStatus.updating));
     try {
-      final data = await _repository.updateProfile(
+      // Firestore yangilanganda snapshots() o'zi UI'ga yangi datani olib keladi
+      await _repository.updateProfile(
         displayName: event.displayName,
         bio: event.bio,
       );
-      emit(state.copyWith(status: ProfileStatus.loaded, data: data));
     } catch (e) {
-      emit(state.copyWith(
-        status: ProfileStatus.failure,
-        errorMessage: 'Profilni yangilashda xatolik: $e',
-      ));
+      emit(
+        state.copyWith(
+          status: ProfileStatus.failure,
+          errorMessage: 'Failed to update profile: $e',
+        ),
+      );
     }
+  }
+
+  @override
+  Future<void> close() async {
+    await _profileSub?.cancel();
+    return super.close();
   }
 }

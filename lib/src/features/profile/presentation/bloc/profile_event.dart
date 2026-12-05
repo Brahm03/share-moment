@@ -9,6 +9,12 @@ final class ProfileStarted extends ProfileEvent {
 
   /// Uid текущего пользователя — нужен для стрима `users/{uid}/moments`.
   final String? uid;
+  const ProfileStarted({this.user});
+  final User? user;
+}
+
+final class ProfileCleared extends ProfileEvent {
+  const ProfileCleared();
 }
 
 final class ProfileUpdated extends ProfileEvent {
@@ -19,4 +25,14 @@ final class ProfileUpdated extends ProfileEvent {
 
   final String displayName;
   final String bio;
+}
+
+final class _ProfileStreamUpdated extends ProfileEvent {
+  const _ProfileStreamUpdated(this.data);
+  final ProfileData data;
+}
+
+final class _ProfileStreamFailed extends ProfileEvent {
+  const _ProfileStreamFailed(this.message);
+  final String message;
 }

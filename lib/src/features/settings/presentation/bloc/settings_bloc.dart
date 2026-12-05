@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:share_moment/src/features/settings/repository/setting_repository.dart';
 
@@ -6,40 +9,88 @@ part 'settings_state.dart';
 
 class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
   SettingsBloc({required SettingsRepository settingsRepository})
-      : _repository = settingsRepository,
-        super(const SettingsState()) {
+    : _repository = settingsRepository,
+      super(const SettingsState()) {
     on<SettingsStarted>(_onStarted);
+    on<SettingsCleared>(_onCleared);
     on<SettingsPushToggled>(
-      (e, emit) => _update(emit, state.data.copyWith(pushNotifications: e.enabled)),
+      (e, emit) =>
+          _update(emit, state.data.copyWith(pushNotifications: e.enabled)),
     );
     on<SettingsAutoSaveToggled>(
-      (e, emit) => _update(emit, state.data.copyWith(autoSaveToCameraRoll: e.enabled)),
+      (e, emit) =>
+          _update(emit, state.data.copyWith(autoSaveToCameraRoll: e.enabled)),
     );
     on<SettingsPrivateAccountToggled>(
-      (e, emit) => _update(emit, state.data.copyWith(privateAccount: e.enabled)),
+      (e, emit) =>
+          _update(emit, state.data.copyWith(privateAccount: e.enabled)),
     );
     on<SettingsVideoQualityChanged>(
       (e, emit) => _update(emit, state.data.copyWith(videoQuality: e.quality)),
     );
     on<SettingsUserUnblocked>(_onUnblock);
+    on<_SettingsStreamUpdated>(_onStreamUpdated);
+    on<_SettingsStreamFailed>(_onStreamFailed);
   }
 
   final SettingsRepository _repository;
+  StreamSubscription<SettingsData>? _settingsSub;
+  String? _activeUid;
 
   Future<void> _onStarted(
     SettingsStarted event,
     Emitter<SettingsState> emit,
   ) async {
-    emit(state.copyWith(status: SettingsStatus.loading));
-    try {
-      final data = await _repository.loadSettings();
-      emit(state.copyWith(status: SettingsStatus.loaded, data: data));
-    } catch (e) {
-      emit(state.copyWith(
-        status: SettingsStatus.failure,
-        errorMessage: 'Sozlamalarni yuklashda xatolik: $e',
-      ));
+    final user = event.user ?? FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      await _reset(emit);
+      return;
     }
+
+    _activeUid = user.uid;
+    emit(state.copyWith(status: SettingsStatus.loading));
+
+    await _settingsSub?.cancel();
+    _settingsSub = _repository
+        .watchSettings(user.uid)
+        .listen(
+          (data) => add(_SettingsStreamUpdated(data)),
+          onError: (e) =>
+              add(_SettingsStreamFailed('Failed to load settings: $e')),
+        );
+  }
+
+  Future<void> _onCleared(
+    SettingsCleared event,
+    Emitter<SettingsState> emit,
+  ) async {
+    await _reset(emit);
+  }
+
+  Future<void> _reset(Emitter<SettingsState> emit) async {
+    await _settingsSub?.cancel();
+    _settingsSub = null;
+    _activeUid = null;
+    emit(const SettingsState());
+  }
+
+  void _onStreamUpdated(
+    _SettingsStreamUpdated event,
+    Emitter<SettingsState> emit,
+  ) {
+    emit(state.copyWith(status: SettingsStatus.loaded, data: event.data));
+  }
+
+  void _onStreamFailed(
+    _SettingsStreamFailed event,
+    Emitter<SettingsState> emit,
+  ) {
+    emit(
+      state.copyWith(
+        status: SettingsStatus.failure,
+        errorMessage: event.message,
+      ),
+    );
   }
 
   Future<void> _onUnblock(
@@ -52,18 +103,26 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
     await _update(emit, state.data.copyWith(blockedUsers: updated));
   }
 
-  Future<void> _update(
-    Emitter<SettingsState> emit,
-    SettingsData next,
-  ) async {
+  Future<void> _update(Emitter<SettingsState> emit, SettingsData next) async {
+    final uid = _activeUid ?? FirebaseAuth.instance.currentUser?.uid;
     emit(state.copyWith(status: SettingsStatus.loaded, data: next));
+    if (uid == null) return;
+
     try {
-      await _repository.saveSettings(next);
+      await _repository.saveSettings(uid, next);
     } catch (e) {
-      emit(state.copyWith(
-        status: SettingsStatus.failure,
-        errorMessage: 'Saqlashda xatolik: $e',
-      ));
+      emit(
+        state.copyWith(
+          status: SettingsStatus.failure,
+          errorMessage: 'Failed to save settings: $e',
+        ),
+      );
     }
+  }
+
+  @override
+  Future<void> close() async {
+    await _settingsSub?.cancel();
+    return super.close();
   }
 }
