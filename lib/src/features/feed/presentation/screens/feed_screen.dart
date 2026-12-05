@@ -1,19 +1,37 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:intl/intl.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
+import 'package:share_moment/src/features/feed/presentation/bloc/feed_bloc.dart';
+import 'package:share_moment/src/features/moment/model/moment_post.dart';
+import 'package:share_moment/src/features/moment/repository/moment_repository.dart';
 
-import '../../../../../widgets/post_card.dart';
 import '../../../../../widgets/zest_widgets.dart';
-import '../../../moment_view/presentation/screens/moment_view_screen.dart';
+import '../../../moment_view/presentation/screens/moment_post_detail_screen.dart';
 import '../../../notification/presentation/screens/notifications_screen.dart';
 
-class FeedScreen extends StatefulWidget {
+class FeedScreen extends StatelessWidget {
   const FeedScreen({super.key});
 
   @override
-  State<FeedScreen> createState() => _FeedScreenState();
+  Widget build(BuildContext context) {
+    return BlocProvider<FeedBloc>(
+      create: (context) => FeedBloc(
+        momentRepository: context.read<MomentRepository>(),
+      )..add(const FeedStarted()),
+      child: const _FeedView(),
+    );
+  }
 }
 
-class _FeedScreenState extends State<FeedScreen> {
+class _FeedView extends StatefulWidget {
+  const _FeedView();
+
+  @override
+  State<_FeedView> createState() => _FeedViewState();
+}
+
+class _FeedViewState extends State<_FeedView> {
   int _tab = 0;
 
   static const _tabs = <(String, String)>[
@@ -30,8 +48,11 @@ class _FeedScreenState extends State<FeedScreen> {
 
   @override
   Widget build(BuildContext context) {
-    void openMoment() => Navigator.of(context)
-        .push(MaterialPageRoute(builder: (_) => const MomentViewScreen()));
+    void openMoment(MomentPost post) => Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => MomentPostDetailScreen(post: post),
+          ),
+        );
 
     return ZPage(
       children: [
@@ -70,38 +91,54 @@ class _FeedScreenState extends State<FeedScreen> {
             ),
           ),
         ),
-        PostCard(
-          author: 'Julian Vance',
-          badge: 'Suggested',
-          byline: 'Cinematographer',
-          time: '18m',
-          text:
-              'Golden hour lighting on set today. Nothing beats natural lens flare when shooting 35mm film.',
-          showFollow: true,
-          tone: 0,
-          avatarTone: 0,
-          onTap: openMoment,
+        BlocBuilder<FeedBloc, FeedState>(
+          builder: (context, state) {
+            switch (state.status) {
+              case FeedStatus.initial:
+              case FeedStatus.loading:
+                return const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 40),
+                  child: Center(child: CircularProgressIndicator()),
+                );
+              case FeedStatus.failure:
+                return Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 24, 16, 24),
+                  child: Text(
+                    state.errorMessage ?? 'Не удалось загрузить ленту',
+                    style: Z.text(13, color: Z.ink2),
+                  ),
+                );
+              case FeedStatus.loaded:
+                if (state.posts.isEmpty) {
+                  return Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 24, 16, 24),
+                    child: Text(
+                      'Пока нет моментов. Опубликуйте первый!',
+                      style: Z.text(13, color: Z.ink2),
+                    ),
+                  );
+                }
+                return Column(
+                  children: [
+                    for (final post in state.posts)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                        child: _MomentCard(
+                          post: post,
+                          onTap: () => openMoment(post),
+                        ),
+                      ),
+                  ],
+                );
+            }
+          },
         ),
-        PostCard(
-          author: 'Sophie Martin',
-          badge: 'Pinned',
-          byline: 'Setlog Staff',
-          time: '2h',
-          text:
-              'Welcome to Setlog! Share your first photo or video moment with the community today.',
-          showFollow: true,
-          tone: 0,
-          icon: Icons.play_circle_outline,
-          avatarTone: 1,
-          onTap: openMoment,
-        ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 8),
         for (int i = 0; i < _creators.length; i++)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
             child: ZBlock(
               radius: 24,
-              onTap: openMoment,
               padding: const EdgeInsets.all(12),
               child: Row(
                 children: [
@@ -138,6 +175,91 @@ class _FeedScreenState extends State<FeedScreen> {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Карточка поста из корневой коллекции `overall`.
+class _MomentCard extends StatelessWidget {
+  const _MomentCard({required this.post, required this.onTap});
+
+  final MomentPost post;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return ZBlock(
+      radius: 24,
+      padding: const EdgeInsets.all(10),
+      onTap: onTap,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (post.fileUrl.isNotEmpty)
+            ClipRRect(
+              borderRadius: BorderRadius.circular(18),
+              child: AspectRatio(
+                aspectRatio: 4 / 5,
+                child: Image.network(
+                  post.fileUrl,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, error, _) {
+                    debugPrint(
+                      'Moment image failed: post=${post.id}, '
+                      'url=${post.fileUrl}, error=$error',
+                    );
+                    return Container(
+                      color: Z.artGradient(0).colors.first,
+                      child: const Icon(
+                        Icons.broken_image_outlined,
+                        color: Z.artInk,
+                        size: 34,
+                      ),
+                    );
+                  },
+                  loadingBuilder: (context, child, progress) {
+                    if (progress == null) return child;
+                    return const Center(child: CircularProgressIndicator());
+                  },
+                ),
+              ),
+            ),
+          if (post.description.trim().isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: Text(post.description, style: Z.text(13.5, w: FontWeight.w600)),
+            ),
+          ],
+          const SizedBox(height: 10),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Row(
+              children: [
+                const ZAvatar(size: 28, tone: 1),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    post.authorName.trim().isNotEmpty
+                        ? post.authorName.trim()
+                        : post.userId.isEmpty
+                            ? 'Setlog'
+                            : post.userId,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Z.text(12, w: FontWeight.w700, color: Z.ink2),
+                  ),
+                ),
+                if (post.uploadedTime != null)
+                  Text(
+                    DateFormat('dd.MM.yyyy HH:mm').format(post.uploadedTime!),
+                    style: Z.text(11, w: FontWeight.w600, color: Z.ink3),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

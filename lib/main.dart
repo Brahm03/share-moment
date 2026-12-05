@@ -8,6 +8,7 @@ import 'package:share_moment/src/core/service/auth_service.dart';
 import 'package:share_moment/src/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:share_moment/src/features/auth/presentation/screens/auth_gate.dart';
 import 'package:share_moment/src/features/auth/repository/auth_repository.dart';
+import 'package:share_moment/src/features/moment/repository/moment_repository.dart';
 import 'package:share_moment/src/features/profile/presentation/bloc/profile_bloc.dart';
 import 'package:share_moment/src/features/profile/repository/profile_repository.dart';
 import 'package:share_moment/src/features/settings/presentation/bloc/settings_bloc.dart';
@@ -37,6 +38,9 @@ class MainApp extends StatelessWidget {
         RepositoryProvider<ProfileRepository>(
           create: (_) => ProfileRepositoryImpl(),
         ),
+        RepositoryProvider<MomentRepository>(
+          create: (_) => MomentRepositoryImpl(),
+        ),
       ],
       child: MultiBlocProvider(
         providers: [
@@ -53,6 +57,7 @@ class MainApp extends StatelessWidget {
           BlocProvider<ProfileBloc>(
             create: (context) => ProfileBloc(
               profileRepository: context.read<ProfileRepository>(),
+              momentRepository: context.read<MomentRepository>(),
             )..add(const ProfileStarted()),
           ),
         ],
@@ -62,7 +67,11 @@ class MainApp extends StatelessWidget {
               (previous is! AuthAuthenticated ||
                   previous.user.uid != current.user.uid),
           listener: (context, state) {
-            context.read<ProfileBloc>().add(const ProfileStarted());
+            if (state is AuthAuthenticated) {
+              context
+                  .read<ProfileBloc>()
+                  .add(ProfileStarted(uid: state.user.uid));
+            }
           },
           child: MaterialApp(
             debugShowCheckedModeBanner: false,

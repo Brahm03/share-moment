@@ -1,10 +1,14 @@
 import 'package:file_picker/file_picker.dart';
+import 'package:appwrite/appwrite.dart' show AppwriteException;
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
+import 'package:share_moment/src/features/moment/repository/moment_repository.dart';
 import 'package:share_moment/widgets/attachSourcetSheet.dart';
 
 import '../../../../../widgets/zest_widgets.dart';
@@ -34,9 +38,17 @@ class _ShareMomentScreenState extends State<ShareMomentScreen> {
 
   final ImagePicker _picker = ImagePicker();
   final List<_Attachment> _attachments = [];
+  final TextEditingController _caption = TextEditingController();
 
   String _selectedMode = 'public';
   bool _picking = false;
+  bool _publishing = false;
+
+  @override
+  void dispose() {
+    _caption.dispose();
+    super.dispose();
+  }
 
   // ---- Picking ------------------------------------------------------------
 
@@ -144,6 +156,102 @@ class _ShareMomentScreenState extends State<ShareMomentScreen> {
 
   void _removeAttachment(_Attachment attachment) {
     setState(() => _attachments.remove(attachment));
+  }
+
+  // ---- Publishing ---------------------------------------------------------
+
+  /// Публикует первый выбранный файл: фото уходит в Appwrite Storage,
+  /// метаданные — в Firebase Firestore (`overall` + `users/{uid}/moments`).
+  Future<void> _publish() async {
+    if (_publishing) return;
+
+    final images = _attachments.where((a) => a.isImage).toList();
+    if (images.isEmpty) {
+      _showMessage('Добавьте фото для публикации');
+      return;
+    }
+
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      _showMessage('Нужно войти в аккаунт');
+      return;
+    }
+    final uid = user.uid;
+    final authorName = user.displayName?.trim().isNotEmpty == true
+        ? user.displayName!.trim()
+        : user.email?.split('@').first ?? 'Creator';
+
+    setState(() => _publishing = true);
+    final repository = context.read<MomentRepository>();
+    String? uploadedFileId;
+    try {
+      final first = images.first;
+      final bytes = await first.file.readAsBytes();
+      final stored = await repository.uploadPhoto(
+        bytes: bytes,
+        filename: first.name,
+        contentType: first.file.mimeType,
+      );
+      uploadedFileId = stored.id;
+      await repository.createMomentPost(
+        uid: uid,
+        authorName: authorName,
+        fileUrl: stored.url,
+        description: _caption.text.trim(),
+      );
+      if (!mounted) return;
+      _showMessage('Момент опубликован');
+      Navigator.of(context).maybePop();
+    } on AppwriteException catch (e) {
+      if (uploadedFileId != null) {
+        try {
+          await repository.deleteUploadedFile(uploadedFileId);
+        } catch (_) {
+          // The original Appwrite error is more useful to show.
+        }
+      }
+      if (mounted) {
+        final message = switch (e.type) {
+          'storage_bucket_not_found' =>
+            'Appwrite bucket не найден. Проверьте его ID в Appwrite Console.',
+          'user_unauthorized' =>
+            'Нет права загрузки: Appwrite Console → Storage → Moments → '
+                'Security → Permissions → Create → Any.',
+          _ =>
+            'Ошибка Appwrite (${e.type ?? e.code ?? 'unknown'}): '
+                '${e.message ?? 'не удалось загрузить фото'}',
+        };
+        _showMessage(message);
+      }
+    } on FirebaseException catch (e) {
+      if (uploadedFileId != null) {
+        try {
+          await repository.deleteUploadedFile(uploadedFileId);
+        } catch (_) {
+          // The original Firestore error is more useful to show.
+        }
+      }
+      if (mounted) {
+        final message = e.code == 'permission-denied'
+            ? 'Firestore запретил операцию. Примените правила командой '
+                  'firebase deploy --only firestore:rules.'
+            : 'Ошибка Firebase (${e.code}): ${e.message ?? 'неизвестная ошибка'}';
+        _showMessage(message);
+      }
+    } catch (e) {
+      if (uploadedFileId != null) {
+        try {
+          await repository.deleteUploadedFile(uploadedFileId);
+        } catch (_) {
+          // Preserve the original publication error.
+        }
+      }
+      if (mounted) {
+        _showMessage('Не удалось опубликовать: $e');
+      }
+    } finally {
+      if (mounted) setState(() => _publishing = false);
+    }
   }
 
   bool _isImageFile(XFile file) {
@@ -258,11 +366,12 @@ class _ShareMomentScreenState extends State<ShareMomentScreen> {
               children: [
                 Text('New Setlog Moment', style: Z.display(24)),
                 const SizedBox(height: 16),
-                const ZField(
+                ZField(
                   label: 'Caption',
                   hint: 'Golden hour filming behind the scenes on set today...',
                   maxLines: 4,
                   helper: 'Add context for your followers',
+                  controller: _caption,
                 ),
                 const SizedBox(height: 16),
                 // const ZField(
@@ -349,10 +458,10 @@ class _ShareMomentScreenState extends State<ShareMomentScreen> {
                 ),
                 const SizedBox(height: 24),
                 ZButton(
-                  label: 'Publish Now',
+                  label: _publishing ? 'Publishing...' : 'Publish Now',
                   trailingIcon: Icons.arrow_forward,
                   tone: ZTone.primary,
-                  onTap: () => Navigator.of(context).maybePop(),
+                  onTap: _publishing ? null : _publish,
                 ),
               ],
             ),

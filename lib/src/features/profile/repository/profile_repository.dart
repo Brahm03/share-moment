@@ -1,6 +1,8 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:share_moment/src/features/auth/presentation/extensions/auth_user_x.dart';
+import 'package:share_moment/src/features/moment/model/moment_post.dart';
 
 class ProfileMomentItem {
   const ProfileMomentItem({
@@ -8,12 +10,42 @@ class ProfileMomentItem {
     required this.subtitle,
     required this.tone,
     required this.icon,
+    required this.post,
+    this.id = '',
+    this.imageUrl,
   });
 
   final String title;
   final String subtitle;
   final int tone;
   final IconData icon;
+  final MomentPost post;
+
+  /// Id документа в Firestore (нужен для удаления из обеих коллекций).
+  final String id;
+
+  /// Публичный URL фото из Appwrite (null — заглушка без картинки).
+  final String? imageUrl;
+}
+
+/// Преобразует посты из `users/{uid}/moments` в элементы сетки профиля.
+List<ProfileMomentItem> profileMomentsFromPosts(List<MomentPost> posts) {
+  return [
+    for (var i = 0; i < posts.length; i++)
+      ProfileMomentItem(
+        id: posts[i].id,
+        title: posts[i].description.trim().isEmpty
+            ? 'Moment'
+            : posts[i].description.trim(),
+        subtitle: posts[i].uploadedTime == null
+            ? ''
+            : DateFormat('dd.MM.yyyy HH:mm').format(posts[i].uploadedTime!),
+        tone: i % 5,
+        icon: Icons.landscape_outlined,
+        post: posts[i],
+        imageUrl: posts[i].fileUrl.isEmpty ? null : posts[i].fileUrl,
+      ),
+  ];
 }
 
 class ProfileEventItem {
@@ -106,49 +138,10 @@ abstract interface class ProfileRepository {
 
 class ProfileRepositoryImpl implements ProfileRepository {
   ProfileRepositoryImpl({FirebaseAuth? firebaseAuth})
-      : _auth = firebaseAuth ?? FirebaseAuth.instance;
+    : _auth = firebaseAuth ?? FirebaseAuth.instance;
 
   final FirebaseAuth _auth;
   String _bio = 'Setlog Creator';
-
-  static const _defaultMoments = <ProfileMomentItem>[
-    ProfileMomentItem(
-      title: 'Golden Gate Sunrise',
-      subtitle: 'Shot on iPhone 15 Pro',
-      tone: 0,
-      icon: Icons.landscape_outlined,
-    ),
-    ProfileMomentItem(
-      title: 'Downtown Coffee Shop',
-      subtitle: 'Brisk morning editing session',
-      tone: 1,
-      icon: Icons.landscape_outlined,
-    ),
-    ProfileMomentItem(
-      title: 'Studio Lighting Setup',
-      subtitle: 'Behind the scenes rig check',
-      tone: 2,
-      icon: Icons.landscape_outlined,
-    ),
-    ProfileMomentItem(
-      title: 'Autumn Alley Walk',
-      subtitle: 'Afternoon stroll in the park',
-      tone: 3,
-      icon: Icons.landscape_outlined,
-    ),
-    ProfileMomentItem(
-      title: 'Night Skyline Timelapse',
-      subtitle: 'Long exposure testing',
-      tone: 4,
-      icon: Icons.landscape_outlined,
-    ),
-    ProfileMomentItem(
-      title: 'Weekend Desk Setup',
-      subtitle: 'Minimalist gear arrangement',
-      tone: 1,
-      icon: Icons.delete_outline,
-    ),
-  ];
 
   @override
   Future<ProfileData> loadProfile() async {
@@ -161,7 +154,8 @@ class ProfileRepositoryImpl implements ProfileRepository {
       photoUrl: user?.photoURL,
       handle: user.handle,
       bio: _bio,
-      moments: _defaultMoments,
+      // Реальные моменты приходят стримом из `users/{uid}/moments`.
+      moments: const [],
       activities: [
         'Published new video Golden Gate Sunrise',
         'Updated profile bio and social links',
