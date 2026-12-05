@@ -4,10 +4,13 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
 import 'package:share_moment/src/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:share_moment/src/features/auth/presentation/extensions/auth_user_x.dart';
-import 'package:share_moment/src/features/moment_view/presentation/screens/moment_view_screen.dart';
+import 'package:share_moment/src/features/moment/model/moment_post.dart';
+import 'package:share_moment/src/features/moment/repository/moment_repository.dart';
+import 'package:share_moment/src/features/moment_view/presentation/screens/moment_post_detail_screen.dart';
 import 'package:share_moment/src/features/notification/presentation/screens/notifications_screen.dart';
 import 'package:share_moment/src/features/profile/presentation/bloc/profile_bloc.dart';
 import 'package:share_moment/src/features/profile/presentation/widget/profile_widgets.dart';
+import 'package:share_moment/src/features/profile/repository/profile_repository.dart';
 import 'package:share_moment/widgets/post_card.dart';
 import 'package:share_moment/widgets/zest_widgets.dart';
 
@@ -23,9 +26,66 @@ class ProfileScreen extends StatelessWidget {
     );
     final providers = user.linkedProviders;
 
-    void openMoment() =>
-        Navigator.of(context)
-            .push(MaterialPageRoute(builder: (_) => const MomentViewScreen()));
+    void openMoment(MomentPost post) => Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => MomentPostDetailScreen(post: post)),
+    );
+
+    // Удаляет пост из обеих коллекций Firestore (overall + users/{uid}/moments)
+    // и сам файл из Appwrite. Стрим сам обновит сетку.
+    Future<void> deleteMoment(ProfileMomentItem moment) async {
+      final uid = user?.uid;
+      if (uid == null || moment.id.isEmpty) return;
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: Z.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(24),
+            side: const BorderSide(color: Z.ink, width: 2),
+          ),
+          title: Text('Удалить момент?', style: Z.text(16, w: FontWeight.w800)),
+          content: Text(
+            'Пост исчезнет из вашего профиля и из общей ленты.',
+            style: Z.text(13.5, color: Z.ink2, height: 1.4),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(
+                'Отмена',
+                style: Z.text(13.5, w: FontWeight.w700, color: Z.ink2),
+              ),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(
+                'Удалить',
+                style: Z.text(13.5, w: FontWeight.w800, color: Z.danger),
+              ),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !context.mounted) return;
+      try {
+        await context.read<MomentRepository>().deleteMomentPost(
+          uid: uid,
+          postId: moment.id,
+          fileUrl: moment.imageUrl,
+        );
+      } catch (e) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context)
+            ..hideCurrentSnackBar()
+            ..showSnackBar(
+              SnackBar(
+                content: Text('Не удалось удалить: $e'),
+                backgroundColor: Z.danger,
+              ),
+            );
+        }
+      }
+    }
 
     return BlocConsumer<ProfileBloc, ProfileState>(
       listener: (context, state) {
@@ -224,7 +284,6 @@ class ProfileScreen extends StatelessWidget {
               icon: Icons.desktop_windows_outlined,
               reactions: '428 reactions',
               comments: '45 comments',
-              onTap: openMoment,
             ),
             PostCard(
               author: 'Maya Lin',
@@ -235,62 +294,100 @@ class ProfileScreen extends StatelessWidget {
               reactions: '112 reactions',
               comments: '12 comments',
               avatarTone: 1,
-              onTap: openMoment,
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-              child: GridView.count(
-                crossAxisCount: 3,
-                mainAxisSpacing: 12,
-                crossAxisSpacing: 10,
-                childAspectRatio: 0.66,
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                children: [
-                  for (final m in p.moments)
-                    ZBlock(
-                      radius: 22,
-                      padding: const EdgeInsets.all(5),
-                      onTap: openMoment,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          ZMedia(
-                            aspect: 1,
-                            tone: m.tone,
-                            icon: m.icon,
-                            radius: 16,
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  m.title,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: Z.display(13),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  m.subtitle,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: Z.text(
-                                    10,
-                                    w: FontWeight.w600,
-                                    color: Z.ink2,
+              child: p.moments.isEmpty
+                  ? Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      child: Text(
+                        'Здесь появятся ваши моменты.',
+                        style: Z.text(13, color: Z.ink2),
+                      ),
+                    )
+                  : GridView.count(
+                      crossAxisCount: 3,
+                      mainAxisSpacing: 12,
+                      crossAxisSpacing: 10,
+                      childAspectRatio: 0.66,
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      children: [
+                        for (final m in p.moments)
+                          GestureDetector(
+                            onLongPress: m.id.isEmpty
+                                ? null
+                                : () => deleteMoment(m),
+                            child: ZBlock(
+                              radius: 22,
+                              padding: const EdgeInsets.all(5),
+                              onTap: () => openMoment(m.post),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  ZMedia(
+                                    aspect: 1,
+                                    tone: m.tone,
+                                    icon: m.icon,
+                                    radius: 16,
+                                    child: m.imageUrl == null
+                                        ? null
+                                        : Padding(
+                                            padding: const EdgeInsets.all(2),
+                                            child: ClipRRect(
+                                              borderRadius:
+                                                  BorderRadius.circular(14),
+                                              child: Image.network(
+                                                m.imageUrl!,
+                                                fit: BoxFit.cover,
+                                                errorBuilder: (_, error, _) {
+                                                  debugPrint(
+                                                    'Profile moment image failed: '
+                                                    'post=${m.id}, error=$error',
+                                                  );
+                                                  return const SizedBox.shrink();
+                                                },
+                                              ),
+                                            ),
+                                          ),
                                   ),
-                                ),
-                              ],
+                                  Padding(
+                                    padding: const EdgeInsets.fromLTRB(
+                                      4,
+                                      8,
+                                      4,
+                                      0,
+                                    ),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          m.title,
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: Z.display(13),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          m.subtitle,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: Z.text(
+                                            10,
+                                            w: FontWeight.w600,
+                                            color: Z.ink2,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
-                        ],
-                      ),
+                      ],
                     ),
-                ],
-              ),
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(22, 22, 22, 8),

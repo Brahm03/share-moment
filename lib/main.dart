@@ -3,11 +3,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:share_moment/firebase_options.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
-import 'package:share_moment/src/core/consts/utils/appWrite_service.dart';
 import 'package:share_moment/src/core/service/auth_service.dart';
+import 'package:share_moment/src/core/service/user_firestore_service.dart';
 import 'package:share_moment/src/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:share_moment/src/features/auth/presentation/screens/auth_gate.dart';
 import 'package:share_moment/src/features/auth/repository/auth_repository.dart';
+import 'package:share_moment/src/features/moment/repository/moment_repository.dart';
 import 'package:share_moment/src/features/profile/presentation/bloc/profile_bloc.dart';
 import 'package:share_moment/src/features/profile/repository/profile_repository.dart';
 import 'package:share_moment/src/features/settings/presentation/bloc/settings_bloc.dart';
@@ -15,7 +16,6 @@ import 'package:share_moment/src/features/settings/repository/setting_repository
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await AppwriteService.ping();
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
 
   runApp(const MainApp());
@@ -28,6 +28,14 @@ class MainApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MultiRepositoryProvider(
       providers: [
+        RepositoryProvider<UserFirestoreService>(
+          create: (_) => UserFirestoreService(),
+        ),
+        BlocProvider<SettingsBloc>(
+          create: (context) => SettingsBloc(
+            settingsRepository: context.read<SettingsRepository>(),
+          ),
+        ),
         RepositoryProvider<AuthRepository>(
           create: (_) => AuthRepositoryImpl(authService: AuthService()),
         ),
@@ -35,15 +43,20 @@ class MainApp extends StatelessWidget {
           create: (_) => SettingsRepositoryImpl(),
         ),
         RepositoryProvider<ProfileRepository>(
-          create: (_) => ProfileRepositoryImpl(),
+          create: (context) => ProfileRepositoryImpl(
+            firestoreService: context.read<UserFirestoreService>(),
+          ),
+        ),
+        RepositoryProvider<MomentRepository>(
+          create: (_) => MomentRepositoryImpl(),
         ),
       ],
       child: MultiBlocProvider(
         providers: [
           BlocProvider<AuthBloc>(
-            create: (context) => AuthBloc(
-              authRepository: context.read<AuthRepository>(),
-            )..add(const AuthStarted()),
+            create: (context) =>
+                AuthBloc(authRepository: context.read<AuthRepository>())
+                  ..add(const AuthStarted()),
           ),
           BlocProvider<SettingsBloc>(
             create: (context) => SettingsBloc(
@@ -53,16 +66,25 @@ class MainApp extends StatelessWidget {
           BlocProvider<ProfileBloc>(
             create: (context) => ProfileBloc(
               profileRepository: context.read<ProfileRepository>(),
+              momentRepository: context.read<MomentRepository>(),
             )..add(const ProfileStarted()),
+            ),
           ),
         ],
         child: BlocListener<AuthBloc, AuthState>(
-          listenWhen: (previous, current) =>
-              current is AuthAuthenticated &&
-              (previous is! AuthAuthenticated ||
-                  previous.user.uid != current.user.uid),
           listener: (context, state) {
-            context.read<ProfileBloc>().add(const ProfileStarted());
+            if (state is AuthAuthenticated) {
+              context
+                  .read<ProfileBloc>()
+                  .add(ProfileStarted(uid: state.user.uid));
+              context.read<ProfileBloc>().add(ProfileStarted(user: state.user));
+              context.read<SettingsBloc>().add(
+                SettingsStarted(user: state.user),
+              );
+            } else if (state is AuthUnauthenticated) {
+              context.read<ProfileBloc>().add(const ProfileCleared());
+              context.read<SettingsBloc>().add(const SettingsCleared());
+            }
           },
           child: MaterialApp(
             debugShowCheckedModeBanner: false,
