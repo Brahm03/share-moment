@@ -1,12 +1,12 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:intl/intl.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
 import 'package:share_moment/src/core/utils/formate_time.dart';
 import 'package:share_moment/src/features/feed/presentation/bloc/feed_bloc.dart';
 import 'package:share_moment/src/features/moment/model/moment_post.dart';
 import 'package:share_moment/src/features/moment/repository/moment_repository.dart';
+import 'package:share_moment/src/features/profile/presentation/screens/user_profile_screen.dart';
 
 import '../../../../../widgets/zest_widgets.dart';
 import '../../../moment_view/presentation/screens/moment_post_detail_screen.dart';
@@ -225,7 +225,7 @@ class _MomentCard extends StatelessWidget {
                     );
                   },
                   placeholder: (context, url) =>
-                      Center(child: CircularProgressIndicator()),
+                      const Center(child: CircularProgressIndicator()),
                 ),
               ),
             ),
@@ -240,33 +240,39 @@ class _MomentCard extends StatelessWidget {
             ),
           ],
           const SizedBox(height: 10),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: Row(
-              children: [
-                const ZAvatar(size: 28, tone: 1),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    post.authorName.trim().isNotEmpty
-                        ? post.authorName.trim()
-                        : post.userId.isEmpty
-                        ? 'Setlog'
-                        : post.userId,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Z.text(12, w: FontWeight.w700, color: Z.ink2),
-                  ),
-                ),
-                if (post.uploadedTime != null)
-                  Text(
-                    context.formatRelativeTime(
-                      post.uploadedTime!,
-                      now: DateTime.now(),
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: post.userId.trim().isEmpty
+                ? null
+                : () => UserProfileScreen.open(context, uid: post.userId),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+              child: Row(
+                children: [
+                  const ZAvatar(size: 28, tone: 1),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      post.authorName.trim().isNotEmpty
+                          ? post.authorName.trim()
+                          : post.userId.isEmpty
+                              ? 'Setlog'
+                              : post.userId,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Z.text(12, w: FontWeight.w700, color: Z.ink2),
                     ),
-                    style: Z.text(11, w: FontWeight.w600, color: Z.ink3),
                   ),
-              ],
+                  if (post.uploadedTime != null)
+                    Text(
+                      context.formatRelativeTime(
+                        post.uploadedTime!,
+                        now: DateTime.now(),
+                      ),
+                      style: Z.text(11, w: FontWeight.w600, color: Z.ink3),
+                    ),
+                ],
+              ),
             ),
           ),
         ],

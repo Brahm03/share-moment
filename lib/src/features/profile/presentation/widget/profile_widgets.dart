@@ -32,6 +32,47 @@ class ProfileBigAvatar extends StatelessWidget {
   }
 }
 
+class ProfileUserAvatar extends StatelessWidget {
+  const ProfileUserAvatar({
+    super.key,
+    this.photoUrl,
+    this.size = 46,
+    this.tone = 0,
+  });
+
+  final String? photoUrl;
+  final double size;
+  final int tone;
+
+  @override
+  Widget build(BuildContext context) {
+    final fallback = Icon(
+      Icons.person_outline,
+      size: size * 0.55,
+      color: Z.artInk,
+    );
+
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: Z.avatarFills[tone % Z.avatarFills.length],
+        shape: BoxShape.circle,
+        border: Border.all(color: Z.ink, width: 2),
+      ),
+      child: ClipOval(
+        child: photoUrl != null && photoUrl!.isNotEmpty
+            ? Image.network(
+                photoUrl!,
+                fit: BoxFit.cover,
+                errorBuilder: (_, _, _) => fallback,
+              )
+            : fallback,
+      ),
+    );
+  }
+}
+
 class ProfileStatTile extends StatelessWidget {
   const ProfileStatTile(
     this.value,
@@ -39,11 +80,14 @@ class ProfileStatTile extends StatelessWidget {
     this.fill,
     this.on, {
     super.key,
+    this.onTap,
   });
+
   final String value;
   final String label;
   final Color fill;
   final Color on;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -51,6 +95,7 @@ class ProfileStatTile extends StatelessWidget {
       radius: 16,
       lip: 3,
       fill: fill,
+      onTap: onTap,
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Column(
         children: [

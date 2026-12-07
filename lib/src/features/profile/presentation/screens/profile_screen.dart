@@ -2,6 +2,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
+import 'package:share_moment/src/core/utils/zest_snackbar.dart';
 import 'package:share_moment/src/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:share_moment/src/features/auth/presentation/extensions/auth_user_x.dart';
 import 'package:share_moment/src/features/moment/model/moment_post.dart';
@@ -9,9 +10,10 @@ import 'package:share_moment/src/features/moment/repository/moment_repository.da
 import 'package:share_moment/src/features/moment_view/presentation/screens/moment_post_detail_screen.dart';
 import 'package:share_moment/src/features/notification/presentation/screens/notifications_screen.dart';
 import 'package:share_moment/src/features/profile/presentation/bloc/profile_bloc.dart';
+import 'package:share_moment/src/features/profile/presentation/screens/follow_list_screen.dart';
 import 'package:share_moment/src/features/profile/presentation/widget/profile_widgets.dart';
+import 'package:share_moment/src/features/profile/repository/follow_repository.dart';
 import 'package:share_moment/src/features/profile/repository/profile_repository.dart';
-import 'package:share_moment/widgets/post_card.dart';
 import 'package:share_moment/widgets/zest_widgets.dart';
 
 class ProfileScreen extends StatelessWidget {
@@ -30,8 +32,6 @@ class ProfileScreen extends StatelessWidget {
       MaterialPageRoute(builder: (_) => MomentPostDetailScreen(post: post)),
     );
 
-    // Удаляет пост из обеих коллекций Firestore (overall + users/{uid}/moments)
-    // и сам файл из Appwrite. Стрим сам обновит сетку.
     Future<void> deleteMoment(ProfileMomentItem moment) async {
       final uid = user?.uid;
       if (uid == null || moment.id.isEmpty) return;
@@ -75,14 +75,7 @@ class ProfileScreen extends StatelessWidget {
         );
       } catch (e) {
         if (context.mounted) {
-          ScaffoldMessenger.of(context)
-            ..hideCurrentSnackBar()
-            ..showSnackBar(
-              SnackBar(
-                content: Text('Не удалось удалить: $e'),
-                backgroundColor: Z.danger,
-              ),
-            );
+          ZSnackBar.error(context, 'Не удалось удалить: $e');
         }
       }
     }
@@ -91,14 +84,7 @@ class ProfileScreen extends StatelessWidget {
       listener: (context, state) {
         if (state.status == ProfileStatus.failure &&
             state.errorMessage != null) {
-          ScaffoldMessenger.of(context)
-            ..hideCurrentSnackBar()
-            ..showSnackBar(
-              SnackBar(
-                content: Text(state.errorMessage!),
-                backgroundColor: Z.danger,
-              ),
-            );
+          ZSnackBar.error(context, state.errorMessage!);
         }
       },
       builder: (context, state) {
@@ -107,8 +93,11 @@ class ProfileScreen extends StatelessWidget {
             ? p.displayName
             : user.displayNameOrFallback;
         final handle = p.handle.isNotEmpty ? p.handle : user.handle;
+        final badgeLabel =
+            p.bio.trim().isEmpty ? handle : '$handle · ${p.bio}';
         final email = p.email ?? user?.email;
         final photoUrl = p.photoUrl ?? user?.photoURL;
+        final currentUid = p.uid.isNotEmpty ? p.uid : (user?.uid ?? '');
 
         return ZPage(
           children: [
@@ -160,7 +149,6 @@ class ProfileScreen extends StatelessWidget {
                                       ),
                                 ),
                               ),
-
                               const SizedBox(width: 6),
                               const ZIconButton(
                                 icon: Icons.share_outlined,
@@ -204,7 +192,7 @@ class ProfileScreen extends StatelessWidget {
                           ],
                           const SizedBox(height: 8),
                           ZBadge(
-                            '$handle · ${p.bio}',
+                            badgeLabel,
                             fill: Z.primarySoft,
                             color: Z.onPrimarySoft,
                             size: 11.5,
@@ -227,6 +215,12 @@ class ProfileScreen extends StatelessWidget {
                                   'Followers',
                                   Z.secondarySoft,
                                   Z.onSecondarySoft,
+                                  onTap: () => FollowListScreen.open(
+                                    context,
+                                    targetUid: currentUid,
+                                    title: displayName,
+                                    initialType: FollowListType.followers,
+                                  ),
                                 ),
                               ),
                               const SizedBox(width: 8),
@@ -236,6 +230,12 @@ class ProfileScreen extends StatelessWidget {
                                   'Following',
                                   Z.tertiarySoft,
                                   Z.onTertiarySoft,
+                                  onTap: () => FollowListScreen.open(
+                                    context,
+                                    targetUid: currentUid,
+                                    title: displayName,
+                                    initialType: FollowListType.following,
+                                  ),
                                 ),
                               ),
                             ],
@@ -275,26 +275,6 @@ class ProfileScreen extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 14),
-            PostCard(
-              author: displayName,
-              badge: 'Pinned',
-              byline: '$handle · Creator',
-              time: '4h',
-              text: 'Testing out the new 4K upload feature on Setlog today. The compression quality is surprisingly crisp for quick field shares. Let me know what you think of the color grading!',
-              icon: Icons.desktop_windows_outlined,
-              reactions: '428 reactions',
-              comments: '45 comments',
-            ),
-            PostCard(
-              author: 'Maya Lin',
-              byline: '@mayalin · Photographer',
-              time: '1d',
-              text: 'That golden hour lighting in your latest San Francisco clip is absolute perfection. What profile settings are you running on your mirrorless rig?',
-              icon: Icons.play_circle_outline,
-              reactions: '112 reactions',
-              comments: '12 comments',
-              avatarTone: 1,
-            ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
               child: p.moments.isEmpty
@@ -415,21 +395,30 @@ class ProfileScreen extends StatelessWidget {
                 ],
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(22, 22, 22, 8),
-              child: Text('Recent Activity History', style: Z.display(24)),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 22),
-              child: Column(
-                children: [
-                  for (final act in p.activities) ProfileActivityRow(act),
-                  const ZDash(),
-                  for (final ev in p.events) ProfileEventRow(ev),
-                ],
+            if (p.activities.isNotEmpty || p.events.isNotEmpty) ...[
+              Padding(
+                padding: const EdgeInsets.fromLTRB(22, 22, 22, 8),
+                child: Text('Recent Activity History', style: Z.display(24)),
               ),
-            ),
-            const SizedBox(height: 24),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 22),
+                child: Column(
+                  children: [
+                    for (int i = 0; i < p.activities.length; i++) ...[
+                      if (i > 0) const ZDash(),
+                      ProfileActivityRow(p.activities[i]),
+                    ],
+                    if (p.activities.isNotEmpty && p.events.isNotEmpty)
+                      const ZDash(),
+                    for (int i = 0; i < p.events.length; i++) ...[
+                      if (i > 0) const ZDash(),
+                      ProfileEventRow(p.events[i]),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+            const SizedBox(height: 70),
           ],
         );
       },

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
 import 'package:share_moment/src/features/moment/model/moment_post.dart';
+import 'package:share_moment/src/features/profile/presentation/screens/user_profile_screen.dart';
 
 import '../../../../../widgets/zest_widgets.dart';
 
@@ -67,39 +68,51 @@ class MomentPostDetailScreen extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Row(
-                          children: [
-                            const ZAvatar(size: 42, tone: 1),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    author,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: Z.display(19),
-                                  ),
-                                  if (post.uploadedTime != null)
-                                    Text(
-                                      DateFormat('dd.MM.yyyy HH:mm')
-                                          .format(post.uploadedTime!.toLocal()),
-                                      style: Z.text(
-                                        12,
-                                        w: FontWeight.w600,
-                                        color: Z.ink2,
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            ),
-                            const ZIconButton(
-                              icon: Icons.more_horiz,
-                              size: 36,
-                              iconSize: 19,
-                            ),
-                          ],
-                        ),
+  children: [
+    Expanded(
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: post.userId.trim().isEmpty
+            ? null
+            : () => UserProfileScreen.open(context, uid: post.userId),
+        child: Row(
+          children: [
+            const ZAvatar(size: 42, tone: 1),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    author,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Z.display(19),
+                  ),
+                  if (post.uploadedTime != null)
+                    Text(
+                      DateFormat('dd.MM.yyyy HH:mm')
+                          .format(post.uploadedTime!.toLocal()),
+                      style: Z.text(
+                        12,
+                        w: FontWeight.w600,
+                        color: Z.ink2,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+    const ZIconButton(
+      icon: Icons.more_horiz,
+      size: 36,
+      iconSize: 19,
+    ),
+  ],
+),
                         if (post.description.trim().isNotEmpty) ...[
                           const SizedBox(height: 14),
                           Text(

@@ -7,7 +7,6 @@ sealed class ProfileEvent {
 final class ProfileStarted extends ProfileEvent {
   const ProfileStarted({this.uid, this.user});
 
-  /// Uid текущего пользователя — нужен для стрима `users/{uid}/moments`.
   final String? uid;
   final User? user;
 }
@@ -29,6 +28,11 @@ final class ProfileUpdated extends ProfileEvent {
 final class _ProfileStreamUpdated extends ProfileEvent {
   const _ProfileStreamUpdated(this.data);
   final ProfileData data;
+}
+
+final class _ProfileMomentsUpdated extends ProfileEvent {
+  const _ProfileMomentsUpdated(this.posts);
+  final List<MomentPost> posts;
 }
 
 final class _ProfileStreamFailed extends ProfileEvent {

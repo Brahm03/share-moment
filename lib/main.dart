@@ -11,6 +11,7 @@ import 'package:share_moment/src/features/auth/presentation/screens/auth_gate.da
 import 'package:share_moment/src/features/auth/repository/auth_repository.dart';
 import 'package:share_moment/src/features/moment/repository/moment_repository.dart';
 import 'package:share_moment/src/features/profile/presentation/bloc/profile_bloc.dart';
+import 'package:share_moment/src/features/profile/repository/follow_repository.dart';
 import 'package:share_moment/src/features/profile/repository/profile_repository.dart';
 import 'package:share_moment/src/features/settings/presentation/bloc/settings_bloc.dart';
 import 'package:share_moment/src/features/settings/repository/setting_repository.dart';
@@ -34,11 +35,6 @@ class MainApp extends StatelessWidget {
         RepositoryProvider<UserFirestoreService>(
           create: (_) => UserFirestoreService(),
         ),
-        BlocProvider<SettingsBloc>(
-          create: (context) => SettingsBloc(
-            settingsRepository: context.read<SettingsRepository>(),
-          ),
-        ),
         RepositoryProvider<AuthRepository>(
           create: (_) => AuthRepositoryImpl(authService: AuthService()),
         ),
@@ -49,6 +45,10 @@ class MainApp extends StatelessWidget {
           create: (context) => ProfileRepositoryImpl(
             firestoreService: context.read<UserFirestoreService>(),
           ),
+        ),
+        RepositoryProvider<FollowRepository>(
+          create: (_) => FollowRepositoryImpl(),
+          dispose: (repo) => repo.dispose(),
         ),
         RepositoryProvider<MomentRepository>(
           create: (_) => MomentRepositoryImpl(),
@@ -77,9 +77,8 @@ class MainApp extends StatelessWidget {
           listener: (context, state) {
             if (state is AuthAuthenticated) {
               context.read<ProfileBloc>().add(
-                ProfileStarted(uid: state.user.uid),
+                ProfileStarted(uid: state.user.uid, user: state.user),
               );
-              context.read<ProfileBloc>().add(ProfileStarted(user: state.user));
               context.read<SettingsBloc>().add(
                 SettingsStarted(user: state.user),
               );
