@@ -28,9 +28,13 @@ class ProfileScreen extends StatelessWidget {
     );
     final providers = user.linkedProviders;
 
-    void openMoment(MomentPost post) => Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => MomentPostDetailScreen(post: post)),
-    );
+    void openMoment(List<MomentPost> posts, int index) =>
+        Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) =>
+                MomentPostDetailScreen(posts: posts, initialIndex: index),
+          ),
+        );
 
     Future<void> deleteMoment(ProfileMomentItem moment) async {
       final uid = user?.uid;
@@ -293,7 +297,7 @@ class ProfileScreen extends StatelessWidget {
                       shrinkWrap: true,
                       physics: const NeverScrollableScrollPhysics(),
                       children: [
-                        for (final m in p.moments)
+                        for (final (index, m) in p.moments.indexed)
                           GestureDetector(
                             onLongPress: m.id.isEmpty
                                 ? null
@@ -301,7 +305,10 @@ class ProfileScreen extends StatelessWidget {
                             child: ZBlock(
                               radius: 22,
                               padding: const EdgeInsets.all(5),
-                              onTap: () => openMoment(m.post),
+                              onTap: () => openMoment(
+                                p.moments.map((e) => e.post).toList(),
+                                index,
+                              ),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
