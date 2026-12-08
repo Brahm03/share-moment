@@ -45,6 +45,9 @@ class _ShellState extends State<Shell> {
             ],
           ),
           Positioned.fill(
+            bottom: 5,
+            left: 0,
+            right: 0,
             child: _DraggableFabOverlay(
               visible: _index < 2,
               onTap: _openComposer,
@@ -52,7 +55,7 @@ class _ShellState extends State<Shell> {
           ),
         ],
       ),
-      floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
+      floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
       floatingActionButton: Padding(
         padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
         child: ConstrainedBox(

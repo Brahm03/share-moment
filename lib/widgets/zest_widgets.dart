@@ -727,7 +727,9 @@ class ZDock extends StatelessWidget {
       radius: 999,
       lip: 3,
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 6),
-      fill: Z.surface.withValues(alpha: 0.88),
+      fill: Z.surface
+      // .withValues(alpha: 0.88)
+      ,
       child: SizedBox(
         height: 58,
         child: LayoutBuilder(
