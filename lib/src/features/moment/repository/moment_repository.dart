@@ -89,7 +89,10 @@ abstract interface class MomentRepository {
   ///
   /// Отправка разрешена, если заполнено хотя бы одно из полей: [text], [gifUrl]
   /// или [imageUrl]. Для ответа в ветке передаётся [parentId].
-  Future<void> addComment({
+  ///
+  /// Возвращает созданный комментарий (с реальным id документа) — это позволяет
+  /// показать его в интерфейсе сразу, не дожидаясь ответа потока Firestore.
+  Future<MomentComment> addComment({
     required String postId,
     required String uid,
     required String text,
@@ -348,7 +351,7 @@ class MomentRepositoryImpl implements MomentRepository {
   }
 
   @override
-  Future<void> addComment({
+  Future<MomentComment> addComment({
     required String postId,
     required String uid,
     required String text,
@@ -359,18 +362,24 @@ class MomentRepositoryImpl implements MomentRepository {
     final trimmed = text.trim();
     final gif = (gifUrl ?? '').trim();
     final image = (imageUrl ?? '').trim();
-    if (trimmed.isEmpty && gif.isEmpty && image.isEmpty) return;
+    if (trimmed.isEmpty && gif.isEmpty && image.isEmpty) {
+      throw StateError('Пустой комментарий');
+    }
 
     final postRef = _firestore.collection(_overall).doc(postId);
     final author = await _commentAuthor(uid);
     final commentRef = postRef.collection(_comments).doc();
+    final cleanParent = (parentId != null && parentId.isNotEmpty)
+        ? parentId
+        : null;
+    final createdAt = DateTime.now();
 
     final WriteBatch batch = _firestore.batch();
     batch.set(commentRef, {
       'text': trimmed,
       if (gif.isNotEmpty) 'gif_url': gif,
       if (image.isNotEmpty) 'image_url': image,
-      if (parentId != null && parentId.isNotEmpty) 'parent_id': parentId,
+      if (cleanParent != null) 'parent_id': cleanParent,
       'user': uid,
       'user_name': author.name,
       if (author.photo.isNotEmpty) 'user_photo': author.photo,
@@ -379,6 +388,19 @@ class MomentRepositoryImpl implements MomentRepository {
     batch.update(postRef, {'commentsCount': FieldValue.increment(1)});
 
     await batch.commit();
+
+    // Локальная копия с реальным id — чтобы показать комментарий мгновенно.
+    return MomentComment(
+      id: commentRef.id,
+      text: trimmed,
+      userId: uid,
+      userName: author.name,
+      userPhoto: author.photo,
+      parentId: cleanParent,
+      gifUrl: gif.isNotEmpty ? gif : null,
+      imageUrl: image.isNotEmpty ? image : null,
+      createdAt: createdAt,
+    );
   }
 
   @override

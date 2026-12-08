@@ -54,16 +54,23 @@ class ZBlock extends StatelessWidget {
 
 /// A page body: scrollable column with the usual bottom breathing room.
 class ZPage extends StatelessWidget {
-  const ZPage({super.key, required this.children, this.physics});
+  const ZPage({
+    super.key,
+    required this.children,
+    this.physics,
+    this.controller,
+  });
 
   final List<Widget> children;
   final ScrollPhysics? physics;
+  final ScrollController? controller;
 
   @override
   Widget build(BuildContext context) {
     return SafeArea(
       bottom: false,
       child: ListView(
+        controller: controller,
         physics: physics,
         padding: const EdgeInsets.only(bottom: 28),
         children: children,
@@ -710,9 +717,18 @@ class ZFab extends StatelessWidget {
 
 /// Bottom dock: Feed / Explore / Profile / Settings.
 class ZDock extends StatelessWidget {
-  const ZDock({super.key, required this.index, required this.onChanged});
+  const ZDock({
+    super.key,
+    required this.index,
+    required this.onChanged,
+    this.onReselect,
+  });
   final int index;
   final ValueChanged<int> onChanged;
+
+  /// Вызывается при тапе по уже активной вкладке — например, чтобы обновить
+  /// ленту, как это делает повторный тап по «Feed» в TikTok.
+  final ValueChanged<int>? onReselect;
 
   static const _items = <(IconData, IconData, String)>[
     (Icons.movie_outlined, Icons.movie_rounded, 'Feed'),
@@ -727,9 +743,8 @@ class ZDock extends StatelessWidget {
       radius: 999,
       lip: 3,
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 6),
-      fill: Z.surface
+      fill: Z.surface,
       // .withValues(alpha: 0.88)
-      ,
       child: SizedBox(
         height: 58,
         child: LayoutBuilder(
@@ -792,7 +807,11 @@ class ZDock extends StatelessWidget {
                           child: GestureDetector(
                             behavior: HitTestBehavior.opaque,
                             onTap: () {
-                              if (i != index) onChanged(i);
+                              if (i != index) {
+                                onChanged(i);
+                              } else {
+                                onReselect?.call(i);
+                              }
                             },
                             child: Column(
                               mainAxisAlignment: MainAxisAlignment.center,

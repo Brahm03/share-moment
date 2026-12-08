@@ -33,7 +33,10 @@ class CommentComposer extends StatefulWidget {
   final FocusNode focusNode;
   final MomentComment? replyTo;
   final VoidCallback? onCancelReply;
-  final VoidCallback? onSent;
+
+  /// Вызывается после успешной отправки с созданным комментарием — экран
+  /// может показать его сразу, не дожидаясь потока Firestore.
+  final ValueChanged<MomentComment>? onSent;
 
   @override
   State<CommentComposer> createState() => _CommentComposerState();
@@ -143,7 +146,7 @@ class _CommentComposerState extends State<CommentComposer> {
 
     setState(() => _sending = true);
     try {
-      await context.read<MomentRepository>().addComment(
+      final created = await context.read<MomentRepository>().addComment(
         postId: widget.postId,
         uid: widget.uid,
         text: text,
@@ -153,7 +156,7 @@ class _CommentComposerState extends State<CommentComposer> {
       );
       widget.controller.clear();
       _clearAttachments();
-      widget.onSent?.call();
+      widget.onSent?.call(created);
     } catch (e) {
       _showError('Не удалось отправить: $e');
     } finally {

@@ -164,17 +164,18 @@ class PostActionsBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final uid = FirebaseAuth.instance.currentUser?.uid;
 
-    return Row(
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         _LikeAction(post: post, uid: uid),
-        const SizedBox(width: 8),
         _ActionButton(
           icon: Icons.mode_comment_outlined,
           count: post.commentsCount,
           label: 'Комментарии',
           onTap: onCommentsTap ?? () {},
         ),
-        const SizedBox(width: 8),
         _ActionButton(
           icon: Icons.ios_share,
           count: post.sharesCount,

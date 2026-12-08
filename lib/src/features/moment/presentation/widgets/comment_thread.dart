@@ -11,10 +11,9 @@ import 'package:share_moment/widgets/zest_widgets.dart';
 
 const double _kAvatar = 34;
 const double _kGap = 10;
-const double _kContentStart = _kAvatar + _kGap; // 42
 const double _kBranchIndent =
-    _kAvatar / 2 - 1; // 15 — линия под центром аватара
-const double _kStubWidth = _kContentStart - _kAvatar / 2; // 26..27
+    _kAvatar / 2 - 1; // 16 — направляющая под центром аватара
+const double _kRailWidth = 26; // от направляющей до аватара ответа
 
 /// Дерево комментариев в стиле YouTube: корневые комментарии и вложенные
 /// ветки ответов с соединительными линиями и сворачиванием.
@@ -154,90 +153,91 @@ class _RepliesBranch extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(left: _kBranchIndent, top: 4),
-      child: Stack(
+      padding: const EdgeInsets.only(left: _kBranchIndent, top: 2),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Positioned(
-            left: 0,
-            top: 0,
-            bottom: 0,
-            child: Container(
-              width: 2.2,
-              decoration: BoxDecoration(
-                color: Z.primary.withValues(alpha: 0.24),
-                borderRadius: BorderRadius.circular(999),
-              ),
-            ),
-          ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              for (int i = 0; i < children.length; i++)
+          for (int i = 0; i < children.length; i++)
+            Stack(
+              children: [
+                // 1. Сам ответ, сдвинутый вправо от направляющей.
                 Padding(
-                  padding: EdgeInsets.only(top: i == 0 ? 0 : 12),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const _BranchStub(),
-                      Expanded(
-                        child: _Appear(
-                          delay: Duration(milliseconds: (i.clamp(0, 8)) * 40),
-                          child: _CommentNode(
-                            key: ValueKey(children[i].id),
-                            comment: children[i],
-                            childrenByParent: childrenByParent,
-                            currentUid: currentUid,
-                            onReply: onReply,
-                            onDelete: onDelete,
-                          ),
-                        ),
-                      ),
-                    ],
+                  padding: EdgeInsets.only(
+                    left: _kRailWidth,
+                    bottom: i == children.length - 1 ? 0 : 10,
+                  ),
+                  child: _Appear(
+                    delay: Duration(milliseconds: (i.clamp(0, 8)) * 40),
+                    child: _CommentNode(
+                      key: ValueKey(children[i].id),
+                      comment: children[i],
+                      childrenByParent: childrenByParent,
+                      currentUid: currentUid,
+                      onReply: onReply,
+                      onDelete: onDelete,
+                    ),
                   ),
                 ),
-            ],
-          ),
+                // 2. Вертикальная направляющая: у последнего ответа она
+                // обрывается на уровне центра аватара, поэтому ветка выглядит
+                // завершённой, а не «висящей» вниз.
+                Positioned(
+                  left: 0,
+                  top: 0,
+                  bottom: i == children.length - 1 ? null : 0,
+                  height: i == children.length - 1 ? _kAvatar / 2 : null,
+                  child: Container(
+                    width: 1.8,
+                    decoration: BoxDecoration(
+                      color: Z.primary.withValues(alpha: 0.22),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                  ),
+                ),
+                // 3. Плавный изгиб от направляющей к аватару ответа.
+                const Positioned(
+                  left: 0,
+                  top: 0,
+                  width: _kRailWidth,
+                  height: _kAvatar / 2 + 1,
+                  child: CustomPaint(painter: _RailCurvePainter()),
+                ),
+              ],
+            ),
         ],
       ),
     );
   }
 }
 
-/// Горизонтальная «веточка» от вертикальной линии к аватару ответа.
-class _BranchStub extends StatelessWidget {
-  const _BranchStub();
+/// Изгиб направляющей ветки: короткий вертикальный отрезок и скруглённый
+/// поворот вправо к аватару ответа.
+class _RailCurvePainter extends CustomPainter {
+  const _RailCurvePainter();
 
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: _kStubWidth,
-      height: _kAvatar,
-      child: CustomPaint(painter: _BranchStubPainter()),
-    );
-  }
-}
-
-class _BranchStubPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
-      ..color = Z.primary.withValues(alpha: 0.24)
+      ..color = Z.primary.withValues(alpha: 0.22)
       ..strokeWidth = 1.8
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round
       ..style = PaintingStyle.stroke;
-    final y = size.height / 2;
-    final radius = math.min(8.0, size.width / 3);
+
+    const x = 0.9;
+    final y = size.height - 1;
+    final radius = math.min(y * 0.6, size.width - x - 1);
+
     final path = Path()
-      ..moveTo(0, 0)
-      ..lineTo(0, y - radius)
-      ..quadraticBezierTo(0, y, radius, y)
+      ..moveTo(x, 0)
+      ..lineTo(x, y - radius)
+      ..quadraticBezierTo(x, y, x + radius, y)
       ..lineTo(size.width, y);
     canvas.drawPath(path, paint);
   }
 
   @override
-  bool shouldRepaint(covariant _BranchStubPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _RailCurvePainter oldDelegate) => false;
 }
 
 class _RepliesToggle extends StatelessWidget {
@@ -277,9 +277,13 @@ class _RepliesToggle extends StatelessWidget {
                 color: Z.primary,
               ),
               const SizedBox(width: 7),
-              Text(
-                expanded ? 'Скрыть ответы' : '$count ${_replyLabel(count)}',
-                style: Z.text(12, w: FontWeight.w800, color: Z.primary),
+              Flexible(
+                child: Text(
+                  expanded ? 'Скрыть ответы' : '$count ${_replyLabel(count)}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Z.text(12, w: FontWeight.w800, color: Z.primary),
+                ),
               ),
               const SizedBox(width: 3),
               AnimatedRotation(
@@ -362,12 +366,21 @@ class _CommentRow extends StatelessWidget {
                     ),
                     if (comment.createdAt != null) ...[
                       const SizedBox(width: 8),
-                      Text(
-                        context.formatRelativeTime(
-                          comment.createdAt!,
-                          now: DateTime.now(),
+                      Flexible(
+                        child: Text(
+                          context.formatRelativeTime(
+                            comment.createdAt!,
+                            now: DateTime.now(),
+                          ),
+                          maxLines: 1,
+                          softWrap: false,
+                          overflow: TextOverflow.ellipsis,
+                          style: Z.text(
+                            10.5,
+                            w: FontWeight.w600,
+                            color: Z.ink3,
+                          ),
                         ),
-                        style: Z.text(10.5, w: FontWeight.w600, color: Z.ink3),
                       ),
                     ],
                   ],
@@ -386,21 +399,25 @@ class _CommentRow extends StatelessWidget {
                     heroTag: 'comment_${comment.id}',
                   ),
                 ],
-                const SizedBox(height: 6),
+                const SizedBox(height: 2),
                 Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    _MiniAction(
-                      icon: Icons.reply,
-                      label: 'Ответить',
-                      onTap: onReply,
+                    Flexible(
+                      child: _MiniAction(
+                        icon: Icons.reply_rounded,
+                        label: 'Ответить',
+                        onTap: onReply,
+                      ),
                     ),
-                    const Spacer(),
                     if (canDelete)
-                      _MiniAction(
-                        icon: Icons.delete_outline,
-                        label: 'Удалить',
-                        danger: true,
-                        onTap: onDelete,
+                      Flexible(
+                        child: _MiniAction(
+                          icon: Icons.delete_outline_rounded,
+                          label: 'Удалить',
+                          danger: true,
+                          onTap: onDelete,
+                        ),
                       ),
                   ],
                 ),
@@ -477,19 +494,29 @@ class _MiniAction extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = danger ? Z.danger : Z.ink2;
-    return TextButton.icon(
-      onPressed: onTap,
-      style: TextButton.styleFrom(
-        foregroundColor: color,
-        minimumSize: const Size(44, 40),
-        padding: const EdgeInsets.symmetric(horizontal: 8),
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-      ),
-      icon: Icon(icon, size: 15, color: color),
-      label: Text(
-        label,
-        style: Z.text(11.5, w: FontWeight.w800, color: color),
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(10),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 15, color: color),
+              const SizedBox(width: 5),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Z.text(11.5, w: FontWeight.w800, color: color),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

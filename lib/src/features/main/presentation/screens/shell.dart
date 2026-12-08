@@ -22,6 +22,16 @@ class Shell extends StatefulWidget {
 class _ShellState extends State<Shell> {
   int _index = 0;
 
+  /// Сигнал для ленты: увеличивается при повторном тапе по вкладке «Feed»,
+  /// чтобы лента обновилась, как в TikTok.
+  final ValueNotifier<int> _feedRefresh = ValueNotifier<int>(0);
+
+  @override
+  void dispose() {
+    _feedRefresh.dispose();
+    super.dispose();
+  }
+
   void _openComposer() {
     Navigator.of(
       context,
@@ -37,11 +47,11 @@ class _ShellState extends State<Shell> {
         children: [
           IndexedStack(
             index: _index,
-            children: const [
-              FeedScreen(),
-              ExploreScreen(),
-              ProfileScreen(),
-              SettingsScreen(),
+            children: [
+              FeedScreen(refreshSignal: _feedRefresh),
+              const ExploreScreen(),
+              const ProfileScreen(),
+              const SettingsScreen(),
             ],
           ),
           Positioned.fill(
@@ -63,6 +73,9 @@ class _ShellState extends State<Shell> {
           child: ZDock(
             index: _index,
             onChanged: (i) => setState(() => _index = i),
+            onReselect: (i) {
+              if (i == 0) _feedRefresh.value++;
+            },
           ),
         ),
       ),

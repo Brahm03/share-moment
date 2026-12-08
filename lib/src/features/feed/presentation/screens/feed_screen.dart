@@ -16,7 +16,11 @@ import '../../../moment_view/presentation/screens/moment_post_detail_screen.dart
 import '../../../notification/presentation/screens/notifications_screen.dart';
 
 class FeedScreen extends StatelessWidget {
-  const FeedScreen({super.key});
+  const FeedScreen({super.key, this.refreshSignal});
+
+  /// Внешний сигнал (например, повторный тап по вкладке «Feed»),
+  /// при срабатывании которого лента прокручивается вверх и обновляется.
+  final Listenable? refreshSignal;
 
   @override
   Widget build(BuildContext context) {
@@ -25,13 +29,15 @@ class FeedScreen extends StatelessWidget {
         momentRepository: context.read<MomentRepository>(),
         userFirestoreService: context.read<UserFirestoreService>(),
       )..add(const FeedStarted()),
-      child: const _FeedView(),
+      child: _FeedView(refreshSignal: refreshSignal),
     );
   }
 }
 
 class _FeedView extends StatefulWidget {
-  const _FeedView();
+  const _FeedView({required this.refreshSignal});
+
+  final Listenable? refreshSignal;
 
   @override
   State<_FeedView> createState() => _FeedViewState();
@@ -39,12 +45,40 @@ class _FeedView extends StatefulWidget {
 
 class _FeedViewState extends State<_FeedView> {
   int _tab = 0;
+  final ScrollController _scroll = ScrollController();
+  final GlobalKey<RefreshIndicatorState> _refreshKey =
+      GlobalKey<RefreshIndicatorState>();
 
   static const _tabs = <(String, String)>[
     ('Following', '310'),
     ('Discover', '1.4k'),
     ('Nearby', '45'),
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    widget.refreshSignal?.addListener(_onRefreshSignal);
+  }
+
+  @override
+  void dispose() {
+    widget.refreshSignal?.removeListener(_onRefreshSignal);
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _onRefreshSignal() {
+    if (!mounted) return;
+    if (_scroll.hasClients) {
+      _scroll.animateTo(
+        0,
+        duration: const Duration(milliseconds: 280),
+        curve: Curves.easeOutCubic,
+      );
+    }
+    _refreshKey.currentState?.show();
+  }
 
   bool _onScroll(ScrollNotification notification) {
     if (notification.metrics.axis == Axis.vertical &&
@@ -69,14 +103,13 @@ class _FeedViewState extends State<_FeedView> {
     );
   }
 
+  /// Мягкое обновление: посты остаются на экране, пока грузится новая
+  /// первая страница — без резкого «пропадания» ленты.
   Future<void> _refreshFeed() async {
     final bloc = context.read<FeedBloc>();
-    final completion = bloc.stream.firstWhere(
-      (state) =>
-          state.status == FeedStatus.loaded ||
-          state.status == FeedStatus.failure,
-    );
-    bloc.add(const FeedStarted());
+    final tick = bloc.state.refreshTick;
+    final completion = bloc.stream.firstWhere((s) => s.refreshTick != tick);
+    bloc.add(const FeedRefreshed());
     await completion;
   }
 
@@ -87,10 +120,12 @@ class _FeedViewState extends State<_FeedView> {
     );
 
     return RefreshIndicator(
+      key: _refreshKey,
       onRefresh: _refreshFeed,
       child: NotificationListener<ScrollNotification>(
         onNotification: _onScroll,
         child: ZPage(
+          controller: _scroll,
           physics: const AlwaysScrollableScrollPhysics(),
           children: [
             ZHeader(

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
@@ -35,10 +37,30 @@ class _MomentPostDetailScreenState extends State<MomentPostDetailScreen> {
       .read<MomentRepository>()
       .commentsStream(widget.post.id);
 
+  StreamSubscription<List<MomentComment>>? _commentsSub;
+
+  /// Комментарии, отправленные только что: показываем их сразу, а когда
+  /// тот же документ придёт из Firestore — убираем локальную копию.
+  final List<MomentComment> _optimistic = <MomentComment>[];
+
   MomentComment? _replyTo;
 
   @override
+  void initState() {
+    super.initState();
+    _commentsSub = _comments.listen(_pruneOptimistic);
+  }
+
+  void _pruneOptimistic(List<MomentComment> streamed) {
+    if (_optimistic.isEmpty || !mounted) return;
+    final ids = streamed.map((c) => c.id).toSet();
+    if (!_optimistic.any((c) => ids.contains(c.id))) return;
+    setState(() => _optimistic.removeWhere((c) => ids.contains(c.id)));
+  }
+
+  @override
   void dispose() {
+    _commentsSub?.cancel();
     _scroll.dispose();
     _composerController.dispose();
     _composerFocus.dispose();
@@ -212,7 +234,7 @@ class _MomentPostDetailScreenState extends State<MomentPostDetailScreen> {
                 children: [
                   Row(
                     children: [
-                      const ZAvatar(size: 42, tone: 1),
+                      const ZAvatar(size: 44, tone: 1),
                       const SizedBox(width: 10),
                       Expanded(
                         child: Column(
@@ -251,7 +273,9 @@ class _MomentPostDetailScreenState extends State<MomentPostDetailScreen> {
                       style: Z.text(15, w: FontWeight.w600, height: 1.4),
                     ),
                   ],
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 14),
+                  Container(height: 1, color: Z.line2),
+                  const SizedBox(height: 12),
                   PostActionsBar(post: post, onCommentsTap: _scrollToComments),
                 ],
               ),
@@ -269,7 +293,14 @@ class _MomentPostDetailScreenState extends State<MomentPostDetailScreen> {
       child: StreamBuilder<List<MomentComment>>(
         stream: _comments,
         builder: (context, snapshot) {
-          final comments = snapshot.data ?? const <MomentComment>[];
+          final streamed = snapshot.data ?? const <MomentComment>[];
+          // Только что отправленные комментарии показываем сразу, пока их нет
+          // в потоке Firestore.
+          final streamedIds = streamed.map((c) => c.id).toSet();
+          final comments = <MomentComment>[
+            ...streamed,
+            ..._optimistic.where((c) => !streamedIds.contains(c.id)),
+          ];
           final loading =
               snapshot.connectionState == ConnectionState.waiting &&
               comments.isEmpty;
@@ -277,29 +308,73 @@ class _MomentPostDetailScreenState extends State<MomentPostDetailScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  Expanded(child: Text('Комментарии', style: Z.display(20))),
-                  AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 220),
-                    transitionBuilder: (child, animation) => ScaleTransition(
-                      scale: animation,
-                      child: FadeTransition(opacity: animation, child: child),
+                  Container(
+                    width: 42,
+                    height: 42,
+                    decoration: BoxDecoration(
+                      color: Z.primarySoft,
+                      borderRadius: BorderRadius.circular(14),
                     ),
-                    child: ZBadge(
-                      '${comments.length} всего',
-                      key: ValueKey(comments.length),
-                      fill: Z.primarySoft,
+                    child: const Icon(
+                      Icons.forum_outlined,
+                      size: 21,
                       color: Z.onPrimarySoft,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                'Комментарии',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Z.display(20),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            AnimatedSwitcher(
+                              duration: const Duration(milliseconds: 220),
+                              transitionBuilder: (child, animation) =>
+                                  ScaleTransition(
+                                    scale: animation,
+                                    child: FadeTransition(
+                                      opacity: animation,
+                                      child: child,
+                                    ),
+                                  ),
+                              child: ZBadge(
+                                '${comments.length}',
+                                key: ValueKey(comments.length),
+                                fill: Z.primarySoft,
+                                color: Z.onPrimarySoft,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          'Ответы собраны в ветки — читать беседу проще.',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Z.text(
+                            11.5,
+                            w: FontWeight.w500,
+                            color: Z.ink3,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 5),
-              Text(
-                'Ответы собраны в ветки, чтобы беседу было легко читать.',
-                style: Z.text(11.5, w: FontWeight.w500, color: Z.ink3),
-              ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 16),
               AnimatedSwitcher(
                 duration: const Duration(milliseconds: 260),
                 switchInCurve: Curves.easeOutCubic,
@@ -363,10 +438,26 @@ class _MomentPostDetailScreenState extends State<MomentPostDetailScreen> {
       focusNode: _composerFocus,
       replyTo: _replyTo,
       onCancelReply: () => setState(() => _replyTo = null),
-      onSent: () {
-        if (_replyTo != null) setState(() => _replyTo = null);
-      },
+      onSent: _onCommentSent,
     );
+  }
+
+  void _onCommentSent(MomentComment comment) {
+    final wasReply = _replyTo != null;
+    setState(() {
+      if (wasReply) _replyTo = null;
+      _optimistic.add(comment);
+    });
+    if (wasReply) return;
+    // Корневой комментарий встаёт в конец списка — плавно доскроллим к нему.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scroll.hasClients) return;
+      _scroll.animateTo(
+        _scroll.position.maxScrollExtent,
+        duration: const Duration(milliseconds: 320),
+        curve: Curves.easeOutCubic,
+      );
+    });
   }
 }
 

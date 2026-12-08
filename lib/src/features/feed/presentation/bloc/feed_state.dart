@@ -11,6 +11,7 @@ final class FeedState {
     this.isLoadingMore = false,
     this.hasMore = true,
     this.suggestions = const {},
+    this.refreshTick = 0,
   });
 
   final FeedStatus status;
@@ -20,6 +21,10 @@ final class FeedState {
   final bool isLoadingMore;
   final bool hasMore;
   final Map<int, List<UserModel>> suggestions;
+
+  /// Увеличивается по завершении мягкого обновления — по нему
+  /// `RefreshIndicator` понимает, что загрузка закончилась.
+  final int refreshTick;
 
   FeedState copyWith({
     FeedStatus? status,
@@ -31,6 +36,7 @@ final class FeedState {
     bool? isLoadingMore,
     bool? hasMore,
     Map<int, List<UserModel>>? suggestions,
+    int? refreshTick,
   }) {
     return FeedState(
       status: status ?? this.status,
@@ -42,6 +48,7 @@ final class FeedState {
       isLoadingMore: isLoadingMore ?? this.isLoadingMore,
       hasMore: hasMore ?? this.hasMore,
       suggestions: suggestions ?? this.suggestions,
+      refreshTick: refreshTick ?? this.refreshTick,
     );
   }
 }

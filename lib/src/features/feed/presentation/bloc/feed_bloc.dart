@@ -19,6 +19,7 @@ class FeedBloc extends Bloc<FeedEvent, FeedState> {
        _providedUserId = currentUserId,
        super(const FeedState()) {
     on<FeedStarted>(_onStarted);
+    on<FeedRefreshed>(_onRefreshed);
     on<FeedNextPageRequested>(_onNextPageRequested);
   }
 
@@ -79,6 +80,46 @@ class FeedBloc extends Bloc<FeedEvent, FeedState> {
           errorMessage: 'Ошибка загрузки ленты: $error',
           hasMore: false,
           clearPageError: true,
+        ),
+      );
+    }
+  }
+
+  Future<void> _onRefreshed(
+    FeedRefreshed event,
+    Emitter<FeedState> emit,
+  ) async {
+    final generation = ++_generation;
+    try {
+      final page = await _repository.reelsFeedPage(limit: pageSize);
+      if (generation != _generation) return;
+      _cursor = page.cursor;
+      _hasMore = page.hasMore;
+      _isFetchingPage = false;
+      final suggestions = await _suggestionsForFirstPage(generation);
+      if (generation != _generation) return;
+      emit(
+        state.copyWith(
+          status: FeedStatus.loaded,
+          posts: page.posts,
+          suggestions: suggestions.isEmpty
+              ? const {}
+              : {page.posts.length: suggestions},
+          hasMore: _hasMore,
+          isLoadingMore: false,
+          refreshTick: state.refreshTick + 1,
+          clearErrorMessage: true,
+          clearPageError: true,
+        ),
+      );
+    } catch (_) {
+      if (generation != _generation) return;
+      // Посты оставляем на экране — просто сообщаем, что обновить не вышло.
+      emit(
+        state.copyWith(
+          refreshTick: state.refreshTick + 1,
+          pageError:
+              'Не удалось обновить ленту. Потяните вниз, чтобы повторить.',
         ),
       );
     }
