@@ -115,9 +115,13 @@ class _FeedViewState extends State<_FeedView> {
 
   @override
   Widget build(BuildContext context) {
-    void openMoment(MomentPost post) => Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => MomentPostDetailScreen(post: post)),
-    );
+    void openMoment(List<MomentPost> posts, int index) =>
+        Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) =>
+                MomentPostDetailScreen(posts: posts, initialIndex: index),
+          ),
+        );
 
     return RefreshIndicator(
       key: _refreshKey,
@@ -211,7 +215,7 @@ class _FeedViewState extends State<_FeedView> {
   Widget _buildLoadedFeed(
     BuildContext context,
     FeedState state,
-    ValueChanged<MomentPost> openMoment,
+    void Function(List<MomentPost> posts, int index) openMoment,
   ) {
     final children = <Widget>[];
     if (state.posts.isEmpty) {
@@ -231,7 +235,10 @@ class _FeedViewState extends State<_FeedView> {
         children.add(
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-            child: _MomentCard(post: post, onTap: () => openMoment(post)),
+            child: _MomentCard(
+              post: post,
+              onTap: () => openMoment(state.posts, i),
+            ),
           ),
         );
         final postCount = i + 1;

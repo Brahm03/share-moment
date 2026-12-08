@@ -158,8 +158,10 @@ class _SuggestedProfileScreenState extends State<SuggestedProfileScreen> {
                       post: posts[index],
                       onTap: () => Navigator.of(context).push(
                         MaterialPageRoute<void>(
-                          builder: (_) =>
-                              MomentPostDetailScreen(post: posts[index]),
+                          builder: (_) => MomentPostDetailScreen(
+                            posts: posts,
+                            initialIndex: index,
+                          ),
                         ),
                       ),
                     ),

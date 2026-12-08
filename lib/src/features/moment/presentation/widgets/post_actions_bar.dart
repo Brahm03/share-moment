@@ -187,17 +187,60 @@ class PostActionsBar extends StatelessWidget {
   }
 }
 
-class _LikeAction extends StatefulWidget {
+class _LikeAction extends StatelessWidget {
   const _LikeAction({required this.post, required this.uid});
 
   final MomentPost post;
   final String? uid;
 
   @override
-  State<_LikeAction> createState() => _LikeActionState();
+  Widget build(BuildContext context) {
+    return MomentLikeButton(
+      post: post,
+      uid: uid,
+      builder: (context, liked, count, toggle) => _ActionButton(
+        icon: liked ? Icons.favorite : Icons.favorite_border,
+        count: count,
+        label: 'Нравится',
+        active: liked,
+        bounce: true,
+        onTap: toggle,
+      ),
+    );
+  }
 }
 
-class _LikeActionState extends State<_LikeAction> {
+/// Лайк поста с мгновенной (оптимистичной) реакцией и аккуратной
+/// синхронизацией с Firestore.
+///
+/// Внешний вид задаётся через [builder], поэтому одну и ту же логику
+/// используют горизонтальная панель действий и вертикальный стек в стиле Reels.
+class MomentLikeButton extends StatefulWidget {
+  const MomentLikeButton({
+    super.key,
+    required this.post,
+    required this.uid,
+    required this.builder,
+  });
+
+  final MomentPost post;
+  final String? uid;
+
+  /// [liked] и [count] уже учитывают локальное состояние, а [toggle]
+  /// переключает лайк мгновенно.
+  final Widget Function(
+    BuildContext context,
+    bool liked,
+    int count,
+    VoidCallback toggle,
+  )
+  builder;
+
+  @override
+  State<MomentLikeButton> createState() => _MomentLikeButtonState();
+}
+
+class _MomentLikeButtonState extends State<MomentLikeButton> {
   StreamSubscription<bool>? _likeSubscription;
   StreamSubscription<int>? _countSubscription;
   StreamSubscription<String>? _requestSubscription;
@@ -215,7 +258,7 @@ class _LikeActionState extends State<_LikeAction> {
   }
 
   @override
-  void didUpdateWidget(covariant _LikeAction oldWidget) {
+  void didUpdateWidget(covariant MomentLikeButton oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.uid != widget.uid || oldWidget.post.id != widget.post.id) {
       _subscribe(reset: true);
@@ -365,20 +408,11 @@ class _LikeActionState extends State<_LikeAction> {
 
   @override
   Widget build(BuildContext context) {
-    return _buildButton(
+    return widget.builder(
+      context,
+      _optimisticLiked ?? _confirmedLiked,
       _optimisticCount ?? _confirmedCount,
-      liked: _optimisticLiked ?? _confirmedLiked,
-    );
-  }
-
-  Widget _buildButton(int count, {bool liked = false}) {
-    return _ActionButton(
-      icon: liked ? Icons.favorite : Icons.favorite_border,
-      count: count,
-      label: 'Нравится',
-      active: liked,
-      bounce: true,
-      onTap: _toggle,
+      _toggle,
     );
   }
 }
