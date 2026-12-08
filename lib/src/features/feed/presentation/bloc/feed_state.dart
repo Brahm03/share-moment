@@ -8,6 +8,7 @@ final class FeedState {
     this.tabIndex = 0,
     this.followingPosts = const [],
     this.discoverPosts = const [],
+    this.posts = const [],
     this.errorMessage,
     this.pageError,
     this.isLoadingMore = false,
@@ -20,6 +21,7 @@ final class FeedState {
   final int tabIndex;
   final List<MomentPost> followingPosts;
   final List<MomentPost> discoverPosts;
+  final List<MomentPost> posts;
   final String? errorMessage;
   final String? pageError;
   final bool isLoadingMore;
@@ -38,6 +40,7 @@ final class FeedState {
     int? tabIndex,
     List<MomentPost>? followingPosts,
     List<MomentPost>? discoverPosts,
+    List<MomentPost>? posts,
     String? errorMessage,
     bool clearErrorMessage = false,
     String? pageError,
@@ -52,7 +55,6 @@ final class FeedState {
       tabIndex: tabIndex ?? this.tabIndex,
       followingPosts: followingPosts ?? this.followingPosts,
       discoverPosts: discoverPosts ?? this.discoverPosts,
-      errorMessage: errorMessage,
       posts: posts ?? this.posts,
       errorMessage: clearErrorMessage
           ? null

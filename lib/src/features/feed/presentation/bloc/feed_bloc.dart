@@ -1,9 +1,8 @@
 import 'dart:async';
 
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:share_moment/src/core/models/user_model.dart';
 import 'package:share_moment/src/core/service/user_firestore_service.dart';
 import 'package:share_moment/src/features/moment/model/moment_post.dart';
@@ -18,10 +17,10 @@ class FeedBloc extends Bloc<FeedEvent, FeedState> {
     required MomentRepository momentRepository,
     required UserFirestoreService userFirestoreService,
     String? currentUserId,
-  }) : _repository = momentRepository,
-       _users = userFirestoreService,
-       _providedUserId = currentUserId,
-       super(const FeedState()) {
+  })  : _repository = momentRepository,
+        _users = userFirestoreService,
+        _providedUserId = currentUserId,
+        super(const FeedState()) {
     on<FeedStarted>(_onStarted);
     on<FeedTabChanged>(_onTabChanged);
     on<_FeedDiscoverUpdated>(_onDiscoverUpdated);
@@ -34,22 +33,83 @@ class FeedBloc extends Bloc<FeedEvent, FeedState> {
   static const int pageSize = 10;
 
   final MomentRepository _repository;
+  final UserFirestoreService _users;
+  final String? _providedUserId;
+
   StreamSubscription<List<MomentPost>>? _discoverSub;
   StreamSubscription<List<MomentPost>>? _followingSub;
 
+  MomentFeedCursor? _cursor;
+  int _generation = 0;
+  bool _hasMore = true;
+  bool _isFetchingPage = false;
+
+  String get _currentUserId =>
+      _providedUserId ?? FirebaseAuth.instance.currentUser?.uid ?? '';
+
   Future<void> _onStarted(FeedStarted event, Emitter<FeedState> emit) async {
-    emit(state.copyWith(status: FeedStatus.loading));
+    final generation = ++_generation;
+    _cursor = null;
+    _hasMore = true;
+    _isFetchingPage = false;
+
+    emit(
+      state.copyWith(
+        status: FeedStatus.loading,
+        posts: const [],
+        suggestions: const {},
+        isLoadingMore: false,
+        hasMore: true,
+        clearErrorMessage: true,
+        clearPageError: true,
+      ),
+    );
+
     await _cancelSubscriptions();
+
+    final uid = event.currentUid.isNotEmpty ? event.currentUid : _currentUserId;
 
     _discoverSub = _repository.reelsFeedStream().listen(
       (posts) => add(_FeedDiscoverUpdated(posts)),
       onError: (error) => add(_FeedFailed(error)),
     );
 
-    if (event.currentUid.isNotEmpty) {
-      _followingSub = _repository.followingFeedStream(event.currentUid).listen(
+    if (uid.isNotEmpty) {
+      _followingSub = _repository.followingFeedStream(uid).listen(
         (posts) => add(_FeedFollowingUpdated(posts)),
         onError: (error) => add(_FeedFailed(error)),
+      );
+    }
+
+    try {
+      final page = await _repository.reelsFeedPage(limit: pageSize);
+      if (generation != _generation) return;
+      _cursor = page.cursor;
+      _hasMore = page.hasMore;
+      final suggestions = await _suggestionsForFirstPage(generation);
+      if (generation != _generation) return;
+      emit(
+        state.copyWith(
+          status: FeedStatus.loaded,
+          posts: page.posts,
+          discoverPosts: page.posts,
+          suggestions: suggestions.isEmpty
+              ? const {}
+              : {page.posts.length: suggestions},
+          hasMore: _hasMore,
+          clearErrorMessage: true,
+          clearPageError: true,
+        ),
+      );
+    } catch (error) {
+      if (generation != _generation) return;
+      emit(
+        state.copyWith(
+          status: FeedStatus.failure,
+          errorMessage: _formatErrorMessage(error),
+          hasMore: false,
+          clearPageError: true,
+        ),
       );
     }
   }
@@ -66,6 +126,7 @@ class FeedBloc extends Bloc<FeedEvent, FeedState> {
       state.copyWith(
         status: FeedStatus.loaded,
         discoverPosts: event.posts,
+        posts: event.posts,
       ),
     );
   }
@@ -83,72 +144,20 @@ class FeedBloc extends Bloc<FeedEvent, FeedState> {
   }
 
   void _onFailed(_FeedFailed event, Emitter<FeedState> emit) {
-    final error = event.error;
     emit(
       state.copyWith(
         status: FeedStatus.failure,
-        errorMessage: error is FirebaseException &&
-                error.code == 'permission-denied'
-            ? 'Нет доступа к Firestore. Опубликуйте firestore.rules в проекте '
-                'setlog-7554a.'
-            : 'Ошибка загрузки ленты: $error',
-  final UserFirestoreService _users;
-  final String? _providedUserId;
-  MomentFeedCursor? _cursor;
-  int _generation = 0;
-  bool _hasMore = true;
-  bool _isFetchingPage = false;
-
-  String get _currentUserId =>
-      _providedUserId ?? FirebaseAuth.instance.currentUser?.uid ?? '';
-
-  Future<void> _onStarted(FeedStarted event, Emitter<FeedState> emit) async {
-    final generation = ++_generation;
-    _cursor = null;
-    _hasMore = true;
-    _isFetchingPage = false;
-    emit(
-      state.copyWith(
-        status: FeedStatus.loading,
-        posts: const [],
-        suggestions: const {},
-        isLoadingMore: false,
-        hasMore: true,
-        clearErrorMessage: true,
-        clearPageError: true,
+        errorMessage: _formatErrorMessage(event.error),
       ),
     );
+  }
 
-    try {
-      final page = await _repository.reelsFeedPage(limit: pageSize);
-      if (generation != _generation) return;
-      _cursor = page.cursor;
-      _hasMore = page.hasMore;
-      final suggestions = await _suggestionsForFirstPage(generation);
-      if (generation != _generation) return;
-      emit(
-        state.copyWith(
-          status: FeedStatus.loaded,
-          posts: page.posts,
-          suggestions: suggestions.isEmpty
-              ? const {}
-              : {page.posts.length: suggestions},
-          hasMore: _hasMore,
-          clearErrorMessage: true,
-          clearPageError: true,
-        ),
-      );
-    } catch (error) {
-      if (generation != _generation) return;
-      emit(
-        state.copyWith(
-          status: FeedStatus.failure,
-          errorMessage: 'Ошибка загрузки ленты: $error',
-          hasMore: false,
-          clearPageError: true,
-        ),
-      );
+  String _formatErrorMessage(Object error) {
+    if (error is FirebaseException && error.code == 'permission-denied') {
+      return 'Нет доступа к Firestore. Опубликуйте firestore.rules в проекте '
+          'setlog-7554a.';
     }
+    return 'Ошибка загрузки ленты: $error';
   }
 
   Future<void> _onRefreshed(
@@ -168,6 +177,7 @@ class FeedBloc extends Bloc<FeedEvent, FeedState> {
         state.copyWith(
           status: FeedStatus.loaded,
           posts: page.posts,
+          discoverPosts: page.posts,
           suggestions: suggestions.isEmpty
               ? const {}
               : {page.posts.length: suggestions},
@@ -215,6 +225,7 @@ class FeedBloc extends Bloc<FeedEvent, FeedState> {
       emit(
         state.copyWith(
           posts: posts,
+          discoverPosts: posts,
           hasMore: _hasMore,
           isLoadingMore: false,
           clearPageError: true,
@@ -225,7 +236,8 @@ class FeedBloc extends Bloc<FeedEvent, FeedState> {
       emit(
         state.copyWith(
           isLoadingMore: false,
-          pageError: 'Не удалось загрузить следующие моменты. Нажмите, чтобы повторить.',
+          pageError:
+              'Не удалось загрузить следующие моменты. Нажмите, чтобы повторить.',
         ),
       );
     } finally {

@@ -56,7 +56,9 @@ class _UserProfileView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     void openMoment(MomentPost post) => Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => MomentPostDetailScreen(post: post)),
+      MaterialPageRoute(
+        builder: (_) => MomentPostDetailScreen(posts: [post]),
+      ),
     );
 
     return Scaffold(

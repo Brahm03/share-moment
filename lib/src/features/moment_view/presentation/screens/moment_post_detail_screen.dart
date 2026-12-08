@@ -9,11 +9,11 @@ import 'package:intl/intl.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
 import 'package:share_moment/src/features/moment/model/moment_comment.dart';
 import 'package:share_moment/src/features/moment/model/moment_post.dart';
-import 'package:share_moment/src/features/profile/presentation/screens/user_profile_screen.dart';
 import 'package:share_moment/src/features/moment/presentation/widgets/comment_composer.dart';
 import 'package:share_moment/src/features/moment/presentation/widgets/comment_thread.dart';
 import 'package:share_moment/src/features/moment/presentation/widgets/post_actions_bar.dart';
 import 'package:share_moment/src/features/moment/repository/moment_repository.dart';
+import 'package:share_moment/src/features/profile/presentation/screens/user_profile_screen.dart';
 
 import '../../../../../widgets/zest_widgets.dart';
 
@@ -359,34 +359,42 @@ class _BottomInfo extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Row(
-          children: [
-            Container(
-              width: 38,
-              height: 38,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.18),
-                shape: BoxShape.circle,
-                border: Border.all(color: Colors.white.withValues(alpha: 0.32)),
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: post.userId.trim().isEmpty
+              ? null
+              : () => UserProfileScreen.open(context, uid: post.userId),
+          child: Row(
+            children: [
+              Container(
+                width: 38,
+                height: 38,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.18),
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.32),
+                  ),
+                ),
+                child: Text(
+                  author.substring(0, 1).toUpperCase(),
+                  style: Z.text(15, w: FontWeight.w800, color: Colors.white),
+                ),
               ),
-              child: Text(
-                author.substring(0, 1).toUpperCase(),
-                style: Z.text(15, w: FontWeight.w800, color: Colors.white),
+              const SizedBox(width: 10),
+              Flexible(
+                child: Text(
+                  author,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Z
+                      .text(14.5, w: FontWeight.w800, color: Colors.white)
+                      .copyWith(shadows: shadow),
+                ),
               ),
-            ),
-            const SizedBox(width: 10),
-            Flexible(
-              child: Text(
-                author,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Z
-                    .text(14.5, w: FontWeight.w800, color: Colors.white)
-                    .copyWith(shadows: shadow),
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
         if (post.uploadedTime != null) ...[
           const SizedBox(height: 8),
@@ -752,6 +760,7 @@ class _CommentsSheetState extends State<_CommentsSheet> {
     final insets = MediaQuery.viewInsetsOf(context).bottom;
     final screen = MediaQuery.sizeOf(context).height;
     final height = (screen * 0.8 - insets).clamp(240.0, screen);
+    final author = _authorOf(widget.post);
 
     return Padding(
       padding: EdgeInsets.only(bottom: insets),
@@ -783,62 +792,74 @@ class _CommentsSheetState extends State<_CommentsSheet> {
                     color: Z.ink.withValues(alpha: 0.18),
                     borderRadius: BorderRadius.circular(999),
                   ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(10, 14, 10, 10),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-  children: [
-    Expanded(
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: post.userId.trim().isEmpty
-            ? null
-            : () => UserProfileScreen.open(context, uid: post.userId),
-        child: Row(
-          children: [
-            const ZAvatar(size: 42, tone: 1),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    author,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Z.display(19),
-                  ),
-                  if (post.uploadedTime != null)
-                    Text(
-                      DateFormat('dd.MM.yyyy HH:mm')
-                          .format(post.uploadedTime!.toLocal()),
-                      style: Z.text(
-                        12,
-                        w: FontWeight.w600,
-                        color: Z.ink2,
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 14, 10, 10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTap: widget.post.userId.trim().isEmpty
+                                  ? null
+                                  : () => UserProfileScreen.open(
+                                      context,
+                                      uid: widget.post.userId,
+                                    ),
+                              child: Row(
+                                children: [
+                                  const ZAvatar(size: 42, tone: 1),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          author,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: Z.display(19),
+                                        ),
+                                        if (widget.post.uploadedTime != null)
+                                          Text(
+                                            DateFormat('dd.MM.yyyy HH:mm')
+                                                .format(
+                                                  widget.post.uploadedTime!
+                                                      .toLocal(),
+                                                ),
+                                            style: Z.text(
+                                              12,
+                                              w: FontWeight.w600,
+                                              color: Z.ink2,
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          const ZIconButton(
+                            icon: Icons.more_horiz,
+                            size: 36,
+                            iconSize: 19,
+                          ),
+                        ],
                       ),
-                    ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    ),
-    const ZIconButton(
-      icon: Icons.more_horiz,
-      size: 36,
-      iconSize: 19,
-    ),
-  ],
-),
-                        if (post.description.trim().isNotEmpty) ...[
-                          const SizedBox(height: 14),
-                          Text(
-                            post.description.trim(),
-                            style: Z.text(15, w: FontWeight.w600, height: 1.4),
+                      if (widget.post.description.trim().isNotEmpty) ...[
+                        const SizedBox(height: 14),
+                        Text(
+                          widget.post.description.trim(),
+                          style: Z.text(15, w: FontWeight.w600, height: 1.4),
+                        ),
+                      ],
+                    ],
+                  ),
                 ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 10, 8, 6),

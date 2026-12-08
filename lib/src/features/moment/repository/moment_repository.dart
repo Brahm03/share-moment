@@ -8,8 +8,7 @@ import 'package:share_moment/src/features/moment/model/moment_post.dart';
 
 class MomentFeedCursor {
   const MomentFeedCursor(this.document);
-
-  final QueryDocumentSnapshot<Map<String, dynamic>> document;
+  final QueryDocumentSnapshot document;
 }
 
 class MomentFeedPage {
@@ -130,8 +129,8 @@ class MomentRepositoryImpl implements MomentRepository {
   MomentRepositoryImpl({
     FirebaseFirestore? firestore,
     AppwriteStorageService? storageService,
-  }) : _firestore = firestore ?? FirebaseFirestore.instance,
-       _storage = storageService ?? AppwriteStorageService();
+  })  : _firestore = firestore ?? FirebaseFirestore.instance,
+        _storage = storageService ?? AppwriteStorageService();
 
   static const String _overall = 'overall';
   static const String _users = 'users';
@@ -171,11 +170,6 @@ class MomentRepositoryImpl implements MomentRepository {
     required String description,
     MomentVisibility visibility = MomentVisibility.public,
   }) async {
-    final DocumentReference<Map<String, dynamic>> overallRef = _firestore
-        .collection(_overall)
-        .doc();
-    final String postId = overallRef.id;
-
     final momentRef = _firestore
         .collection(_users)
         .doc(uid)
@@ -237,8 +231,10 @@ class MomentRepositoryImpl implements MomentRepository {
       final merged = <MomentPost>[
         for (final list in postsByAuthor.values) ...list,
       ]..sort((a, b) {
-          final aTime = a.uploadedTime ?? DateTime.fromMillisecondsSinceEpoch(0);
-          final bTime = b.uploadedTime ?? DateTime.fromMillisecondsSinceEpoch(0);
+          final aTime =
+              a.uploadedTime ?? DateTime.fromMillisecondsSinceEpoch(0);
+          final bTime =
+              b.uploadedTime ?? DateTime.fromMillisecondsSinceEpoch(0);
           return bTime.compareTo(aTime);
         });
       controller.add(merged.take(limit).toList());
@@ -309,11 +305,6 @@ class MomentRepositoryImpl implements MomentRepository {
   }
 
   @override
-  Stream<List<MomentPost>> userMomentsStream(
-    String uid, {
-    bool includePrivate = false,
-    int limit = 50,
-  }) {
   Future<MomentFeedPage> reelsFeedPage({
     MomentFeedCursor? cursor,
     int limit = 10,
@@ -336,7 +327,11 @@ class MomentRepositoryImpl implements MomentRepository {
   }
 
   @override
-  Stream<List<MomentPost>> userMomentsStream(String uid, {int limit = 50}) {
+  Stream<List<MomentPost>> userMomentsStream(
+    String uid, {
+    bool includePrivate = false,
+    int limit = 50,
+  }) {
     return _firestore
         .collection(_users)
         .doc(uid)
@@ -349,22 +344,6 @@ class MomentRepositoryImpl implements MomentRepository {
           if (includePrivate) return posts;
           return posts.where((post) => post.isPublic).toList();
         });
-        .map(
-          (snapshot) => snapshot.docs.map((doc) {
-            final post = MomentPost.fromMap(id: doc.id, map: doc.data());
-            return MomentPost(
-              id: post.id,
-              fileUrl: post.fileUrl,
-              description: post.description,
-              userId: uid,
-              authorName: post.authorName,
-              uploadedTime: post.uploadedTime,
-              likesCount: post.likesCount,
-              commentsCount: post.commentsCount,
-              sharesCount: post.sharesCount,
-            );
-          }).toList(),
-        );
   }
 
   @override
@@ -392,21 +371,6 @@ class MomentRepositoryImpl implements MomentRepository {
     }
   }
 
-  List<MomentPost> _mapSnapshot(
-    QuerySnapshot snapshot, {
-    String? fallbackUserId,
-  }) {
-    return snapshot.docs.map((doc) {
-      final raw = doc.data();
-      final map =
-          raw is Map<String, dynamic> ? raw : const <String, dynamic>{};
-
-      return MomentPost.fromMap(
-        id: doc.id,
-        map: map,
-        fallbackUserId: fallbackUserId,
-      );
-    }).toList();
   @override
   Stream<bool> isPostLiked({required String postId, required String uid}) {
     return _firestore
@@ -509,9 +473,8 @@ class MomentRepositoryImpl implements MomentRepository {
     final postRef = _firestore.collection(_overall).doc(postId);
     final author = await _commentAuthor(uid);
     final commentRef = postRef.collection(_comments).doc();
-    final cleanParent = (parentId != null && parentId.isNotEmpty)
-        ? parentId
-        : null;
+    final cleanParent =
+        (parentId != null && parentId.isNotEmpty) ? parentId : null;
     final createdAt = DateTime.now();
 
     final WriteBatch batch = _firestore.batch();
@@ -599,9 +562,20 @@ class MomentRepositoryImpl implements MomentRepository {
     return (name: name.isEmpty ? 'Setlog User' : name, photo: photo);
   }
 
-  List<MomentPost> _mapSnapshot(QuerySnapshot<Map<String, dynamic>> snapshot) {
-    return snapshot.docs
-        .map((doc) => MomentPost.fromMap(id: doc.id, map: doc.data()))
-        .toList();
+  List<MomentPost> _mapSnapshot(
+    QuerySnapshot snapshot, {
+    String? fallbackUserId,
+  }) {
+    return snapshot.docs.map((doc) {
+      final raw = doc.data();
+      final map =
+          raw is Map<String, dynamic> ? raw : const <String, dynamic>{};
+
+      return MomentPost.fromMap(
+        id: doc.id,
+        map: map,
+        fallbackUserId: fallbackUserId,
+      );
+    }).toList();
   }
 }
