@@ -1,5 +1,3 @@
-import 'dart:ui';
-
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -110,24 +108,66 @@ class Z {
     FontWeight w = FontWeight.w500,
     Color color = ink,
     double? height,
-  }) =>
-      GoogleFonts.plusJakartaSans(
-        fontSize: size,
-        fontWeight: w,
-        color: color,
-        height: height,
-      );
+  }) => GoogleFonts.plusJakartaSans(
+    fontSize: size,
+    fontWeight: w,
+    color: color,
+    height: height,
+  );
 
   static ThemeData theme() {
     return ThemeData(
       useMaterial3: true,
       scaffoldBackgroundColor: bg,
-      colorScheme: ColorScheme.fromSeed(seedColor: primary).copyWith(
-        primary: primary,
-        surface: surface,
+      colorScheme: ColorScheme.fromSeed(seedColor: primary)
+          .copyWith(primary: primary, surface: surface),
+      pageTransitionsTheme: const PageTransitionsTheme(
+        builders: {
+          TargetPlatform.android: _SoftFadePageTransitionsBuilder(),
+          TargetPlatform.iOS: _SoftFadePageTransitionsBuilder(),
+          TargetPlatform.linux: _SoftFadePageTransitionsBuilder(),
+          TargetPlatform.macOS: _SoftFadePageTransitionsBuilder(),
+          TargetPlatform.windows: _SoftFadePageTransitionsBuilder(),
+          TargetPlatform.fuchsia: _SoftFadePageTransitionsBuilder(),
+        },
       ),
       splashFactory: NoSplash.splashFactory,
       highlightColor: Colors.transparent,
+    );
+  }
+}
+
+class _SoftFadePageTransitionsBuilder extends PageTransitionsBuilder {
+  const _SoftFadePageTransitionsBuilder();
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    final incoming = animation.drive(CurveTween(curve: Curves.easeInOutCubic));
+    final outgoing = secondaryAnimation.drive(
+      CurveTween(curve: Curves.easeInOutCubic),
+    );
+    final offset = Tween<Offset>(
+      begin: const Offset(0.025, 0),
+      end: Offset.zero,
+    ).animate(incoming);
+
+    return AnimatedBuilder(
+      animation: outgoing,
+      child: FadeTransition(
+        opacity: incoming,
+        child: SlideTransition(position: offset, child: child),
+      ),
+      builder: (context, transitionedChild) => Transform.scale(
+        scale: 1 - 0.012 * outgoing.value,
+        alignment: Alignment.center,
+        child: transitionedChild,
+      ),
     );
   }
 }

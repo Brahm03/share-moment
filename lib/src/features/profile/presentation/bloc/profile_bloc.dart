@@ -20,12 +20,14 @@ class ProfileBloc extends Bloc<ProfileEvent, ProfileState> {
     on<ProfileCleared>(_onCleared);
     on<ProfileUpdated>(_onUpdated);
     on<_ProfileStreamUpdated>(_onStreamUpdated);
+    on<_ProfileMomentsUpdated>(_onMomentsUpdated);
     on<_ProfileStreamFailed>(_onStreamFailed);
   }
 
   final ProfileRepository _repository;
   final MomentRepository _momentRepository;
   StreamSubscription<ProfileData>? _profileSub;
+  StreamSubscription<List<MomentPost>>? _momentsSub;
 
   Future<void> _onStarted(
     ProfileStarted event,
@@ -33,25 +35,30 @@ class ProfileBloc extends Bloc<ProfileEvent, ProfileState> {
   ) async {
     final user = event.user ?? FirebaseAuth.instance.currentUser;
     if (user == null) {
-      await _profileSub?.cancel();
-      _profileSub = null;
+      await _cancelSubscriptions();
       emit(const ProfileState());
       return;
     }
 
     emit(state.copyWith(status: ProfileStatus.loading));
     try {
-      // 1. Auth user'ni Firestore'ga yozish / tekshirish
       await _repository.syncUserToFirestore(user);
 
-      // 2. Oldingi stream'ni yopib, real-time snapshots'ga ulanish
-      await _profileSub?.cancel();
-      _profileSub = _repository
-          .watchProfile(user)
-          .listen(
-            (data) => add(_ProfileStreamUpdated(data)),
-            onError: (e) => add(_ProfileStreamFailed('Firestore error: $e')),
-          );
+      await _cancelSubscriptions();
+      _profileSub = _repository.watchProfile(user).listen(
+        (data) => add(_ProfileStreamUpdated(data)),
+        onError: (e) => add(_ProfileStreamFailed('Firestore error: $e')),
+      );
+
+      final uid = event.uid ?? user.uid;
+      if (uid.isNotEmpty) {
+        _momentsSub = _momentRepository
+            .userMomentsStream(uid, includePrivate: true)
+            .listen(
+              (posts) => add(_ProfileMomentsUpdated(posts)),
+              onError: (_) {},
+            );
+      }
     } catch (e) {
       emit(
         state.copyWith(
@@ -59,29 +66,14 @@ class ProfileBloc extends Bloc<ProfileEvent, ProfileState> {
           errorMessage: 'Profilni yuklashda xatolik: $e',
         ),
       );
-      return;
     }
-
-    final uid = event.uid ?? user.uid;
-    if (uid.isEmpty) return;
-
-    // Личные моменты из `users/{uid}/moments` — стрим обновляет сетку в профиле.
-    await emit.forEach<List<MomentPost>>(
-      _momentRepository.userMomentsStream(uid),
-      onData: (posts) => state.copyWith(
-        status: ProfileStatus.loaded,
-        data: state.data,
-      ),
-      onError: (_, _) => state,
-    );
   }
 
   Future<void> _onCleared(
     ProfileCleared event,
     Emitter<ProfileState> emit,
   ) async {
-    await _profileSub?.cancel();
-    _profileSub = null;
+    await _cancelSubscriptions();
     emit(const ProfileState());
   }
 
@@ -89,7 +81,36 @@ class ProfileBloc extends Bloc<ProfileEvent, ProfileState> {
     _ProfileStreamUpdated event,
     Emitter<ProfileState> emit,
   ) {
-    emit(state.copyWith(status: ProfileStatus.loaded, data: event.data));
+    final existingMoments = state.data.moments;
+    final uploads = existingMoments.length > event.data.uploads
+        ? existingMoments.length
+        : event.data.uploads;
+
+    emit(
+      state.copyWith(
+        status: ProfileStatus.loaded,
+        data: event.data.copyWith(
+          moments: existingMoments,
+          uploads: uploads,
+        ),
+      ),
+    );
+  }
+
+  void _onMomentsUpdated(
+    _ProfileMomentsUpdated event,
+    Emitter<ProfileState> emit,
+  ) {
+    final items = profileMomentsFromPosts(event.posts);
+    emit(
+      state.copyWith(
+        status: ProfileStatus.loaded,
+        data: state.data.copyWith(
+          moments: items,
+          uploads: items.length,
+        ),
+      ),
+    );
   }
 
   void _onStreamFailed(_ProfileStreamFailed event, Emitter<ProfileState> emit) {
@@ -107,7 +128,6 @@ class ProfileBloc extends Bloc<ProfileEvent, ProfileState> {
   ) async {
     emit(state.copyWith(status: ProfileStatus.updating));
     try {
-      // Firestore yangilanganda snapshots() o'zi UI'ga yangi datani olib keladi
       await _repository.updateProfile(
         displayName: event.displayName,
         bio: event.bio,
@@ -122,9 +142,16 @@ class ProfileBloc extends Bloc<ProfileEvent, ProfileState> {
     }
   }
 
+  Future<void> _cancelSubscriptions() async {
+    await _profileSub?.cancel();
+    await _momentsSub?.cancel();
+    _profileSub = null;
+    _momentsSub = null;
+  }
+
   @override
   Future<void> close() async {
-    await _profileSub?.cancel();
+    await _cancelSubscriptions();
     return super.close();
   }
 }

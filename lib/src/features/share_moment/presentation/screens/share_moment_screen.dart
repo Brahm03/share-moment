@@ -1,16 +1,17 @@
-import 'package:file_picker/file_picker.dart';
 import 'package:appwrite/appwrite.dart' show AppwriteException;
+import 'package:file_picker/file_picker.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
 import 'package:share_moment/src/core/utils/curse_words_check.dart';
+import 'package:share_moment/src/features/moment/model/moment_post.dart';
 import 'package:share_moment/src/features/moment/repository/moment_repository.dart';
 import 'package:share_moment/widgets/attachSourcetSheet.dart';
-import 'package:flutter/material.dart';
 
 import '../../../../../widgets/zest_widgets.dart';
 import 'watermark_screen.dart';
@@ -41,7 +42,7 @@ class _ShareMomentScreenState extends State<ShareMomentScreen> {
   final List<_Attachment> _attachments = [];
   final TextEditingController _caption = TextEditingController();
 
-  String _selectedMode = 'public';
+  MomentVisibility _selectedVisibility = MomentVisibility.public;
   bool _picking = false;
   bool _publishing = false;
 
@@ -90,8 +91,6 @@ class _ShareMomentScreenState extends State<ShareMomentScreen> {
   }
 
   Future<void> _pickFromGallery() async {
-    // На iOS галерея требует доступ к медиатеке. На Android image_picker
-    // использует системный Photo Picker, которому разрешения не нужны.
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
       if (!await _ensurePermission(Permission.photos, 'галерее')) return;
     }
@@ -118,7 +117,6 @@ class _ShareMomentScreenState extends State<ShareMomentScreen> {
     }
   }
 
-  /// Валидирует размер, готовит превью и добавляет выбранные файлы в список.
   Future<void> _appendFiles(List<XFile> files) async {
     if (files.isEmpty) return;
 
@@ -161,8 +159,6 @@ class _ShareMomentScreenState extends State<ShareMomentScreen> {
 
   // ---- Publishing ---------------------------------------------------------
 
-  /// Публикует первый выбранный файл: фото уходит в Appwrite Storage,
-  /// метаданные — в Firebase Firestore (`overall` + `users/{uid}/moments`).
   Future<void> _publish() async {
     if (_publishing) return;
 
@@ -208,6 +204,7 @@ class _ShareMomentScreenState extends State<ShareMomentScreen> {
         authorName: authorName,
         fileUrl: stored.url,
         description: _caption.text.trim(),
+        visibility: _selectedVisibility,
       );
       if (!mounted) return;
       _showMessage('Момент опубликован');
@@ -216,9 +213,7 @@ class _ShareMomentScreenState extends State<ShareMomentScreen> {
       if (uploadedFileId != null) {
         try {
           await repository.deleteUploadedFile(uploadedFileId);
-        } catch (_) {
-          // The original Appwrite error is more useful to show.
-        }
+        } catch (_) {}
       }
       if (mounted) {
         final message = switch (e.type) {
@@ -237,9 +232,7 @@ class _ShareMomentScreenState extends State<ShareMomentScreen> {
       if (uploadedFileId != null) {
         try {
           await repository.deleteUploadedFile(uploadedFileId);
-        } catch (_) {
-          // The original Firestore error is more useful to show.
-        }
+        } catch (_) {}
       }
       if (mounted) {
         final message = e.code == 'permission-denied'
@@ -252,9 +245,7 @@ class _ShareMomentScreenState extends State<ShareMomentScreen> {
       if (uploadedFileId != null) {
         try {
           await repository.deleteUploadedFile(uploadedFileId);
-        } catch (_) {
-          // Preserve the original publication error.
-        }
+        } catch (_) {}
       }
       if (mounted) {
         _showMessage('Не удалось опубликовать: $e');
@@ -360,118 +351,150 @@ class _ShareMomentScreenState extends State<ShareMomentScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isPrivate = _selectedVisibility == MomentVisibility.private;
+
     return Scaffold(
       backgroundColor: Z.bg,
       body: ZPage(
         children: [
-          ZHeader(
+          const ZHeader(
             title: 'Share Moment',
             showBack: true,
-            actions: const [ZIconButton(icon: Icons.search)],
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('New Setlog Moment', style: Z.display(24)),
-                const SizedBox(height: 16),
-                ZField(
-                  label: 'Caption',
-                  hint: 'Golden hour filming behind the scenes on set today...',
-                  maxLines: 4,
-                  helper: 'Add context for your followers',
-                  controller: _caption,
-                ),
-                const SizedBox(height: 16),
-                // const ZField(
-                //   label: 'Audience',
-                //   hint: 'Everyone',
-                //   trailing: Icons.expand_more,
-                //   helper: 'Control who can see this upload',
-                // ),
-                Row(
-                  spacing: 10,
-                  children: [
-                    Expanded(
-                      child: ZSelectField(
-                        hint: 'Public',
-                        value: '',
-                        icon: Icons.public,
-                        // trailing: Icons.keyboard_arrow_down_rounded,
-                        // Если выбран Public — цветная рамка, иначе — нейтральная/бесцветная
-                        borderColor: _selectedMode == 'public'
-                            ? Colors.blue
-                            : Colors.black, // или Z.ink3.withOpacity(0.25)
-                        pressedBorderColor: Colors.blue,
-                        onTap: () {
-                          setState(() {
-                            _selectedMode = 'public';
-                          });
-                        },
+                ZBlock(
+                  radius: 26,
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      ZField(
+                        label: 'Caption',
+                        hint: 'Golden hour filming behind the scenes on set today...',
+                        maxLines: 4,
+                        helper: 'Add context for your followers',
+                        controller: _caption,
                       ),
-                    ),
-                    Expanded(
-                      child: ZSelectField(
-                        hint: 'Private',
-                        value: '',
-                        icon: Icons.privacy_tip,
-                        // trailing: Icons.keyboard_arrow_down_rounded,
-                        // Если выбран Private — цветная рамка, иначе — другой/нейтральный цвет
-                        borderColor: _selectedMode == 'private'
-                            ? Colors.blue
-                            : Colors.black, // или Z.ink3.withOpacity(0.25)
-                        pressedBorderColor: Colors.blue,
-                        onTap: () {
-                          setState(() {
-                            _selectedMode = 'private';
-                          });
-                        },
+                      const SizedBox(height: 16),
+                      const ZDash(),
+                      const SizedBox(height: 14),
+                      Text(
+                        'Audience',
+                        style: Z.text(12.5, w: FontWeight.w800),
                       ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                Row(
-                  children: [
-                    ZButton(
-                      onTap: _onAttachTap,
-                      label: 'Attach file',
-                      icon: Icons.upload_outlined,
-                      small: true,
-                      block: false,
-                    ),
-                    const SizedBox(width: 12),
-                    Text(
-                      'Max 10MB',
-                      style: Z.text(11.5, w: FontWeight.w600, color: Z.ink3),
-                    ),
-                  ],
-                ),
-                if (_attachments.isNotEmpty) ...[
-                  const SizedBox(height: 14),
-                  for (final attachment in _attachments)
-                    _AttachmentTile(
-                      attachment: attachment,
-                      onRemove: () => _removeAttachment(attachment),
-                    ),
-                ],
-                const SizedBox(height: 16),
-                ZButton(
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => const WatermarkScreen()),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _AudienceOption(
+                              icon: Icons.public_rounded,
+                              label: 'Public',
+                              subtitle: 'Everyone',
+                              selected: !isPrivate,
+                              onTap: () => setState(
+                                () => _selectedVisibility =
+                                    MomentVisibility.public,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: _AudienceOption(
+                              icon: Icons.lock_outline_rounded,
+                              label: 'Private',
+                              subtitle: 'Followers & Following',
+                              selected: isPrivate,
+                              onTap: () => setState(
+                                () => _selectedVisibility =
+                                    MomentVisibility.private,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                   ),
-                  label: 'Фото со штампом',
-                  icon: Icons.branding_watermark_outlined,
-                  small: true,
-                  block: false,
                 ),
-                const SizedBox(height: 24),
-                ZButton(
-                  label: _publishing ? 'Publishing...' : 'Publish Now',
-                  trailingIcon: Icons.arrow_forward,
-                  tone: ZTone.primary,
-                  onTap: _publishing ? null : _publish,
+
+                const SizedBox(height: 14),
+
+                ZBlock(
+                  radius: 26,
+                  child: Column(
+                    children: [
+                      _ActionRow(
+                        icon: Icons.upload_outlined,
+                        tone: ZTone.primary,
+                        title: 'Attach file',
+                        subtitle: _attachments.isEmpty
+                            ? 'Photo or file · Max 10MB'
+                            : '${_attachments.length} selected · Max 10MB',
+                        trailing: _picking
+                            ? const SizedBox(
+                                width: 20,
+                                height: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2.2,
+                                  color: Z.primary,
+                                ),
+                              )
+                            : const ZChevron(),
+                        onTap: _onAttachTap,
+                      ),
+                      if (_attachments.isNotEmpty) ...[
+                        const Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 16),
+                          child: ZDash(),
+                        ),
+                        for (int i = 0; i < _attachments.length; i++) ...[
+                          if (i > 0)
+                            const Padding(
+                              padding: EdgeInsets.symmetric(horizontal: 16),
+                              child: ZDash(),
+                            ),
+                          _AttachmentRow(
+                            attachment: _attachments[i],
+                            onRemove: () => _removeAttachment(_attachments[i]),
+                          ),
+                        ],
+                      ],
+                      const Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 16),
+                        child: ZDash(),
+                      ),
+                      _ActionRow(
+                        icon: Icons.branding_watermark_outlined,
+                        tone: ZTone.secondary,
+                        title: 'Фото со штампом',
+                        subtitle: 'Добавить дату, устройство и текст',
+                        trailing: const ZChevron(),
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => const WatermarkScreen(),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+                const SizedBox(height: 20),
+
+                IgnorePointer(
+                  ignoring: _publishing,
+                  child: Opacity(
+                    opacity: _publishing ? 0.65 : 1,
+                    child: ZButton(
+                      label: _publishing ? 'Publishing...' : 'Publish Now',
+                      trailingIcon: Icons.arrow_forward,
+                      tone: ZTone.primary,
+                      onTap: _publishing ? null : _publish,
+                    ),
+                  ),
                 ),
               ],
             ),
@@ -482,7 +505,132 @@ class _ShareMomentScreenState extends State<ShareMomentScreen> {
   }
 }
 
-/// Выбранный пользователем файл/фото, отображаемый в интерфейсе.
+class _AudienceOption extends StatelessWidget {
+  const _AudienceOption({
+    required this.icon,
+    required this.label,
+    required this.subtitle,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final String subtitle;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 140),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+        decoration: BoxDecoration(
+          color: selected ? Z.primarySoft : Z.surface,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(
+            color: selected ? Z.ink : Z.line,
+            width: selected ? 2 : 1.5,
+          ),
+          boxShadow: selected
+              ? const [
+                  BoxShadow(color: Z.ink, offset: Offset(0, 2), blurRadius: 0),
+                ]
+              : null,
+        ),
+        child: Row(
+          children: [
+            Icon(
+              icon,
+              size: 19,
+              color: selected ? Z.onPrimarySoft : Z.ink2,
+            ),
+            const SizedBox(width: 9),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Z.text(
+                      13.5,
+                      w: FontWeight.w800,
+                      color: selected ? Z.ink : Z.ink2,
+                    ),
+                  ),
+                  Text(
+                    subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Z.text(
+                      11,
+                      w: FontWeight.w600,
+                      color: selected ? Z.onPrimarySoft : Z.ink3,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ActionRow extends StatelessWidget {
+  const _ActionRow({
+    required this.icon,
+    required this.tone,
+    required this.title,
+    required this.subtitle,
+    required this.trailing,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final ZTone tone;
+  final String title;
+  final String subtitle;
+  final Widget trailing;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        child: Row(
+          children: [
+            ZIconTile(icon: icon, tone: tone),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: Z.text(14.5, w: FontWeight.w800)),
+                  const SizedBox(height: 2),
+                  Text(subtitle, style: Z.text(12, color: Z.ink2)),
+                ],
+              ),
+            ),
+            const SizedBox(width: 10),
+            trailing,
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _Attachment {
   const _Attachment({
     required this.file,
@@ -499,8 +647,8 @@ class _Attachment {
   final Uint8List? thumb;
 }
 
-class _AttachmentTile extends StatelessWidget {
-  const _AttachmentTile({required this.attachment, required this.onRemove});
+class _AttachmentRow extends StatelessWidget {
+  const _AttachmentRow({required this.attachment, required this.onRemove});
 
   final _Attachment attachment;
   final VoidCallback onRemove;
@@ -508,58 +656,53 @@ class _AttachmentTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: ZBlock(
-        radius: 18,
-        lip: 2,
-        padding: const EdgeInsets.all(10),
-        child: Row(
-          children: [
-            _thumbnail(),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    attachment.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Z.text(13.5, w: FontWeight.w700),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    _formatSize(attachment.sizeBytes),
-                    style: Z.text(11.5, color: Z.ink3),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 8),
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: onRemove,
-              child: Container(
-                width: 32,
-                height: 32,
-                decoration: BoxDecoration(
-                  color: Z.surface2,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: Z.ink, width: 1.5),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      child: Row(
+        children: [
+          _thumbnail(),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  attachment.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Z.text(13.5, w: FontWeight.w700),
                 ),
-                child: const Icon(Icons.close_rounded, size: 17, color: Z.ink),
-              ),
+                const SizedBox(height: 2),
+                Text(
+                  _formatSize(attachment.sizeBytes),
+                  style: Z.text(11.5, color: Z.ink3),
+                ),
+              ],
             ),
-          ],
-        ),
+          ),
+          const SizedBox(width: 8),
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onRemove,
+            child: Container(
+              width: 30,
+              height: 30,
+              decoration: BoxDecoration(
+                color: Z.surface2,
+                shape: BoxShape.circle,
+                border: Border.all(color: Z.ink, width: 1.5),
+              ),
+              child: const Icon(Icons.close_rounded, size: 16, color: Z.ink),
+            ),
+          ),
+        ],
       ),
     );
   }
 
   Widget _thumbnail() {
-    const double size = 52;
-    final radius = BorderRadius.circular(14);
+    const double size = 46;
+    final radius = BorderRadius.circular(12);
 
     if (attachment.isImage && attachment.thumb != null) {
       return Container(
@@ -589,7 +732,7 @@ class _AttachmentTile extends StatelessWidget {
         borderRadius: radius,
         border: Border.all(color: Z.ink, width: 1.5),
       ),
-      child: Icon(_iconFor(attachment.name), size: 24, color: Z.onPrimarySoft),
+      child: Icon(_iconFor(attachment.name), size: 22, color: Z.onPrimarySoft),
     );
   }
 
@@ -641,4 +784,4 @@ class _AttachmentTile extends StatelessWidget {
     }
     return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} МБ';
   }
-}
+} 
