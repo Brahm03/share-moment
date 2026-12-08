@@ -5,7 +5,9 @@ enum FeedStatus { initial, loading, loaded, failure }
 final class FeedState {
   const FeedState({
     this.status = FeedStatus.initial,
-    this.posts = const [],
+    this.tabIndex = 0,
+    this.followingPosts = const [],
+    this.discoverPosts = const [],
     this.errorMessage,
     this.pageError,
     this.isLoadingMore = false,
@@ -15,7 +17,9 @@ final class FeedState {
   });
 
   final FeedStatus status;
-  final List<MomentPost> posts;
+  final int tabIndex;
+  final List<MomentPost> followingPosts;
+  final List<MomentPost> discoverPosts;
   final String? errorMessage;
   final String? pageError;
   final bool isLoadingMore;
@@ -26,9 +30,14 @@ final class FeedState {
   /// `RefreshIndicator` понимает, что загрузка закончилась.
   final int refreshTick;
 
+  List<MomentPost> get activePosts =>
+      tabIndex == 0 ? followingPosts : discoverPosts;
+
   FeedState copyWith({
     FeedStatus? status,
-    List<MomentPost>? posts,
+    int? tabIndex,
+    List<MomentPost>? followingPosts,
+    List<MomentPost>? discoverPosts,
     String? errorMessage,
     bool clearErrorMessage = false,
     String? pageError,
@@ -40,6 +49,10 @@ final class FeedState {
   }) {
     return FeedState(
       status: status ?? this.status,
+      tabIndex: tabIndex ?? this.tabIndex,
+      followingPosts: followingPosts ?? this.followingPosts,
+      discoverPosts: discoverPosts ?? this.discoverPosts,
+      errorMessage: errorMessage,
       posts: posts ?? this.posts,
       errorMessage: clearErrorMessage
           ? null

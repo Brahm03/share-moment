@@ -22,12 +22,14 @@ class SocialAuthSection extends StatelessWidget {
           icon: Icons.public,
           onTap: onGoogleTap,
         ),
-        const SizedBox(height: 12),
-        Platform.isAndroid ? ZButton(
-          label: 'Continue with Facebook',
-          icon: Icons.facebook,
-          onTap: onFacebookTap,
-        ) : SizedBox(),
+        if (Platform.isAndroid) ...[
+          const SizedBox(height: 12),
+          ZButton(
+            label: 'Continue with Facebook',
+            icon: Icons.facebook,
+            onTap: onFacebookTap,
+          ),
+        ],
       ],
     );
   }

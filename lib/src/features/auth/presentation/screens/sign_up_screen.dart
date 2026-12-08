@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
+import 'package:share_moment/src/core/utils/zest_snackbar.dart';
 import 'package:share_moment/src/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:share_moment/src/features/auth/presentation/widget/auth_divider.dart';
 import 'package:share_moment/src/features/auth/presentation/widget/auth_header.dart';
@@ -69,14 +70,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
         if (!isCurrent) return;
 
         if (state is AuthFailure) {
-          ScaffoldMessenger.of(context)
-            ..hideCurrentSnackBar()
-            ..showSnackBar(
-              SnackBar(
-                content: Text(state.message),
-                backgroundColor: Z.danger,
-              ),
-            );
+          ZSnackBar.error(context, state.message);
         }
       },
       builder: (context, state) {
