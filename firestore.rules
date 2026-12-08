@@ -6,6 +6,32 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    function isOwner(userId) {
+      return signedIn() && request.auth.uid == userId;
+    }
+
+    function isFollowCounterUpdate(userId) {
+      let diff = request.resource.data.diff(resource.data);
+      let oldCount = resource.data.get('followersCount', 0);
+      let newCount = request.resource.data.followersCount;
+      let followerDoc = /databases/$(database)/documents/users/$(userId)/followers/$(request.auth.uid);
+
+      let isFollow = newCount == oldCount + 1
+        && !exists(followerDoc)
+        && existsAfter(followerDoc);
+
+      let isUnfollow = newCount == oldCount - 1
+        && newCount >= 0
+        && exists(followerDoc)
+        && !existsAfter(followerDoc);
+
+      return signedIn()
+        && request.auth.uid != userId
+        && diff.affectedKeys().hasOnly(['followersCount'])
+        && newCount is int
+        && (isFollow || isUnfollow);
+    }
+
     match /overall/{postId} {
       allow read: if signedIn();
       allow create: if signedIn()
@@ -13,17 +39,79 @@ service cloud.firestore {
         && request.resource.data.file_url is string
         && request.resource.data.description is string
         && request.resource.data.uploaded_time is timestamp;
-      allow update: if signedIn()
-        && resource.data.user == request.auth.uid
-        && request.resource.data.user == request.auth.uid;
+      // Владелец может менять свой пост; любой вошедший — только счётчики
+      // likesCount / commentsCount / sharesCount (лайки, комментарии, шаринг).
+      allow update: if signedIn() && (
+        (resource.data.user == request.auth.uid
+          && request.resource.data.user == request.auth.uid)
+        || request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['likesCount', 'commentsCount', 'sharesCount'])
+      );
       allow delete: if signedIn()
         && resource.data.user == request.auth.uid;
+
+      // Лайки: `overall/{postId}/likes/{uid}` — каждый управляет только своим.
+      match /likes/{likeUid} {
+        allow read: if signedIn();
+        allow create, delete: if signedIn() && request.auth.uid == likeUid;
+      }
+
+      // Комментарии: `overall/{postId}/comments/{commentId}`.
+      // Поддерживают текст, GIF (`gif_url`), фото (`image_url`) и ответы в
+      // ветке (`parent_id`). Отправка разрешена, если есть хоть какое-то
+      // содержимое.
+      match /comments/{commentId} {
+        function hasContent() {
+          let d = request.resource.data;
+          return (d.text is string && d.text.size() > 0)
+            || (d.get('gif_url', '') is string && d.get('gif_url', '').size() > 0)
+            || (d.get('image_url', '') is string && d.get('image_url', '').size() > 0);
+        }
+
+        allow read: if signedIn();
+        allow create: if signedIn()
+          && request.resource.data.user == request.auth.uid
+          && request.resource.data.text is string
+          && (
+            !request.resource.data.keys().hasAny(['parent_id'])
+            || request.resource.data.parent_id == null
+            || request.resource.data.parent_id is string
+          )
+          && (
+            !request.resource.data.keys().hasAny(['gif_url'])
+            || request.resource.data.gif_url is string
+          )
+          && (
+            !request.resource.data.keys().hasAny(['image_url'])
+            || request.resource.data.image_url is string
+          )
+          && hasContent();
+        allow delete: if signedIn()
+          && resource.data.user == request.auth.uid;
+      }
     }
 
-    match /users/{userId}/moments/{postId} {
+    match /users/{userId} {
       allow read: if signedIn();
-      allow create, update, delete: if signedIn()
-        && request.auth.uid == userId;
+      allow create, delete: if isOwner(userId);
+      allow update: if isOwner(userId) || isFollowCounterUpdate(userId);
+
+      match /moments/{postId} {
+        allow read: if signedIn();
+        allow create, update, delete: if isOwner(userId);
+      }
+
+      match /following/{targetId} {
+        allow read: if signedIn();
+        allow create, delete: if isOwner(userId) && userId != targetId;
+      }
+
+      match /followers/{followerId} {
+        allow read: if signedIn();
+        allow create, delete: if signedIn()
+          && request.auth.uid == followerId
+          && userId != followerId;
+      }
     }
   }
 }

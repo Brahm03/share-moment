@@ -7,3 +7,7 @@ sealed class FeedEvent {
 final class FeedStarted extends FeedEvent {
   const FeedStarted();
 }
+
+final class FeedNextPageRequested extends FeedEvent {
+  const FeedNextPageRequested();
+}

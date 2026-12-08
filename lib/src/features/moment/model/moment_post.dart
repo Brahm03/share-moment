@@ -14,6 +14,9 @@ class MomentPost {
     required this.userId,
     this.authorName = '',
     this.uploadedTime,
+    this.likesCount = 0,
+    this.commentsCount = 0,
+    this.sharesCount = 0,
   });
 
   final String id;
@@ -22,6 +25,12 @@ class MomentPost {
   final String userId;
   final String authorName;
   final DateTime? uploadedTime;
+
+  /// Счётчики из `overall/{postId}`. Читаются безопасно: у старых постов
+  /// этих полей нет, поэтому отсутствие трактуется как 0.
+  final int likesCount;
+  final int commentsCount;
+  final int sharesCount;
 
   factory MomentPost.fromMap({
     required String id,
@@ -34,6 +43,9 @@ class MomentPost {
       userId: (map['user'] as String?) ?? '',
       authorName: (map['user_name'] as String?) ?? '',
       uploadedTime: _readTime(map['uploaded_time']),
+      likesCount: (map['likesCount'] as num?)?.toInt() ?? 0,
+      commentsCount: (map['commentsCount'] as num?)?.toInt() ?? 0,
+      sharesCount: (map['sharesCount'] as num?)?.toInt() ?? 0,
     );
   }
 

@@ -1,6 +1,8 @@
-import 'package:flutter/material.dart';
-import 'package:share_moment/src/core/consts/theme/zest.dart';
+import 'dart:ui' show ImageFilter;
 
+import 'package:flutter/material.dart';
+
+import 'package:share_moment/src/core/consts/theme/zest.dart';
 
 /// Zest signature: an ink outline and a solid "lip" under the block.
 class ZBlock extends StatelessWidget {
@@ -52,14 +54,17 @@ class ZBlock extends StatelessWidget {
 
 /// A page body: scrollable column with the usual bottom breathing room.
 class ZPage extends StatelessWidget {
-  const ZPage({super.key, required this.children});
+  const ZPage({super.key, required this.children, this.physics});
+
   final List<Widget> children;
+  final ScrollPhysics? physics;
 
   @override
   Widget build(BuildContext context) {
     return SafeArea(
       bottom: false,
       child: ListView(
+        physics: physics,
         padding: const EdgeInsets.only(bottom: 28),
         children: children,
       ),
@@ -109,8 +114,10 @@ class ZButton extends StatelessWidget {
                 Icon(icon, size: iconSize, color: on),
                 const SizedBox(width: 8),
               ],
-              Text(label,
-                  style: Z.text(small ? 13 : 15, w: FontWeight.w700, color: on)),
+              Text(
+                label,
+                style: Z.text(small ? 13 : 15, w: FontWeight.w700, color: on),
+              ),
               if (trailingIcon != null) ...[
                 const SizedBox(width: 8),
                 Icon(trailingIcon, size: iconSize, color: on),
@@ -152,7 +159,9 @@ class ZIconButton extends StatelessWidget {
       child: SizedBox(
         width: size,
         height: size,
-        child: Center(child: Icon(icon, size: iconSize, color: Z.on(tone))),
+        child: Center(
+          child: Icon(icon, size: iconSize, color: Z.on(tone)),
+        ),
       ),
     );
   }
@@ -160,11 +169,13 @@ class ZIconButton extends StatelessWidget {
 
 /// Small pill label ("Suggested", "Pinned", "@alexchen").
 class ZBadge extends StatelessWidget {
-  const ZBadge(this.label,
-      {super.key,
-      this.fill = Z.secondarySoft,
-      this.color = Z.onSecondarySoft,
-      this.size = 11});
+  const ZBadge(
+    this.label, {
+    super.key,
+    this.fill = Z.secondarySoft,
+    this.color = Z.onSecondarySoft,
+    this.size = 11,
+  });
   final String label;
   final Color fill;
   final Color color;
@@ -179,7 +190,10 @@ class ZBadge extends StatelessWidget {
         borderRadius: BorderRadius.circular(999),
         border: Border.all(color: Z.ink, width: 1.5),
       ),
-      child: Text(label, style: Z.text(size, w: FontWeight.w800, color: color)),
+      child: Text(
+        label,
+        style: Z.text(size, w: FontWeight.w800, color: color),
+      ),
     );
   }
 }
@@ -226,7 +240,9 @@ class ZField extends StatelessWidget {
         ],
         Container(
           padding: EdgeInsets.symmetric(
-              horizontal: 14, vertical: maxLines > 1 ? 12 : 0),
+            horizontal: 14,
+            vertical: maxLines > 1 ? 12 : 0,
+          ),
           constraints: const BoxConstraints(minHeight: 50),
           decoration: BoxDecoration(
             color: Z.surface,
@@ -237,8 +253,9 @@ class ZField extends StatelessWidget {
             ),
           ),
           child: Row(
-            crossAxisAlignment:
-                maxLines > 1 ? CrossAxisAlignment.start : CrossAxisAlignment.center,
+            crossAxisAlignment: maxLines > 1
+                ? CrossAxisAlignment.start
+                : CrossAxisAlignment.center,
             children: [
               if (icon != null) ...[
                 Icon(icon, size: 18, color: Z.ink2),
@@ -274,8 +291,10 @@ class ZField extends StatelessWidget {
         ),
         if (errorText != null) ...[
           const SizedBox(height: 6),
-          Text(errorText!,
-              style: Z.text(11.5, w: FontWeight.w700, color: Z.danger)),
+          Text(
+            errorText!,
+            style: Z.text(11.5, w: FontWeight.w700, color: Z.danger),
+          ),
         ] else if (helper != null) ...[
           const SizedBox(height: 6),
           Text(helper!, style: Z.text(11.5, color: Z.ink3)),
@@ -284,8 +303,6 @@ class ZField extends StatelessWidget {
     );
   }
 }
-
-
 
 // Tappable field in ZField style with border color change on press.
 class ZSelectField extends StatefulWidget {
@@ -357,10 +374,7 @@ class _ZSelectFieldState extends State<ZSelectField> {
             decoration: BoxDecoration(
               color: widget.fillColor ?? Z.surface,
               borderRadius: BorderRadius.circular(20),
-              border: Border.all(
-                color: _borderColor,
-                width: 2,
-              ),
+              border: Border.all(color: _borderColor, width: 2),
             ),
             child: Row(
               children: [
@@ -579,7 +593,8 @@ class ZHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final Widget heading = titleWidget ??
+    final Widget heading =
+        titleWidget ??
         (large
             ? Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -614,7 +629,9 @@ class ZHeader extends StatelessWidget {
             ),
             const SizedBox(width: 12),
           ],
-          Expanded(child: Align(alignment: Alignment.centerLeft, child: heading)),
+          Expanded(
+            child: Align(alignment: Alignment.centerLeft, child: heading),
+          ),
           for (int i = 0; i < actions.length; i++) ...[
             if (i > 0) const SizedBox(width: 8),
             actions[i],
@@ -644,8 +661,10 @@ class ZSearch extends StatelessWidget {
             Container(
               width: 30,
               height: 30,
-              decoration:
-                  const BoxDecoration(color: Z.primary, shape: BoxShape.circle),
+              decoration: const BoxDecoration(
+                color: Z.primary,
+                shape: BoxShape.circle,
+              ),
               child: const Icon(Icons.search, size: 17, color: Z.onPrimary),
             ),
             const SizedBox(width: 10),
@@ -695,11 +714,11 @@ class ZDock extends StatelessWidget {
   final int index;
   final ValueChanged<int> onChanged;
 
-  static const _items = <(IconData, String)>[
-    (Icons.movie_outlined, 'Feed'),
-    (Icons.explore_outlined, 'Explore'),
-    (Icons.person_outline, 'Profile'),
-    (Icons.settings_outlined, 'Settings'),
+  static const _items = <(IconData, IconData, String)>[
+    (Icons.movie_outlined, Icons.movie_rounded, 'Feed'),
+    (Icons.explore_outlined, Icons.explore_rounded, 'Explore'),
+    (Icons.person_outline, Icons.person_rounded, 'Profile'),
+    (Icons.settings_outlined, Icons.settings_rounded, 'Settings'),
   ];
 
   @override
@@ -707,47 +726,131 @@ class ZDock extends StatelessWidget {
     return ZBlock(
       radius: 999,
       lip: 3,
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
-      child: Row(
-        children: [
-          for (int i = 0; i < _items.length; i++)
-            Expanded(
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => onChanged(i),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 6),
+      fill: Z.surface.withValues(alpha: 0.88),
+      child: SizedBox(
+        height: 58,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final slotWidth = constraints.maxWidth / _items.length;
+            return Stack(
+              children: [
+                AnimatedPositioned(
+                  duration: const Duration(milliseconds: 420),
+                  curve: Curves.easeOutBack,
+                  left: slotWidth * index,
+                  top: 0,
+                  bottom: 0,
+                  width: slotWidth,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 3,
+                      vertical: 1,
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(999),
+                      child: BackdropFilter(
+                        filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+                        child: Container(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                              colors: [
+                                Z.primary.withValues(alpha: 0.2),
+                                Z.tertiary.withValues(alpha: 0.13),
+                              ],
+                            ),
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.82),
+                              width: 1,
+                            ),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Z.primary.withValues(alpha: 0.12),
+                                blurRadius: 16,
+                                offset: const Offset(0, 4),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                Row(
                   children: [
-                    Container(
-                      width: 46,
-                      height: 30,
-                      decoration: BoxDecoration(
-                        color: i == index ? Z.primary : Colors.transparent,
-                        borderRadius: BorderRadius.circular(999),
-                        border: i == index
-                            ? Border.all(color: Z.ink, width: 2)
-                            : null,
+                    for (int i = 0; i < _items.length; i++)
+                      Expanded(
+                        child: Semantics(
+                          button: true,
+                          selected: i == index,
+                          label: _items[i].$3,
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () {
+                              if (i != index) onChanged(i);
+                            },
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                AnimatedScale(
+                                  scale: i == index ? 1.12 : 1,
+                                  duration: const Duration(milliseconds: 340),
+                                  curve: Curves.elasticOut,
+                                  child: AnimatedSwitcher(
+                                    duration: const Duration(milliseconds: 220),
+                                    transitionBuilder: (child, animation) =>
+                                        ScaleTransition(
+                                          scale: animation,
+                                          child: FadeTransition(
+                                            opacity: animation,
+                                            child: child,
+                                          ),
+                                        ),
+                                    child: Icon(
+                                      i == index ? _items[i].$2 : _items[i].$1,
+                                      key: ValueKey(
+                                        '${_items[i].$3}-${i == index}',
+                                      ),
+                                      size: 21,
+                                      color: i == index ? Z.primary : Z.ink3,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                SizedBox(
+                                  height: 17,
+                                  child: AnimatedDefaultTextStyle(
+                                    duration: const Duration(milliseconds: 180),
+                                    curve: Curves.easeOutCubic,
+                                    style: Z.text(
+                                      10.5,
+                                      w: i == index
+                                          ? FontWeight.w800
+                                          : FontWeight.w700,
+                                      color: i == index ? Z.ink : Z.ink2,
+                                    ),
+                                    child: Text(
+                                      _items[i].$3,
+                                      maxLines: 1,
+                                      softWrap: false,
+                                      overflow: TextOverflow.fade,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
                       ),
-                      child: Icon(
-                        _items[i].$1,
-                        size: 21,
-                        color: i == index ? Z.onPrimary : Z.ink3,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      _items[i].$2,
-                      style: Z.text(
-                        10.5,
-                        w: i == index ? FontWeight.w800 : FontWeight.w700,
-                        color: i == index ? Z.ink : Z.ink3,
-                      ),
-                    ),
                   ],
                 ),
-              ),
-            ),
-        ],
+              ],
+            );
+          },
+        ),
       ),
     );
   }
@@ -755,11 +858,12 @@ class ZDock extends StatelessWidget {
 
 /// Rounded-square icon tile used in settings, linked accounts, etc.
 class ZIconTile extends StatelessWidget {
-  const ZIconTile(
-      {super.key,
-      required this.icon,
-      this.tone = ZTone.primary,
-      this.size = 38});
+  const ZIconTile({
+    super.key,
+    required this.icon,
+    this.tone = ZTone.primary,
+    this.size = 38,
+  });
   final IconData icon;
   final ZTone tone;
   final double size;
@@ -788,14 +892,11 @@ class ZChevron extends StatelessWidget {
     return Container(
       width: 28,
       height: 28,
-      decoration:
-          const BoxDecoration(color: Z.primarySoft, shape: BoxShape.circle),
+      decoration: const BoxDecoration(
+        color: Z.primarySoft,
+        shape: BoxShape.circle,
+      ),
       child: const Icon(Icons.chevron_right, size: 17, color: Z.onPrimarySoft),
     );
   }
-
-
-
-
-  
 }
