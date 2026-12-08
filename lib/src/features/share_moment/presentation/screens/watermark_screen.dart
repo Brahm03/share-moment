@@ -113,7 +113,10 @@ class _WatermarkViewState extends State<_WatermarkView> {
           borderRadius: BorderRadius.circular(24),
           side: const BorderSide(color: Z.ink, width: 2),
         ),
-        title: Text('Нужен доступ к $label', style: Z.text(16, w: FontWeight.w800)),
+        title: Text(
+          'Нужен доступ к $label',
+          style: Z.text(16, w: FontWeight.w800),
+        ),
         content: Text(
           'Разрешите доступ в настройках приложения, чтобы продолжить.',
           style: Z.text(13.5, color: Z.ink2, height: 1.4),
@@ -121,13 +124,17 @@ class _WatermarkViewState extends State<_WatermarkView> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: Text('Отмена',
-                style: Z.text(13.5, w: FontWeight.w700, color: Z.ink2)),
+            child: Text(
+              'Отмена',
+              style: Z.text(13.5, w: FontWeight.w700, color: Z.ink2),
+            ),
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: Text('Настройки',
-                style: Z.text(13.5, w: FontWeight.w800, color: Z.primary)),
+            child: Text(
+              'Настройки',
+              style: Z.text(13.5, w: FontWeight.w800, color: Z.primary),
+            ),
           ),
         ],
       ),
@@ -144,8 +151,10 @@ class _WatermarkViewState extends State<_WatermarkView> {
           behavior: SnackBarBehavior.floating,
           backgroundColor: Z.ink,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          content: Text(message,
-              style: Z.text(13, w: FontWeight.w600, color: Z.onPrimary)),
+          content: Text(
+            message,
+            style: Z.text(13, w: FontWeight.w600, color: Z.onPrimary),
+          ),
         ),
       );
   }
@@ -158,80 +167,54 @@ class _WatermarkViewState extends State<_WatermarkView> {
       backgroundColor: Z.bg,
       body: BlocBuilder<WatermarkBloc, WatermarkState>(
         builder: (context, state) {
+          final canGenerate = state.hasSource && !state.isProcessing;
+
           return ZPage(
             children: [
               const ZHeader(title: 'Фото со штампом', showBack: true),
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+                padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Watermark', style: Z.display(26)),
-                    const SizedBox(height: 6),
-                    Text(
-                      'Дата, модель устройства и ваш текст «впечатываются» '
-                      'в сам файл изображения.',
-                      style: Z.text(12.5, color: Z.ink2, height: 1.4),
-                    ),
-                    const SizedBox(height: 16),
-                    _preview(state),
-                    const SizedBox(height: 12),
-                    Row(
-                      spacing: 10,
-                      children: [
-                        Expanded(
-                          child: ZButton(
-                            label: 'Камера',
-                            icon: Icons.photo_camera_outlined,
-                            small: true,
-                            onTap: _busy
-                                ? null
-                                : () => _pick(ImageSource.camera),
-                          ),
-                        ),
-                        Expanded(
-                          child: ZButton(
-                            label: 'Галерея',
-                            icon: Icons.photo_library_outlined,
-                            small: true,
-                            onTap: _busy
-                                ? null
-                                : () => _pick(ImageSource.gallery),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-                    ZField(
-                      label: 'Свой текст',
-                      hint: 'Например: Съёмка на натуре, Москва',
-                      icon: Icons.edit_outlined,
-                      controller: _customCtrl,
-                      maxLines: 2,
-                      helper: 'Оставьте пустым — строка не появится в штампе',
-                    ),
-                    const SizedBox(height: 16),
-                    _settings(state),
-                    const SizedBox(height: 20),
-                    ZButton(
-                      label: state.isProcessing ? 'Обработка…' : 'Нанести штамп',
-                      icon: Icons.auto_fix_high_outlined,
-                      tone: ZTone.primary,
-                      onTap: state.hasSource && !state.isProcessing
-                          ? () => context
-                              .read<WatermarkBloc>()
-                              .add(const WatermarkGenerationRequested())
-                          : null,
-                    ),
+                    // 1. Preview + Camera / Gallery card
+                    _previewCard(state),
+
                     if (state.hasResult) ...[
                       const SizedBox(height: 12),
                       _resultInfo(state.result!.length),
                     ],
                     if (state.error != null) ...[
-                      const SizedBox(height: 10),
-                      Text(state.error!,
-                          style: Z.text(12.5, w: FontWeight.w700, color: Z.danger)),
+                      const SizedBox(height: 12),
+                      _errorInfo(state.error!),
                     ],
+
+                    const SizedBox(height: 14),
+
+                    // 2. Text & Stamp settings card
+                    _settingsCard(state),
+
+                    const SizedBox(height: 20),
+
+                    // 3. Primary CTA
+                    IgnorePointer(
+                      ignoring: !canGenerate,
+                      child: Opacity(
+                        opacity: canGenerate ? 1 : 0.55,
+                        child: ZButton(
+                          label: state.isProcessing
+                              ? 'Обработка…'
+                              : 'Нанести штамп',
+                          icon: Icons.auto_fix_high_outlined,
+                          tone: ZTone.primary,
+                          onTap: canGenerate
+                              ? () => context
+                                  .read<WatermarkBloc>()
+                                  .add(const WatermarkGenerationRequested())
+                              : null,
+                        ),
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -242,59 +225,118 @@ class _WatermarkViewState extends State<_WatermarkView> {
     );
   }
 
-  Widget _preview(WatermarkState state) {
+  Widget _previewCard(WatermarkState state) {
     return ZBlock(
-      radius: 24,
+      radius: 26,
       padding: EdgeInsets.zero,
-      child: SizedBox(
-        height: 320,
-        width: double.infinity,
-        child: state.hasSource
-            ? Stack(
-                fit: StackFit.expand,
-                children: [
-                  Container(color: Z.ink),
-                  Image.memory(
-                    state.result ?? state.source!,
-                    fit: BoxFit.contain,
-                    gaplessPlayback: true,
-                    errorBuilder: (_, _, _) => const Center(
-                      child: Icon(Icons.broken_image_outlined,
-                          size: 34, color: Z.artInk),
+      child: Column(
+        children: [
+          SizedBox(
+            height: 300,
+            width: double.infinity,
+            child: state.hasSource
+                ? Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      Container(color: Z.ink),
+                      Image.memory(
+                        state.result ?? state.source!,
+                        fit: BoxFit.contain,
+                        gaplessPlayback: true,
+                        errorBuilder: (_, _, _) => const Center(
+                          child: Icon(
+                            Icons.broken_image_outlined,
+                            size: 34,
+                            color: Z.artInk,
+                          ),
+                        ),
+                      ),
+                      if (!state.hasResult) _overlay(state),
+                      if (state.isProcessing)
+                        Container(
+                          color: Z.ink.withValues(alpha: 0.35),
+                          alignment: Alignment.center,
+                          child: const CircularProgressIndicator(
+                            color: Z.primary,
+                          ),
+                        ),
+                    ],
+                  )
+                : _emptyPreview(),
+          ),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: const BoxDecoration(
+              color: Z.surface,
+              border: Border(top: BorderSide(color: Z.ink, width: 2)),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: IgnorePointer(
+                    ignoring: _busy,
+                    child: ZButton(
+                      label: 'Камера',
+                      icon: Icons.photo_camera_outlined,
+                      tone: ZTone.soft,
+                      small: true,
+                      onTap: _busy ? null : () => _pick(ImageSource.camera),
                     ),
                   ),
-                  if (!state.hasResult) _overlay(state),
-                  if (state.isProcessing)
-                    Container(
-                      color: Z.ink.withValues(alpha: 0.35),
-                      alignment: Alignment.center,
-                      child: const CircularProgressIndicator(color: Z.primary),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: IgnorePointer(
+                    ignoring: _busy,
+                    child: ZButton(
+                      label: 'Галерея',
+                      icon: Icons.photo_library_outlined,
+                      tone: ZTone.plain,
+                      small: true,
+                      onTap: _busy ? null : () => _pick(ImageSource.gallery),
                     ),
-                ],
-              )
-            : _emptyPreview(),
-      ),
-    );
-  }
-
-  Widget _emptyPreview() {
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Icon(Icons.add_a_photo_outlined, size: 40, color: Z.artInk),
-          const SizedBox(height: 10),
-          Text('Сделайте фото или выберите изображение',
-              style: Z.text(13, w: FontWeight.w700, color: Z.ink2)),
-          const SizedBox(height: 4),
-          Text('Штамп будет «впечатан» в файл',
-              style: Z.text(11.5, color: Z.ink3)),
+                  ),
+                ),
+              ],
+            ),
+          ),
         ],
       ),
     );
   }
 
-  /// Слоя-превью штампа поверх исходного изображения (до генерации).
+  Widget _emptyPreview() {
+    return Container(
+      color: Z.surface2,
+      padding: const EdgeInsets.all(24),
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const ZIconTile(
+              icon: Icons.add_a_photo_outlined,
+              tone: ZTone.soft,
+              size: 48,
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'Сделайте фото или выберите изображение',
+              textAlign: TextAlign.center,
+              style: Z.text(13.5, w: FontWeight.w800),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Дата, модель устройства и текст «впечатаются» в файл',
+              textAlign: TextAlign.center,
+              style: Z.text(12, color: Z.ink2),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Слой-превью штампа поверх исходного изображения (до генерации).
   Widget _overlay(WatermarkState state) {
     final lines = _visibleLines(state);
     if (lines.isEmpty) return const SizedBox.shrink();
@@ -322,9 +364,14 @@ class _WatermarkViewState extends State<_WatermarkView> {
             mainAxisSize: MainAxisSize.min,
             children: [
               for (final line in lines)
-                Text(line,
-                    style: Z.text(11,
-                        w: FontWeight.w600, color: state.style.textColor)),
+                Text(
+                  line,
+                  style: Z.text(
+                    11,
+                    w: FontWeight.w600,
+                    color: state.style.textColor,
+                  ),
+                ),
             ],
           ),
         ),
@@ -332,30 +379,58 @@ class _WatermarkViewState extends State<_WatermarkView> {
     );
   }
 
-  Widget _settings(WatermarkState state) {
+  Widget _settingsCard(WatermarkState state) {
     final style = state.style;
     return ZBlock(
-      radius: 24,
+      radius: 26,
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Настройки штампа', style: Z.display(18)),
+          ZField(
+            label: 'Свой текст',
+            hint: 'Например: Съёмка на натуре, Москва',
+            icon: Icons.edit_outlined,
+            controller: _customCtrl,
+            maxLines: 2,
+            helper: 'Оставьте пустым — строка не появится в штампе',
+          ),
+          const SizedBox(height: 16),
+          const ZDash(),
           const SizedBox(height: 14),
           Text('Положение', style: Z.text(12.5, w: FontWeight.w800)),
           const SizedBox(height: 8),
           Row(
-            spacing: 8,
             children: [
               _positionChip(style, WatermarkPosition.topLeft, Icons.north_west),
-              _positionChip(style, WatermarkPosition.topRight, Icons.north_east),
+              const SizedBox(width: 8),
+              _positionChip(
+                  style, WatermarkPosition.topRight, Icons.north_east),
+              const SizedBox(width: 8),
               _positionChip(
                   style, WatermarkPosition.bottomLeft, Icons.south_west),
+              const SizedBox(width: 8),
               _positionChip(
                   style, WatermarkPosition.bottomRight, Icons.south_east),
             ],
           ),
           const SizedBox(height: 16),
+          Text('Цвет текста', style: Z.text(12.5, w: FontWeight.w800)),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              _swatch(style, const Color(0xFFFFFFFF)),
+              const SizedBox(width: 10),
+              _swatch(style, const Color(0xFF111111)),
+              const SizedBox(width: 10),
+              _swatch(style, Z.primary),
+              const SizedBox(width: 10),
+              _swatch(style, Z.secondary),
+            ],
+          ),
+          const SizedBox(height: 16),
+          const ZDash(),
+          const SizedBox(height: 14),
           _slider(
             label: 'Размер шрифта',
             value: style.fontSize,
@@ -364,7 +439,7 @@ class _WatermarkViewState extends State<_WatermarkView> {
             display: '${style.fontSize.round()} px',
             onChanged: (v) => _updateStyle(style.copyWith(fontSize: v)),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 6),
           _slider(
             label: 'Прозрачность плашки',
             value: style.badgeOpacity,
@@ -373,25 +448,32 @@ class _WatermarkViewState extends State<_WatermarkView> {
             display: '${(style.badgeOpacity * 100).round()}%',
             onChanged: (v) => _updateStyle(style.copyWith(badgeOpacity: v)),
           ),
-          const SizedBox(height: 12),
-          Text('Цвет текста', style: Z.text(12.5, w: FontWeight.w800)),
-          const SizedBox(height: 8),
-          Row(
-            spacing: 10,
-            children: [
-              _swatch(style, const Color(0xFFFFFFFF)),
-              _swatch(style, const Color(0xFF111111)),
-              _swatch(style, Z.primary),
-              _swatch(style, Z.secondary),
-            ],
+          const SizedBox(height: 10),
+          const ZDash(),
+          const SizedBox(height: 6),
+          _toggle(
+            icon: Icons.schedule_rounded,
+            tone: ZTone.primary,
+            label: 'Дата и время',
+            value: style.showDateTime,
+            onChanged: (v) => _updateStyle(style.copyWith(showDateTime: v)),
           ),
-          const SizedBox(height: 14),
-          _toggle('Дата и время', style.showDateTime,
-              (v) => _updateStyle(style.copyWith(showDateTime: v))),
-          _toggle('Модель устройства', style.showDevice,
-              (v) => _updateStyle(style.copyWith(showDevice: v))),
-          _toggle('Свой текст', style.showCustomText,
-              (v) => _updateStyle(style.copyWith(showCustomText: v))),
+          const ZDash(),
+          _toggle(
+            icon: Icons.smartphone_rounded,
+            tone: ZTone.secondary,
+            label: 'Модель устройства',
+            value: style.showDevice,
+            onChanged: (v) => _updateStyle(style.copyWith(showDevice: v)),
+          ),
+          const ZDash(),
+          _toggle(
+            icon: Icons.short_text_rounded,
+            tone: ZTone.tertiary,
+            label: 'Свой текст',
+            value: style.showCustomText,
+            onChanged: (v) => _updateStyle(style.copyWith(showCustomText: v)),
+          ),
         ],
       ),
     );
@@ -407,15 +489,27 @@ class _WatermarkViewState extends State<_WatermarkView> {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: () => _updateStyle(style.copyWith(position: position)),
-        child: Container(
-          height: 46,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 120),
+          height: 44,
           decoration: BoxDecoration(
             color: selected ? Z.primary : Z.surface,
             borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: Z.ink, width: 2),
+            border: Border.all(
+              color: selected ? Z.ink : Z.line,
+              width: selected ? 2 : 1.5,
+            ),
+            boxShadow: selected
+                ? const [
+                    BoxShadow(color: Z.ink, offset: Offset(0, 2), blurRadius: 0),
+                  ]
+                : null,
           ),
-          child: Icon(icon,
-              size: 20, color: selected ? Z.onPrimary : Z.ink2),
+          child: Icon(
+            icon,
+            size: 19,
+            color: selected ? Z.onPrimary : Z.ink2,
+          ),
         ),
       ),
     );
@@ -423,6 +517,8 @@ class _WatermarkViewState extends State<_WatermarkView> {
 
   Widget _swatch(WatermarkStyle style, Color color) {
     final selected = style.textColor.toARGB32() == color.toARGB32();
+    final checkColor = color.computeLuminance() > 0.5 ? Z.ink : Z.onPrimary;
+
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () => _updateStyle(style.copyWith(textColor: color)),
@@ -432,11 +528,14 @@ class _WatermarkViewState extends State<_WatermarkView> {
         decoration: BoxDecoration(
           color: color,
           shape: BoxShape.circle,
-          border: Border.all(
-            color: selected ? Z.primary : Z.ink,
-            width: selected ? 3 : 2,
-          ),
+          border: Border.all(color: Z.ink, width: 2),
+          boxShadow: selected
+              ? const [
+                  BoxShadow(color: Z.ink, offset: Offset(0, 2), blurRadius: 0),
+                ]
+              : null,
         ),
+        child: selected ? Icon(Icons.check_rounded, size: 17, color: checkColor) : null,
       ),
     );
   }
@@ -454,8 +553,14 @@ class _WatermarkViewState extends State<_WatermarkView> {
       children: [
         Row(
           children: [
-            Expanded(child: Text(label, style: Z.text(12.5, w: FontWeight.w800))),
-            Text(display, style: Z.text(12, w: FontWeight.w700, color: Z.ink2)),
+            Expanded(
+              child: Text(label, style: Z.text(12.5, w: FontWeight.w800)),
+            ),
+            ZBadge(
+              display,
+              fill: Z.primarySoft,
+              color: Z.onPrimarySoft,
+            ),
           ],
         ),
         SliderTheme(
@@ -477,13 +582,22 @@ class _WatermarkViewState extends State<_WatermarkView> {
     );
   }
 
-  Widget _toggle(String label, bool value, ValueChanged<bool> onChanged) {
+  Widget _toggle({
+    required IconData icon,
+    required ZTone tone,
+    required String label,
+    required bool value,
+    required ValueChanged<bool> onChanged,
+  }) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
+      padding: const EdgeInsets.symmetric(vertical: 10),
       child: Row(
         children: [
+          ZIconTile(icon: icon, tone: tone, size: 34),
+          const SizedBox(width: 12),
           Expanded(
-              child: Text(label, style: Z.text(13.5, w: FontWeight.w700))),
+            child: Text(label, style: Z.text(13.5, w: FontWeight.w700)),
+          ),
           ZSwitch(value: value, onChanged: onChanged),
         ],
       ),
@@ -492,18 +606,43 @@ class _WatermarkViewState extends State<_WatermarkView> {
 
   Widget _resultInfo(int bytes) {
     return ZBlock(
-      radius: 18,
+      radius: 20,
       lip: 2,
       fill: Z.tertiarySoft,
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       child: Row(
         children: [
-          const Icon(Icons.check_circle_outline, color: Z.onTertiarySoft),
+          const Icon(
+            Icons.check_circle_outline_rounded,
+            size: 20,
+            color: Z.onTertiarySoft,
+          ),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
               'Штамп «впечатан» в файл · ${_formatSize(bytes)} PNG',
               style: Z.text(12.5, w: FontWeight.w700, color: Z.onTertiarySoft),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _errorInfo(String error) {
+    return ZBlock(
+      radius: 20,
+      lip: 2,
+      fill: Z.secondarySoft,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      child: Row(
+        children: [
+          const Icon(Icons.error_outline_rounded, size: 20, color: Z.danger),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              error,
+              style: Z.text(12.5, w: FontWeight.w700, color: Z.danger),
             ),
           ),
         ],

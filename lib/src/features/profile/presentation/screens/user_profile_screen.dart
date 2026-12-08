@@ -294,18 +294,50 @@ class _UserProfileView extends StatelessWidget {
                                       radius: 16,
                                       child: m.imageUrl == null
                                           ? null
-                                          : Padding(
-                                              padding: const EdgeInsets.all(2),
-                                              child: ClipRRect(
-                                                borderRadius:
-                                                    BorderRadius.circular(14),
-                                                child: Image.network(
-                                                  m.imageUrl!,
-                                                  fit: BoxFit.cover,
-                                                  errorBuilder: (_, _, _) =>
-                                                      const SizedBox.shrink(),
+                                          : Stack(
+                                              fit: StackFit.expand,
+                                              children: [
+                                                Padding(
+                                                  padding:
+                                                      const EdgeInsets.all(2),
+                                                  child: ClipRRect(
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                          14,
+                                                        ),
+                                                    child: Image.network(
+                                                      m.imageUrl!,
+                                                      fit: BoxFit.cover,
+                                                      errorBuilder: (_, _, _) =>
+                                                          const SizedBox
+                                                              .shrink(),
+                                                    ),
+                                                  ),
                                                 ),
-                                              ),
+                                                if (m.post.isPrivate)
+                                                  Positioned(
+                                                    top: 6,
+                                                    right: 6,
+                                                    child: Container(
+                                                      width: 24,
+                                                      height: 24,
+                                                      decoration: BoxDecoration(
+                                                        color: Z.ink,
+                                                        shape: BoxShape.circle,
+                                                        border: Border.all(
+                                                          color: Z.surface,
+                                                          width: 1.5,
+                                                        ),
+                                                      ),
+                                                      child: const Icon(
+                                                        Icons
+                                                            .lock_outline_rounded,
+                                                        size: 13,
+                                                        color: Z.onPrimary,
+                                                      ),
+                                                    ),
+                                                  ),
+                                              ],
                                             ),
                                     ),
                                     Padding(

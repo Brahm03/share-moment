@@ -1,4 +1,5 @@
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
@@ -17,30 +18,19 @@ class FeedScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final currentUid = FirebaseAuth.instance.currentUser?.uid ?? '';
+
     return BlocProvider<FeedBloc>(
       create: (context) =>
           FeedBloc(momentRepository: context.read<MomentRepository>())
-            ..add(const FeedStarted()),
+            ..add(FeedStarted(currentUid: currentUid)),
       child: const _FeedView(),
     );
   }
 }
 
-class _FeedView extends StatefulWidget {
+class _FeedView extends StatelessWidget {
   const _FeedView();
-
-  @override
-  State<_FeedView> createState() => _FeedViewState();
-}
-
-class _FeedViewState extends State<_FeedView> {
-  int _tab = 0;
-
-  static const _tabs = <(String, String)>[
-    ('Following', '310'),
-    ('Discover', '1.4k'),
-    ('Nearby', '45'),
-  ];
 
   static const _creators = <(String, String)>[
     ('Maya Lin', '342 posts · 12.4k followers · Tokyo, Japan'),
@@ -75,62 +65,37 @@ class _FeedViewState extends State<_FeedView> {
           ],
         ),
         const ZSearch(hint: 'Search creators, tags, or moments'),
-        // Tabs
-        SizedBox(
-          height: 54,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-            itemCount: _tabs.length,
-            separatorBuilder: (_, _) => const SizedBox(width: 8),
-            itemBuilder: (_, i) => _TabPill(
-              label: _tabs[i].$1,
-              count: _tabs[i].$2,
-              on: i == _tab,
-              onTap: () => setState(() => _tab = i),
-            ),
-          ),
-        ),
         BlocBuilder<FeedBloc, FeedState>(
           builder: (context, state) {
-            switch (state.status) {
-              case FeedStatus.initial:
-              case FeedStatus.loading:
-                return const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 40),
-                  child: Center(child: CircularProgressIndicator()),
-                );
-              case FeedStatus.failure:
-                return Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 24, 16, 24),
-                  child: Text(
-                    state.errorMessage ?? 'Не удалось загрузить ленту',
-                    style: Z.text(13, color: Z.ink2),
-                  ),
-                );
-              case FeedStatus.loaded:
-                if (state.posts.isEmpty) {
-                  return Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 24, 16, 24),
-                    child: Text(
-                      'Пока нет моментов. Опубликуйте первый!',
-                      style: Z.text(13, color: Z.ink2),
+            final tabs = <(String, String)>[
+              ('Following', '${state.followingPosts.length}'),
+              ('Discover', '${state.discoverPosts.length}'),
+              ('Nearby', '45'),
+            ];
+
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  height: 54,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                    itemCount: tabs.length,
+                    separatorBuilder: (_, _) => const SizedBox(width: 8),
+                    itemBuilder: (_, i) => _TabPill(
+                      label: tabs[i].$1,
+                      count: tabs[i].$2,
+                      on: i == state.tabIndex,
+                      onTap: () => context
+                          .read<FeedBloc>()
+                          .add(FeedTabChanged(i)),
                     ),
-                  );
-                }
-                return Column(
-                  children: [
-                    for (final post in state.posts)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                        child: _MomentCard(
-                          post: post,
-                          onTap: () => openMoment(post),
-                        ),
-                      ),
-                  ],
-                );
-            }
+                  ),
+                ),
+                _buildFeedBody(context, state, openMoment),
+              ],
+            );
           },
         ),
         const SizedBox(height: 8),
@@ -184,9 +149,54 @@ class _FeedViewState extends State<_FeedView> {
       ],
     );
   }
+
+  Widget _buildFeedBody(
+    BuildContext context,
+    FeedState state,
+    void Function(MomentPost post) openMoment,
+  ) {
+    switch (state.status) {
+      case FeedStatus.initial:
+      case FeedStatus.loading:
+        return const Padding(
+          padding: EdgeInsets.symmetric(vertical: 40),
+          child: Center(child: CircularProgressIndicator()),
+        );
+      case FeedStatus.failure:
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(16, 24, 16, 24),
+          child: Text(
+            state.errorMessage ?? 'Не удалось загрузить ленту',
+            style: Z.text(13, color: Z.ink2),
+          ),
+        );
+      case FeedStatus.loaded:
+        final posts = state.activePosts;
+        if (posts.isEmpty) {
+          final emptyText = state.tabIndex == 0
+              ? 'Подпишитесь на авторов, чтобы видеть их публичные и приватные моменты.'
+              : 'Пока нет моментов. Опубликуйте первый!';
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(16, 24, 16, 24),
+            child: Text(emptyText, style: Z.text(13, color: Z.ink2)),
+          );
+        }
+        return Column(
+          children: [
+            for (final post in posts)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                child: _MomentCard(
+                  post: post,
+                  onTap: () => openMoment(post),
+                ),
+              ),
+          ],
+        );
+    }
+  }
 }
 
-/// Карточка поста из корневой коллекции `overall`.
 class _MomentCard extends StatelessWidget {
   const _MomentCard({required this.post, required this.onTap});
 
@@ -207,25 +217,65 @@ class _MomentCard extends StatelessWidget {
               borderRadius: BorderRadius.circular(18),
               child: AspectRatio(
                 aspectRatio: 4 / 5,
-                child: CachedNetworkImage(
-                  imageUrl: post.fileUrl,
-                  fit: BoxFit.cover,
-                  errorWidget: (_, error, _) {
-                    debugPrint(
-                      'Moment image failed: post=${post.id}, '
-                      'url=${post.fileUrl}, error=$error',
-                    );
-                    return Container(
-                      color: Z.artGradient(0).colors.first,
-                      child: const Icon(
-                        Icons.broken_image_outlined,
-                        color: Z.artInk,
-                        size: 34,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    CachedNetworkImage(
+                      imageUrl: post.fileUrl,
+                      fit: BoxFit.cover,
+                      errorWidget: (_, error, _) {
+                        debugPrint(
+                          'Moment image failed: post=${post.id}, '
+                          'url=${post.fileUrl}, error=$error',
+                        );
+                        return Container(
+                          color: Z.artGradient(0).colors.first,
+                          child: const Icon(
+                            Icons.broken_image_outlined,
+                            color: Z.artInk,
+                            size: 34,
+                          ),
+                        );
+                      },
+                      placeholder: (context, url) =>
+                          const Center(child: CircularProgressIndicator()),
+                    ),
+                    if (post.isPrivate)
+                      Positioned(
+                        top: 10,
+                        right: 10,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Z.ink,
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(color: Z.surface, width: 1.5),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.lock_outline_rounded,
+                                size: 13,
+                                color: Z.onPrimary,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                'Private',
+                                style: Z.text(
+                                  11,
+                                  w: FontWeight.w800,
+                                  color: Z.onPrimary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
-                    );
-                  },
-                  placeholder: (context, url) =>
-                      const Center(child: CircularProgressIndicator()),
+                  ],
                 ),
               ),
             ),

@@ -52,10 +52,12 @@ class ProfileBloc extends Bloc<ProfileEvent, ProfileState> {
 
       final uid = event.uid ?? user.uid;
       if (uid.isNotEmpty) {
-        _momentsSub = _momentRepository.userMomentsStream(uid).listen(
-          (posts) => add(_ProfileMomentsUpdated(posts)),
-          onError: (_) {},
-        );
+        _momentsSub = _momentRepository
+            .userMomentsStream(uid, includePrivate: true)
+            .listen(
+              (posts) => add(_ProfileMomentsUpdated(posts)),
+              onError: (_) {},
+            );
       }
     } catch (e) {
       emit(

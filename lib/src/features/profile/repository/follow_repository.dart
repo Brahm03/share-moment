@@ -37,6 +37,19 @@ abstract interface class FollowRepository {
     required String targetUid,
   });
 
+  /// True, если [currentUid] — сам [targetUid], либо подписан на него,
+  /// либо [targetUid] подписан на [currentUid].
+  Future<bool> canViewPrivateMoments({
+    required String currentUid,
+    required String targetUid,
+  });
+
+  /// Реактивная версия [canViewPrivateMoments]: обновляется после Follow/Unfollow.
+  Stream<bool> watchCanViewPrivateMoments({
+    required String currentUid,
+    required String targetUid,
+  });
+
   Future<bool> toggleFollow({
     required String currentUid,
     required String targetUid,
@@ -84,6 +97,80 @@ class FollowRepositoryImpl implements FollowRepository {
         .doc(targetUid)
         .snapshots()
         .map((doc) => doc.exists);
+  }
+
+  @override
+  Future<bool> canViewPrivateMoments({
+    required String currentUid,
+    required String targetUid,
+  }) async {
+    if (currentUid.isEmpty || targetUid.isEmpty) return false;
+    if (currentUid == targetUid) return true;
+
+    final userRef = _firestore.collection(_users).doc(currentUid);
+    final results = await Future.wait([
+      userRef.collection(_following).doc(targetUid).get(),
+      userRef.collection(_followers).doc(targetUid).get(),
+    ]);
+
+    return results[0].exists || results[1].exists;
+  }
+
+  @override
+  Stream<bool> watchCanViewPrivateMoments({
+    required String currentUid,
+    required String targetUid,
+  }) {
+    if (currentUid.isEmpty || targetUid.isEmpty) {
+      return Stream<bool>.value(false);
+    }
+    if (currentUid == targetUid) {
+      return Stream<bool>.value(true);
+    }
+
+    final userRef = _firestore.collection(_users).doc(currentUid);
+    final followingStream =
+        userRef.collection(_following).doc(targetUid).snapshots();
+    final followerStream =
+        userRef.collection(_followers).doc(targetUid).snapshots();
+
+    late final StreamController<bool> controller;
+    StreamSubscription<DocumentSnapshot>? followingSub;
+    StreamSubscription<DocumentSnapshot>? followerSub;
+
+    bool? isFollowing;
+    bool? isFollower;
+
+    void emitIfReady() {
+      if (isFollowing != null && isFollower != null && !controller.isClosed) {
+        controller.add(isFollowing! || isFollower!);
+      }
+    }
+
+    controller = StreamController<bool>(
+      onListen: () {
+        followingSub = followingStream.listen(
+          (doc) {
+            isFollowing = doc.exists;
+            emitIfReady();
+          },
+          onError: controller.addError,
+        );
+        followerSub = followerStream.listen(
+          (doc) {
+            isFollower = doc.exists;
+            emitIfReady();
+          },
+          onError: controller.addError,
+        );
+      },
+      onCancel: () async {
+        await followingSub?.cancel();
+        await followerSub?.cancel();
+      },
+    );
+
+    return controller.stream.distinct();
   }
 
   @override

@@ -27,6 +27,11 @@ final class _UserProfileFollowStatusUpdated extends UserProfileEvent {
   final bool isFollowing;
 }
 
+final class _UserProfileCanViewPrivateUpdated extends UserProfileEvent {
+  const _UserProfileCanViewPrivateUpdated(this.canView);
+  final bool canView;
+}
+
 final class _UserProfileFailed extends UserProfileEvent {
   const _UserProfileFailed(this.message);
   final String message;
