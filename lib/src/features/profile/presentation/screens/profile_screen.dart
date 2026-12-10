@@ -14,6 +14,7 @@ import 'package:share_moment/src/features/profile/presentation/screens/follow_li
 import 'package:share_moment/src/features/profile/presentation/widget/profile_widgets.dart';
 import 'package:share_moment/src/features/profile/repository/follow_repository.dart';
 import 'package:share_moment/src/features/profile/repository/profile_repository.dart';
+import 'package:share_moment/src/features/share_moment/presentation/screens/share_moment_screen.dart';
 import 'package:share_moment/widgets/zest_widgets.dart';
 
 class ProfileScreen extends StatelessWidget {
@@ -84,6 +85,29 @@ class ProfileScreen extends StatelessWidget {
       }
     }
 
+    Future<void> editMoment(ProfileMomentItem moment) async {
+      if (moment.id.isEmpty) return;
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => ShareMomentScreen(editing: moment.post),
+        ),
+      );
+    }
+
+    Future<void> showMomentActions(ProfileMomentItem moment) async {
+      final action = await showModalBottomSheet<String>(
+        context: context,
+        backgroundColor: Colors.transparent,
+        builder: (ctx) => _MomentActionsSheet(isPrivate: moment.post.isPrivate),
+      );
+      if (action == null || !context.mounted) return;
+      if (action == 'edit') {
+        await editMoment(moment);
+      } else if (action == 'delete') {
+        await deleteMoment(moment);
+      }
+    }
+
     return BlocConsumer<ProfileBloc, ProfileState>(
       listener: (context, state) {
         if (state.status == ProfileStatus.failure &&
@@ -97,8 +121,7 @@ class ProfileScreen extends StatelessWidget {
             ? p.displayName
             : user.displayNameOrFallback;
         final handle = p.handle.isNotEmpty ? p.handle : user.handle;
-        final badgeLabel =
-            p.bio.trim().isEmpty ? handle : '$handle · ${p.bio}';
+        final badgeLabel = p.bio.trim().isEmpty ? handle : '$handle · ${p.bio}';
         final email = p.email ?? user?.email;
         final photoUrl = p.photoUrl ?? user?.photoURL;
         final currentUid = p.uid.isNotEmpty ? p.uid : (user?.uid ?? '');
@@ -262,11 +285,9 @@ class ProfileScreen extends StatelessWidget {
                     '${p.uploads}',
                   ),
                   const ZDash(),
-                  ProfileMetricRow(
-                    Icons.visibility_outlined,
-                    ZTone.secondary,
-                    'Total Views',
-                    p.totalViews,
+                  ProfileTotalViewsRow(
+                    authorUid: p.uid,
+                    initialLabel: p.totalViews,
                   ),
                   const ZDash(),
                   ProfileMetricRow(
@@ -301,7 +322,7 @@ class ProfileScreen extends StatelessWidget {
                           GestureDetector(
                             onLongPress: m.id.isEmpty
                                 ? null
-                                : () => deleteMoment(m),
+                                : () => showMomentActions(m),
                             child: ZBlock(
                               radius: 22,
                               padding: const EdgeInsets.all(5),
@@ -310,61 +331,67 @@ class ProfileScreen extends StatelessWidget {
                                 index,
                               ),
                               child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
-                                  ZMedia(
-                                    aspect: 1,
-                                    tone: m.tone,
-                                    icon: m.icon,
-                                    radius: 16,
-                                    child: m.imageUrl == null
-                                        ? null
-                                        : Stack(
-                                            fit: StackFit.expand,
-                                            children: [
-                                              Padding(
-                                                padding: const EdgeInsets.all(2),
-                                                child: ClipRRect(
-                                                  borderRadius:
-                                                      BorderRadius.circular(14),
-                                                  child: Image.network(
-                                                    m.imageUrl!,
-                                                    fit: BoxFit.cover,
-                                                    errorBuilder: (_, error, _) {
-                                                      debugPrint(
-                                                        'Profile moment image failed: '
-                                                        'post=${m.id}, error=$error',
-                                                      );
-                                                      return const SizedBox
-                                                          .shrink();
-                                                    },
+                                  Expanded(
+                                    child: ZMedia(
+                                      aspect: 1,
+                                      tone: m.tone,
+                                      icon: m.icon,
+                                      radius: 16,
+                                      child: m.imageUrl == null
+                                          ? null
+                                          : Stack(
+                                              fit: StackFit.expand,
+                                              children: [
+                                                Padding(
+                                                  padding: const EdgeInsets.all(
+                                                    2,
+                                                  ),
+                                                  child: ClipRRect(
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                          14,
+                                                        ),
+                                                    child: Image.network(
+                                                      m.imageUrl!,
+                                                      fit: BoxFit.cover,
+                                                      errorBuilder: (_, error, _) {
+                                                        debugPrint(
+                                                          'Profile moment image failed: '
+                                                          'post=${m.id}, error=$error',
+                                                        );
+                                                        return const SizedBox.shrink();
+                                                      },
+                                                    ),
                                                   ),
                                                 ),
-                                              ),
-                                              if (m.post.isPrivate)
-                                                Positioned(
-                                                  top: 6,
-                                                  right: 6,
-                                                  child: Container(
-                                                    width: 24,
-                                                    height: 24,
-                                                    decoration: BoxDecoration(
-                                                      color: Z.ink,
-                                                      shape: BoxShape.circle,
-                                                      border: Border.all(
-                                                        color: Z.surface,
-                                                        width: 1.5,
+                                                if (m.post.isPrivate)
+                                                  Positioned(
+                                                    top: 6,
+                                                    right: 6,
+                                                    child: Container(
+                                                      width: 24,
+                                                      height: 24,
+                                                      decoration: BoxDecoration(
+                                                        color: Z.ink,
+                                                        shape: BoxShape.circle,
+                                                        border: Border.all(
+                                                          color: Z.surface,
+                                                          width: 1.5,
+                                                        ),
+                                                      ),
+                                                      child: const Icon(
+                                                        Icons
+                                                            .lock_outline_rounded,
+                                                        size: 13,
+                                                        color: Z.onPrimary,
                                                       ),
                                                     ),
-                                                    child: const Icon(
-                                                      Icons.lock_outline_rounded,
-                                                      size: 13,
-                                                      color: Z.onPrimary,
-                                                    ),
                                                   ),
-                                                ),
-                                            ],
-                                          ),
+                                              ],
+                                            ),
+                                    ),
                                   ),
                                   Padding(
                                     padding: const EdgeInsets.fromLTRB(
@@ -457,6 +484,125 @@ class ProfileScreen extends StatelessWidget {
           ],
         );
       },
+    );
+  }
+}
+
+/// Нижний лист с действиями над собственным моментом: редактировать / удалить.
+class _MomentActionsSheet extends StatelessWidget {
+  const _MomentActionsSheet({required this.isPrivate});
+
+  final bool isPrivate;
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+        child: ZBlock(
+          radius: 26,
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 44,
+                height: 4,
+                margin: const EdgeInsets.only(bottom: 8),
+                decoration: BoxDecoration(
+                  color: Z.ink.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+              ),
+              _SheetAction(
+                icon: Icons.edit_outlined,
+                label: 'Редактировать момент',
+                subtitle: 'Фото, описание, музыка, хештеги и приватность',
+                onTap: () => Navigator.pop(context, 'edit'),
+              ),
+              const SizedBox(height: 8),
+              _SheetAction(
+                icon: Icons.delete_outline_rounded,
+                label: 'Удалить момент',
+                subtitle: isPrivate
+                    ? 'Приватный момент исчезнет только из профиля'
+                    : 'Пост исчезнет из профиля и из общей ленты',
+                danger: true,
+                onTap: () => Navigator.pop(context, 'delete'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SheetAction extends StatelessWidget {
+  const _SheetAction({
+    required this.icon,
+    required this.label,
+    required this.subtitle,
+    required this.onTap,
+    this.danger = false,
+  });
+
+  final IconData icon;
+  final String label;
+  final String subtitle;
+  final VoidCallback onTap;
+  final bool danger;
+
+  @override
+  Widget build(BuildContext context) {
+    final bg = danger ? Z.secondarySoft : Z.primarySoft;
+    final fg = danger ? Z.onSecondarySoft : Z.onPrimarySoft;
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+          child: Row(
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: bg,
+                  borderRadius: BorderRadius.circular(15),
+                ),
+                child: Icon(icon, color: fg, size: 22),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      label,
+                      style: Z.text(
+                        15,
+                        w: FontWeight.w800,
+                        color: danger ? Z.danger : Z.ink,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      style: Z.text(12, w: FontWeight.w600, color: Z.ink2),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(Icons.chevron_right_rounded, color: Z.ink3, size: 22),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

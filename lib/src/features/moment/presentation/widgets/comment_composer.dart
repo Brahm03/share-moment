@@ -8,6 +8,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
 import 'package:share_moment/src/core/service/klipy_service.dart';
+import 'package:share_moment/src/core/utils/curse_words_check.dart';
 import 'package:share_moment/src/features/moment/model/moment_comment.dart';
 import 'package:share_moment/src/features/moment/presentation/widgets/klipy_picker.dart';
 import 'package:share_moment/src/features/moment/repository/moment_repository.dart';
@@ -143,6 +144,12 @@ class _CommentComposerState extends State<CommentComposer> {
   Future<void> _send() async {
     if (_sending || !_canSend || _uploading) return;
     final text = widget.controller.text.trim();
+
+    final rejection = ProfanityFilter.rejectionMessage(text);
+    if (rejection != null) {
+      _showError(rejection);
+      return;
+    }
 
     setState(() => _sending = true);
     try {

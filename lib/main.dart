@@ -7,6 +7,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:share_moment/firebase_options.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
 import 'package:share_moment/src/core/service/auth_service.dart';
+import 'package:share_moment/src/core/service/deezer_service.dart';
 import 'package:share_moment/src/core/service/device_session_service.dart';
 import 'package:share_moment/src/core/service/push_notification_service.dart';
 import 'package:share_moment/src/core/service/user_firestore_service.dart';
@@ -74,6 +75,10 @@ class MainApp extends StatelessWidget {
           create: (context) => MomentRepositoryImpl(
             notificationRepository: context.read<NotificationRepository>(),
           ),
+        ),
+        RepositoryProvider<DeezerService>(
+          create: (_) => DeezerService(),
+          dispose: (service) => service.dispose(),
         ),
       ],
       child: MultiBlocProvider(

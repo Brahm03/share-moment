@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
+import 'package:share_moment/src/features/moment/repository/moment_repository.dart';
 import 'package:share_moment/src/features/profile/repository/profile_repository.dart';
 import 'package:share_moment/widgets/zest_widgets.dart';
 
@@ -148,6 +150,47 @@ class ProfileMetricRow extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Живой «Total Views» владельца: сумма просмотров всех его публикаций из
+/// `overall`. Обновляется в реальном времени, пока счётчики постов меняются.
+class ProfileTotalViewsRow extends StatelessWidget {
+  const ProfileTotalViewsRow({
+    super.key,
+    required this.authorUid,
+    this.initialLabel = '0',
+  });
+
+  final String authorUid;
+
+  /// Показать, пока из потока не пришло первое значение.
+  final String initialLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<int>(
+      stream: context.read<MomentRepository>().authorTotalViewsStream(
+        authorUid,
+      ),
+      builder: (context, snapshot) {
+        final label = snapshot.hasData
+            ? _formatProfileCount(snapshot.data!)
+            : initialLabel;
+        return ProfileMetricRow(
+          Icons.visibility_outlined,
+          ZTone.secondary,
+          'Total Views',
+          label,
+        );
+      },
+    );
+  }
+}
+
+String _formatProfileCount(int count) {
+  if (count >= 1000000) return '${(count / 1000000).toStringAsFixed(1)}M';
+  if (count >= 1000) return '${(count / 1000).toStringAsFixed(1)}K';
+  return '$count';
 }
 
 class ProfileLinkedRow extends StatelessWidget {

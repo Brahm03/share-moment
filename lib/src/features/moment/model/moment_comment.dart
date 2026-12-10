@@ -12,6 +12,7 @@ class MomentComment {
     this.gifUrl,
     this.imageUrl,
     this.createdAt,
+    this.likesCount = 0,
   });
 
   final String id;
@@ -39,6 +40,9 @@ class MomentComment {
 
   final DateTime? createdAt;
 
+  /// Число лайков комментария (`overall/{postId}/comments/{id}.likesCount`).
+  final int likesCount;
+
   /// Есть ли у комментария хоть какое-то содержимое для показа.
   bool get hasText => text.trim().isNotEmpty;
   bool get hasGif => (gifUrl ?? '').trim().isNotEmpty;
@@ -58,6 +62,7 @@ class MomentComment {
       gifUrl: _readString(map['gif_url']),
       imageUrl: _readString(map['image_url']),
       createdAt: _readTime(map['createdAt']),
+      likesCount: (map['likesCount'] as num?)?.toInt() ?? 0,
     );
   }
 

@@ -56,9 +56,7 @@ class _UserProfileView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     void openMoment(MomentPost post) => Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => MomentPostDetailScreen(posts: [post]),
-      ),
+      MaterialPageRoute(builder: (_) => MomentPostDetailScreen(posts: [post])),
     );
 
     return Scaffold(
@@ -77,9 +75,7 @@ class _UserProfileView extends StatelessWidget {
               ZHeader(
                 title: user?.handle ?? 'Profile',
                 showBack: true,
-                actions: const [
-                  ZIconButton(icon: Icons.share_outlined),
-                ],
+                actions: const [ZIconButton(icon: Icons.share_outlined)],
               ),
               if (state.status == UserProfileStatus.loading ||
                   state.status == UserProfileStatus.initial)
@@ -207,8 +203,9 @@ class _UserProfileView extends StatelessWidget {
                               if (!state.isOwnProfile) ...[
                                 const SizedBox(height: 14),
                                 Opacity(
-                                  opacity:
-                                      state.isFollowActionLoading ? 0.7 : 1,
+                                  opacity: state.isFollowActionLoading
+                                      ? 0.7
+                                      : 1,
                                   child: ZButton(
                                     label: state.isFollowing
                                         ? 'Following'
@@ -222,10 +219,10 @@ class _UserProfileView extends StatelessWidget {
                                     onTap: state.isFollowActionLoading
                                         ? null
                                         : () => context
-                                            .read<UserProfileBloc>()
-                                            .add(
-                                              const UserProfileFollowToggled(),
-                                            ),
+                                              .read<UserProfileBloc>()
+                                              .add(
+                                                const UserProfileFollowToggled(),
+                                              ),
                                   ),
                                 ),
                               ],
@@ -247,11 +244,9 @@ class _UserProfileView extends StatelessWidget {
                         '${state.displayUploadsCount}',
                       ),
                       const ZDash(),
-                      ProfileMetricRow(
-                        Icons.visibility_outlined,
-                        ZTone.secondary,
-                        'Total Views',
-                        _formatCount(user.totalViews),
+                      ProfileTotalViewsRow(
+                        authorUid: user.uid,
+                        initialLabel: _formatCount(user.totalViews),
                       ),
                     ],
                   ),
@@ -300,8 +295,9 @@ class _UserProfileView extends StatelessWidget {
                                               fit: StackFit.expand,
                                               children: [
                                                 Padding(
-                                                  padding:
-                                                      const EdgeInsets.all(2),
+                                                  padding: const EdgeInsets.all(
+                                                    2,
+                                                  ),
                                                   child: ClipRRect(
                                                     borderRadius:
                                                         BorderRadius.circular(
@@ -311,8 +307,7 @@ class _UserProfileView extends StatelessWidget {
                                                       m.imageUrl!,
                                                       fit: BoxFit.cover,
                                                       errorBuilder: (_, _, _) =>
-                                                          const SizedBox
-                                                              .shrink(),
+                                                          const SizedBox.shrink(),
                                                     ),
                                                   ),
                                                 ),
