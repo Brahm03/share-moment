@@ -1,76 +1,246 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
+import 'package:share_moment/src/core/models/app_notification.dart';
+import 'package:share_moment/src/features/notification/repository/notification_repository.dart';
+import 'package:share_moment/src/features/profile/presentation/screens/user_profile_screen.dart';
 import '../../../../../widgets/zest_widgets.dart';
 
 class NotificationsScreen extends StatelessWidget {
   const NotificationsScreen({super.key});
 
-  static const _items = <(String, String, String)>[
-    ('Maya Lin', 'Liked your photo from Tokyo Station', '2m ago · Like'),
-    ('Liam Vance', 'Commented: This ramen spot is iconic', '14m ago · Comment'),
-    ('Setlog Official', 'Your video hit 10k views on the Explore feed', '1h ago · Milestone'),
-    ('Zoe Ramirez', 'Started following @alexchen', '3h ago · Follow'),
-    ('Noah Kim', 'Liked your short video of Shibuya Crossing', '5h ago · Like'),
-    ('Film Club Community', 'Mentioned you in a post: Best of Setlog Week 48', '1d ago · Mention'),
-    ('Chloe Bennett', 'Commented: What camera rig are you using?', '1d ago · Comment'),
-    ('Google Sign-In', 'New login recognized from iPhone 16 Pro', '2d ago · Security'),
-  ];
+  String _timeAgo(DateTime? dt) {
+    if (dt == null) return 'Just now';
+    final diff = DateTime.now().difference(dt);
+    if (diff.inMinutes < 1) return 'Just now';
+    if (diff.inMinutes < 60) return '${diff.inMinutes}m ago';
+    if (diff.inHours < 24) return '${diff.inHours}h ago';
+    if (diff.inDays < 7) return '${diff.inDays}d ago';
+    return '${dt.day.toString().padLeft(2, '0')}.${dt.month.toString().padLeft(2, '0')}.${dt.year}';
+  }
+
+  Widget _buildLeadingAvatar(AppNotification item, int index) {
+    if (item.type == NotificationType.security) {
+      return Container(
+        width: 44,
+        height: 44,
+        decoration: BoxDecoration(
+          color: Z.tertiarySoft,
+          shape: BoxShape.circle,
+          border: Border.all(color: Z.ink, width: 1.5),
+        ),
+        child: const Icon(
+          Icons.verified_user_outlined,
+          size: 22,
+          color: Z.onTertiarySoft,
+        ),
+      );
+    }
+
+    if (item.type == NotificationType.system) {
+      return Container(
+        width: 44,
+        height: 44,
+        decoration: BoxDecoration(
+          color: Z.primarySoft,
+          shape: BoxShape.circle,
+          border: Border.all(color: Z.ink, width: 1.5),
+        ),
+        child: const Icon(
+          Icons.campaign_rounded,
+          size: 22,
+          color: Z.onPrimarySoft,
+        ),
+      );
+    }
+
+    final photo = item.actorPhoto?.trim() ?? '';
+    if (photo.isNotEmpty) {
+      return Container(
+        width: 44,
+        height: 44,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          border: Border.all(color: Z.ink, width: 1.5),
+        ),
+        child: ClipOval(
+          child: Image.network(
+            photo,
+            fit: BoxFit.cover,
+            errorBuilder: (_, _, _) => ZAvatar(size: 44, tone: index % 5),
+          ),
+        ),
+      );
+    }
+
+    return ZAvatar(size: 44, tone: index % 5);
+  }
 
   @override
   Widget build(BuildContext context) {
+    final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
+    final repo = context.read<NotificationRepository>();
+
     return Scaffold(
       backgroundColor: Z.bg,
-      body: ZPage(
-        children: [
-          ZHeader(
-            title: 'Notifications',
-            showBack: true,
-            actions: const [ZIconButton(icon: Icons.search)],
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-            child: ZBlock(
-              radius: 28,
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              child: Column(
-                children: [
-                  for (int i = 0; i < _items.length; i++) ...[
-                    if (i > 0) const ZDash(),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                      child: Row(
-                        children: [
-                          ZAvatar(size: 44, tone: i),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(_items[i].$1, style: Z.text(14, w: FontWeight.w800)),
-                                const SizedBox(height: 2),
-                                Text(
-                                  _items[i].$2,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: Z.text(12, w: FontWeight.w600, color: Z.ink2),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(_items[i].$3,
-                                    style: Z.text(11, w: FontWeight.w600, color: Z.ink3)),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          const ZChevron(),
-                        ],
+      body: StreamBuilder<List<AppNotification>>(
+        stream: repo.watchNotifications(uid),
+        builder: (context, snapshot) {
+          final items = snapshot.data ?? const <AppNotification>[];
+          final hasUnread = items.any((e) => !e.isRead);
+
+          return ZPage(
+            children: [
+              ZHeader(
+                title: 'Notifications',
+                showBack: true,
+                actions: [
+                  if (hasUnread)
+                    ZIconButton(
+                      icon: Icons.done_all_rounded,
+                      onTap: () => repo.markAllAsRead(uid),
+                    ),
+                ],
+              ),
+              if (snapshot.connectionState == ConnectionState.waiting &&
+                  items.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.only(top: 64),
+                  child: Center(child: CircularProgressIndicator()),
+                )
+              else if (items.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),
+                  child: ZBlock(
+                    radius: 28,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 36,
+                    ),
+                    child: Center(
+                      child: Text(
+                        'No notifications yet',
+                        style: Z.text(14, w: FontWeight.w700, color: Z.ink2),
                       ),
                     ),
-                  ],
+                  ),
+                )
+              else
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                  child: ZBlock(
+                    radius: 28,
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: Column(
+                      children: [
+                        for (int i = 0; i < items.length; i++) ...[
+                          if (i > 0) const ZDash(),
+                          _NotificationRow(
+                            item: items[i],
+                            avatar: _buildLeadingAvatar(items[i], i),
+                            timeText: _timeAgo(items[i].createdAt),
+                            onTap: () {
+                              final item = items[i];
+                              if (!item.isRead) {
+                                repo.markAsRead(uid, item.id);
+                              }
+                              if (item.actorUid.trim().isNotEmpty) {
+                                UserProfileScreen.open(
+                                  context,
+                                  uid: item.actorUid,
+                                );
+                              }
+                            },
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _NotificationRow extends StatelessWidget {
+  const _NotificationRow({
+    required this.item,
+    required this.avatar,
+    required this.timeText,
+    required this.onTap,
+  });
+
+  final AppNotification item;
+  final Widget avatar;
+  final String timeText;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final canOpenProfile = item.actorUid.trim().isNotEmpty;
+
+    return InkWell(
+      onTap: onTap,
+      child: Container(
+        color: item.isRead
+            ? Colors.transparent
+            : Z.secondarySoft.withValues(alpha: 0.35),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        child: Row(
+          children: [
+            avatar,
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          item.actorName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Z.text(14, w: FontWeight.w800),
+                        ),
+                      ),
+                      if (!item.isRead)
+                        Container(
+                          width: 8,
+                          height: 8,
+                          margin: const EdgeInsets.only(left: 6),
+                          decoration: const BoxDecoration(
+                            color: Z.onSecondarySoft,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    item.message,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: Z.text(12, w: FontWeight.w600, color: Z.ink2),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '$timeText · ${item.tag}',
+                    style: Z.text(11, w: FontWeight.w600, color: Z.ink3),
+                  ),
                 ],
               ),
             ),
-          ),
-        ],
+            if (canOpenProfile) ...[
+              const SizedBox(width: 8),
+              const ZChevron(),
+            ],
+          ],
+        ),
       ),
     );
   }

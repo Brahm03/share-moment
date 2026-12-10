@@ -3,10 +3,12 @@ import 'dart:typed_data';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:share_moment/src/core/models/app_notification.dart';
 import 'package:share_moment/src/core/service/appwrite_storage_service.dart';
 import 'package:share_moment/src/features/moment/model/moment_comment.dart';
 import 'package:share_moment/src/features/moment/model/moment_music.dart';
 import 'package:share_moment/src/features/moment/model/moment_post.dart';
+import 'package:share_moment/src/features/notification/repository/notification_repository.dart';
 
 class MomentFeedCursor {
   const MomentFeedCursor(this.document);
@@ -25,25 +27,15 @@ class MomentFeedPage {
   final bool hasMore;
 }
 
-/// Хранилище постов: файл — в Appwrite, метаданные — в Firebase Firestore.
-///
-/// Имена коллекций (`overall`, `moments`) и поле времени (`uploaded_time`)
-/// чувствительны к регистру и должны совпадать с консолью Firestore.
 abstract interface class MomentRepository {
-  /// Загружает байты фото в Appwrite Storage и отдаёт публичный URL.
   Future<StoredFile> uploadPhoto({
     required Uint8List bytes,
     required String filename,
     String? contentType,
   });
 
-  /// Удаляет загруженный файл, если публикация метаданных не удалась.
   Future<void> deleteUploadedFile(String fileId);
 
-  /// Публикует пост:
-  /// - `public` — в `overall` и `users/{uid}/moments` с ОДНИМ postId;
-  /// - `private` — только в `users/{uid}/moments`.
-  /// Возвращает id созданного документа.
   Future<String> createMomentPost({
     required String uid,
     required String authorName,
@@ -54,60 +46,38 @@ abstract interface class MomentRepository {
     List<String> tags = const [],
   });
 
-  /// Лента в стиле Reels: только публичные посты из `overall` (свежие сверху).
   Stream<List<MomentPost>> reelsFeedStream({int limit = 50});
 
-  /// Лента для вкладки `Following`: посты (`public` и `private`) пользователей
-  /// из `followers` и `following` текущего [uid], отсортированные по времени.
   Stream<List<MomentPost>> followingFeedStream(String uid, {int limit = 50});
 
-  /// Загружает одну страницу постов с курсором для следующей страницы.
   Future<MomentFeedPage> reelsFeedPage({MomentFeedCursor? cursor, int limit});
 
-  /// Личные моменты пользователя из `users/{uid}/moments` (свежие сверху).
-  /// Если [includePrivate] == false, скрывает приватные моменты.
   Stream<List<MomentPost>> userMomentsStream(
     String uid, {
     bool includePrivate = false,
     int limit = 50,
   });
 
-  /// Удаляет пост с одним и тем же id из `overall` и `users/{uid}/moments`,
-  /// а также сам файл из Appwrite (если передан [fileUrl]).
   Future<void> deleteMomentPost({
     required String uid,
     required String postId,
     String? fileUrl,
   });
 
-  /// Реальное время: лайкнул ли текущий пользователь пост
-  /// (`overall/{postId}/likes/{uid}`).
   Stream<bool> isPostLiked({required String postId, required String uid});
 
-  /// Счётчик лайков поста в реальном времени.
   Stream<int> likesCountStream(String postId);
 
-  /// Переключает лайк транзакционно, изменяя `likesCount` только при смене
-  /// состояния документа `overall/{postId}/likes/{uid}`.
   Future<void> toggleLike({required String postId, required String uid});
 
-  /// Устанавливает лайк в заданное состояние; повторные вызовы безопасны.
   Future<void> setPostLiked({
     required String postId,
     required String uid,
     required bool liked,
   });
 
-  /// Список комментариев поста в реальном времени (старые сверху).
   Stream<List<MomentComment>> commentsStream(String postId, {int limit});
 
-  /// Добавляет комментарий от лица [uid] и увеличивает `commentsCount`.
-  ///
-  /// Отправка разрешена, если заполнено хотя бы одно из полей: [text], [gifUrl]
-  /// или [imageUrl]. Для ответа в ветке передаётся [parentId].
-  ///
-  /// Возвращает созданный комментарий (с реальным id документа) — это позволяет
-  /// показать его в интерфейсе сразу, не дожидаясь ответа потока Firestore.
   Future<MomentComment> addComment({
     required String postId,
     required String uid,
@@ -117,8 +87,6 @@ abstract interface class MomentRepository {
     String? imageUrl,
   });
 
-  /// Удаляет комментарий вместе со всей веткой ответов. Разрешено только его
-  /// автору ([uid]) и уменьшает `commentsCount` на число удалённых документов.
   Future<void> deleteComment({
     required String postId,
     required String commentId,
@@ -188,8 +156,10 @@ class MomentRepositoryImpl implements MomentRepository {
   MomentRepositoryImpl({
     FirebaseFirestore? firestore,
     AppwriteStorageService? storageService,
-  }) : _firestore = firestore ?? FirebaseFirestore.instance,
-       _storage = storageService ?? AppwriteStorageService();
+    NotificationRepository? notificationRepository,
+  })  : _firestore = firestore ?? FirebaseFirestore.instance,
+        _storage = storageService ?? AppwriteStorageService(),
+        _notifications = notificationRepository ?? NotificationRepository();
 
   static const String _overall = 'overall';
   static const String _users = 'users';
@@ -202,6 +172,7 @@ class MomentRepositoryImpl implements MomentRepository {
 
   final FirebaseFirestore _firestore;
   final AppwriteStorageService _storage;
+  final NotificationRepository _notifications;
 
   @override
   Future<StoredFile> uploadPhoto({
@@ -420,9 +391,7 @@ class MomentRepositoryImpl implements MomentRepository {
       if (fileId != null) {
         try {
           await _storage.delete(fileId);
-        } catch (_) {
-          // Файл мог быть удалён ранее — метаданные уже синхронизированы.
-        }
+        } catch (_) {}
       }
     }
   }
@@ -469,7 +438,8 @@ class MomentRepositoryImpl implements MomentRepository {
     final postRef = _firestore.collection(_overall).doc(postId);
     final likeRef = postRef.collection(_likes).doc(uid);
 
-    await _firestore.runTransaction((transaction) async {
+    final notifyTarget = await _firestore.runTransaction<
+        ({String ownerUid, String? previewUrl})?>((transaction) async {
       final likeSnapshot = await transaction.get(likeRef);
       final postSnapshot = await transaction.get(postRef);
       if (!postSnapshot.exists) {
@@ -478,7 +448,7 @@ class MomentRepositoryImpl implements MomentRepository {
 
       final isLiked = likeSnapshot.exists;
       final nextLiked = desiredState ?? !isLiked;
-      if (isLiked == nextLiked) return;
+      if (isLiked == nextLiked) return null;
 
       if (nextLiked) {
         transaction.set(likeRef, {
@@ -491,7 +461,27 @@ class MomentRepositoryImpl implements MomentRepository {
       transaction.update(postRef, {
         'likesCount': FieldValue.increment(nextLiked ? 1 : -1),
       });
+
+      if (!nextLiked) return null;
+      final data = postSnapshot.data();
+      final ownerUid = (data?['user'] as String?) ?? '';
+      if (ownerUid.isEmpty || ownerUid == uid) return null;
+      return (ownerUid: ownerUid, previewUrl: data?['file_url'] as String?);
     });
+
+    if (notifyTarget != null) {
+      unawaited(
+        _notifications
+            .sendNotification(
+              targetUid: notifyTarget.ownerUid,
+              actorUid: uid,
+              type: NotificationType.like,
+              postId: postId,
+              postPreviewUrl: notifyTarget.previewUrl,
+            )
+            .catchError((_) {}),
+      );
+    }
   }
 
   @override
@@ -549,7 +539,17 @@ class MomentRepositoryImpl implements MomentRepository {
 
     await batch.commit();
 
-    // Локальная копия с реальным id — чтобы показать комментарий мгновенно.
+    final previewText = trimmed.isNotEmpty
+        ? trimmed
+        : (gif.isNotEmpty ? 'Sent a GIF' : 'Sent an image');
+    unawaited(
+      _notifyComment(
+        postId: postId,
+        actorUid: uid,
+        commentText: previewText,
+      ),
+    );
+
     return MomentComment(
       id: commentRef.id,
       text: trimmed,
@@ -561,6 +561,28 @@ class MomentRepositoryImpl implements MomentRepository {
       imageUrl: image.isNotEmpty ? image : null,
       createdAt: createdAt,
     );
+  }
+
+  Future<void> _notifyComment({
+    required String postId,
+    required String actorUid,
+    required String commentText,
+  }) async {
+    try {
+      final postDoc = await _firestore.collection(_overall).doc(postId).get();
+      final data = postDoc.data();
+      final postOwnerUid = (data?['user'] as String?) ?? '';
+      if (postOwnerUid.isEmpty || postOwnerUid == actorUid) return;
+
+      await _notifications.sendNotification(
+        targetUid: postOwnerUid,
+        actorUid: actorUid,
+        type: NotificationType.comment,
+        postId: postId,
+        postPreviewUrl: data?['file_url'] as String?,
+        commentText: commentText,
+      );
+    } catch (_) {}
   }
 
   @override
@@ -578,7 +600,6 @@ class MomentRepositoryImpl implements MomentRepository {
       throw StateError('Можно удалять только свои комментарии.');
     }
 
-    // Собираем всё поддерево ответов, чтобы не оставлять «осиротевшие» ветки.
     final toDelete = <String>[commentId];
     final queue = <String>[commentId];
     while (queue.isNotEmpty) {
