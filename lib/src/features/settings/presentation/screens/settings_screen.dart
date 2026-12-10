@@ -2,11 +2,13 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
+import 'package:share_moment/src/core/service/device_session_service.dart';
 import 'package:share_moment/src/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:share_moment/src/features/auth/presentation/extensions/auth_user_x.dart';
 import 'package:share_moment/src/features/notification/presentation/screens/notifications_screen.dart';
 import 'package:share_moment/src/features/profile/presentation/bloc/profile_bloc.dart';
 import 'package:share_moment/src/features/settings/presentation/bloc/settings_bloc.dart';
+import 'package:share_moment/src/features/settings/presentation/screens/active_devices_screen.dart';
 import 'package:share_moment/src/features/settings/presentation/widget/settings_widgets.dart';
 import 'package:share_moment/widgets/zest_widgets.dart';
 
@@ -33,6 +35,8 @@ class SettingsScreen extends StatelessWidget {
     final displayName = (profileName != null && profileName.isNotEmpty)
         ? profileName
         : user.displayNameOrFallback;
+    final uid = user?.uid ?? '';
+    final deviceService = context.read<DeviceSessionService>();
 
     return BlocBuilder<SettingsBloc, SettingsState>(
       builder: (context, state) {
@@ -49,7 +53,9 @@ class SettingsScreen extends StatelessWidget {
                 ZIconButton(
                   icon: Icons.notifications_none,
                   onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => const NotificationsScreen()),
+                    MaterialPageRoute(
+                      builder: (_) => const NotificationsScreen(),
+                    ),
                   ),
                 ),
               ],
@@ -75,7 +81,11 @@ class SettingsScreen extends StatelessWidget {
                         user!.email!,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: Z.text(12.5, w: FontWeight.w600, color: Z.onPrimary),
+                        style: Z.text(
+                          12.5,
+                          w: FontWeight.w600,
+                          color: Z.onPrimary,
+                        ),
                       ),
                     ],
                     const SizedBox(height: 10),
@@ -140,13 +150,29 @@ class SettingsScreen extends StatelessWidget {
                   ),
                 ),
                 SettingsRow(
+                  icon: Icons.devices_outlined,
+                  tone: ZTone.primary,
+                  title: 'Active Devices',
+                  sub: 'Manage phones logged in to your account',
+                  trailing: StreamBuilder<List<DeviceSession>>(
+                    stream: deviceService.watchSessions(uid),
+                    builder: (context, snap) {
+                      final count = snap.data?.length ?? 0;
+                      final label = count == 1 ? '1 device' : '$count devices';
+                      return SettingsValue(label);
+                    },
+                  ),
+                  onTap: () => ActiveDevicesScreen.open(context),
+                ),
+                SettingsRow(
                   icon: Icons.lock_outline,
                   tone: ZTone.tertiary,
                   title: 'Private Account',
                   sub: 'Only approved followers can view your feed',
                   trailing: ZSwitch(
                     value: s.privateAccount,
-                    onChanged: (v) => bloc.add(SettingsPrivateAccountToggled(v)),
+                    onChanged: (v) =>
+                        bloc.add(SettingsPrivateAccountToggled(v)),
                   ),
                 ),
                 SettingsRow(

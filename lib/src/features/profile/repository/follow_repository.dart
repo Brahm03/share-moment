@@ -1,7 +1,9 @@
 import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:share_moment/src/core/models/app_notification.dart';
 import 'package:share_moment/src/core/models/user_model.dart';
+import 'package:share_moment/src/features/notification/repository/notification_repository.dart';
 
 enum FollowListType { followers, following }
 
@@ -37,14 +39,11 @@ abstract interface class FollowRepository {
     required String targetUid,
   });
 
-  /// True, если [currentUid] — сам [targetUid], либо подписан на него,
-  /// либо [targetUid] подписан на [currentUid].
   Future<bool> canViewPrivateMoments({
     required String currentUid,
     required String targetUid,
   });
 
-  /// Реактивная версия [canViewPrivateMoments]: обновляется после Follow/Unfollow.
   Stream<bool> watchCanViewPrivateMoments({
     required String currentUid,
     required String targetUid,
@@ -67,14 +66,18 @@ abstract interface class FollowRepository {
 }
 
 class FollowRepositoryImpl implements FollowRepository {
-  FollowRepositoryImpl({FirebaseFirestore? firestore})
-      : _firestore = firestore ?? FirebaseFirestore.instance;
+  FollowRepositoryImpl({
+    FirebaseFirestore? firestore,
+    NotificationRepository? notificationRepository,
+  })  : _firestore = firestore ?? FirebaseFirestore.instance,
+        _notifications = notificationRepository ?? NotificationRepository();
 
   static const String _users = 'users';
   static const String _followers = 'followers';
   static const String _following = 'following';
 
   final FirebaseFirestore _firestore;
+  final NotificationRepository _notifications;
   final StreamController<FollowChangeEvent> _changesController =
       StreamController<FollowChangeEvent>.broadcast();
 
@@ -238,6 +241,18 @@ class FollowRepositoryImpl implements FollowRepository {
         return true;
       }
     });
+
+    if (nowFollowing) {
+      unawaited(
+        _notifications
+            .sendNotification(
+              targetUid: targetUid,
+              actorUid: currentUid,
+              type: NotificationType.follow,
+            )
+            .catchError((_) {}),
+      );
+    }
 
     if (!_changesController.isClosed) {
       _changesController.add(
