@@ -741,16 +741,20 @@ class ZFab extends StatelessWidget {
   }
 }
 
-/// Bottom dock: Feed / Explore / Profile / Settings.
+/// Bottom dock: Feed / Explore / [compose] / Profile / Settings.
 class ZDock extends StatelessWidget {
   const ZDock({
     super.key,
     required this.index,
     required this.onChanged,
+    required this.onCompose,
     this.onReselect,
   });
   final int index;
   final ValueChanged<int> onChanged;
+
+  /// Тап по центральной кнопке «+» — открывает экран публикации момента.
+  final VoidCallback onCompose;
 
   /// Вызывается при тапе по уже активной вкладке — например, чтобы обновить
   /// ленту, как это делает повторный тап по «Feed» в TikTok.
@@ -763,140 +767,273 @@ class ZDock extends StatelessWidget {
     (Icons.settings_outlined, Icons.settings_rounded, 'Settings'),
   ];
 
+  /// Центральный слот между «Explore» и «Profile» отдан кнопке «+».
+  static const int _composeSlot = 2;
+
+  /// Всего слотов в доке: 4 вкладки + центральный под кнопку «+».
+  static const int _slots = 5;
+
+  /// Позиция вкладки в 5-слотовом ряду (центральный слот пропускается).
+  static int _slotFor(int itemIndex) =>
+      itemIndex < _composeSlot ? itemIndex : itemIndex + 1;
+
+  /// Высота самой «таблетки» дока без внешних отступов.
+  static const double _barHeight = 58;
+
+  /// Вертикальный внутренний отступ таблетки.
+  static const double _barPadding = 6;
+
+  /// Насколько кнопка «+» выступает над доком.
+  static const double _composeLift = 26;
+
   @override
   Widget build(BuildContext context) {
-    return ZBlock(
-      radius: 999,
-      lip: 3,
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 6),
-      fill: Z.surface,
-      // .withValues(alpha: 0.88)
-      child: SizedBox(
-        height: 58,
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final slotWidth = constraints.maxWidth / _items.length;
-            return Stack(
-              children: [
-                AnimatedPositioned(
-                  duration: const Duration(milliseconds: 420),
-                  curve: Curves.easeOutBack,
-                  left: slotWidth * index,
-                  top: 0,
-                  bottom: 0,
-                  width: slotWidth,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 3,
-                      vertical: 1,
-                    ),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(999),
-                      child: BackdropFilter(
-                        filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-                        child: Container(
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                              colors: [
-                                Z.primary.withValues(alpha: 0.2),
-                                Z.tertiary.withValues(alpha: 0.13),
-                              ],
+    return SizedBox(
+      // Док выше своей таблетки, чтобы выступающая кнопка «+» оставалась
+      // внутри границ и продолжала ловить нажатия.
+      height: _barHeight + _barPadding * 2 + _composeLift,
+      child: Stack(
+        children: [
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: ZBlock(
+              radius: 999,
+              lip: 3,
+              padding: const EdgeInsets.symmetric(
+                horizontal: 7,
+                vertical: _barPadding,
+              ),
+              fill: Z.surface,
+              child: SizedBox(
+                height: _barHeight,
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final slotWidth = constraints.maxWidth / _slots;
+                    return Stack(
+                      children: [
+                        AnimatedPositioned(
+                          duration: const Duration(milliseconds: 420),
+                          curve: Curves.easeOutBack,
+                          left: slotWidth * _slotFor(index),
+                          top: 0,
+                          bottom: 0,
+                          width: slotWidth,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 3,
+                              vertical: 1,
                             ),
-                            borderRadius: BorderRadius.circular(999),
-                            border: Border.all(
-                              color: Colors.white.withValues(alpha: 0.82),
-                              width: 1,
-                            ),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Z.primary.withValues(alpha: 0.12),
-                                blurRadius: 16,
-                                offset: const Offset(0, 4),
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(999),
+                              child: BackdropFilter(
+                                filter: ImageFilter.blur(
+                                  sigmaX: 10,
+                                  sigmaY: 10,
+                                ),
+                                child: Container(
+                                  decoration: BoxDecoration(
+                                    gradient: LinearGradient(
+                                      begin: Alignment.topLeft,
+                                      end: Alignment.bottomRight,
+                                      colors: [
+                                        Z.primary.withValues(alpha: 0.2),
+                                        Z.tertiary.withValues(alpha: 0.13),
+                                      ],
+                                    ),
+                                    borderRadius: BorderRadius.circular(999),
+                                    border: Border.all(
+                                      color: Colors.white.withValues(
+                                        alpha: 0.82,
+                                      ),
+                                      width: 1,
+                                    ),
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: Z.primary.withValues(
+                                          alpha: 0.12,
+                                        ),
+                                        blurRadius: 16,
+                                        offset: const Offset(0, 4),
+                                      ),
+                                    ],
+                                  ),
+                                ),
                               ),
-                            ],
+                            ),
                           ),
                         ),
-                      ),
-                    ),
-                  ),
-                ),
-                Row(
-                  children: [
-                    for (int i = 0; i < _items.length; i++)
-                      Expanded(
-                        child: Semantics(
-                          button: true,
-                          selected: i == index,
-                          label: _items[i].$3,
-                          child: GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onTap: () {
-                              if (i != index) {
-                                onChanged(i);
-                              } else {
-                                onReselect?.call(i);
-                              }
-                            },
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                AnimatedScale(
-                                  scale: i == index ? 1.12 : 1,
-                                  duration: const Duration(milliseconds: 340),
-                                  curve: Curves.elasticOut,
-                                  child: AnimatedSwitcher(
-                                    duration: const Duration(milliseconds: 220),
-                                    transitionBuilder: (child, animation) =>
-                                        ScaleTransition(
-                                          scale: animation,
-                                          child: FadeTransition(
-                                            opacity: animation,
-                                            child: child,
+                        Row(
+                          children: [
+                            for (int i = 0; i < _items.length; i++) ...[
+                              if (i == _composeSlot)
+                                const Expanded(child: SizedBox.shrink()),
+                              Expanded(
+                                child: Semantics(
+                                  button: true,
+                                  selected: i == index,
+                                  label: _items[i].$3,
+                                  child: GestureDetector(
+                                    behavior: HitTestBehavior.opaque,
+                                    onTap: () {
+                                      if (i != index) {
+                                        onChanged(i);
+                                      } else {
+                                        onReselect?.call(i);
+                                      }
+                                    },
+                                    child: Column(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      children: [
+                                        AnimatedScale(
+                                          scale: i == index ? 1.12 : 1,
+                                          duration: const Duration(
+                                            milliseconds: 340,
+                                          ),
+                                          curve: Curves.elasticOut,
+                                          child: AnimatedSwitcher(
+                                            duration: const Duration(
+                                              milliseconds: 220,
+                                            ),
+                                            transitionBuilder:
+                                                (child, animation) =>
+                                                    ScaleTransition(
+                                                      scale: animation,
+                                                      child: FadeTransition(
+                                                        opacity: animation,
+                                                        child: child,
+                                                      ),
+                                                    ),
+                                            child: Icon(
+                                              i == index
+                                                  ? _items[i].$2
+                                                  : _items[i].$1,
+                                              key: ValueKey(
+                                                '${_items[i].$3}-${i == index}',
+                                              ),
+                                              size: 21,
+                                              color: i == index
+                                                  ? Z.primary
+                                                  : Z.ink3,
+                                            ),
                                           ),
                                         ),
-                                    child: Icon(
-                                      i == index ? _items[i].$2 : _items[i].$1,
-                                      key: ValueKey(
-                                        '${_items[i].$3}-${i == index}',
-                                      ),
-                                      size: 21,
-                                      color: i == index ? Z.primary : Z.ink3,
+                                        const SizedBox(height: 2),
+                                        SizedBox(
+                                          height: 17,
+                                          child: AnimatedDefaultTextStyle(
+                                            duration: const Duration(
+                                              milliseconds: 180,
+                                            ),
+                                            curve: Curves.easeOutCubic,
+                                            style: Z.text(
+                                              10.5,
+                                              w: i == index
+                                                  ? FontWeight.w800
+                                                  : FontWeight.w700,
+                                              color: i == index
+                                                  ? Z.ink
+                                                  : Z.ink2,
+                                            ),
+                                            child: Text(
+                                              _items[i].$3,
+                                              maxLines: 1,
+                                              softWrap: false,
+                                              overflow: TextOverflow.fade,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                   ),
                                 ),
-                                const SizedBox(height: 2),
-                                SizedBox(
-                                  height: 17,
-                                  child: AnimatedDefaultTextStyle(
-                                    duration: const Duration(milliseconds: 180),
-                                    curve: Curves.easeOutCubic,
-                                    style: Z.text(
-                                      10.5,
-                                      w: i == index
-                                          ? FontWeight.w800
-                                          : FontWeight.w700,
-                                      color: i == index ? Z.ink : Z.ink2,
-                                    ),
-                                    child: Text(
-                                      _items[i].$3,
-                                      maxLines: 1,
-                                      softWrap: false,
-                                      overflow: TextOverflow.fade,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
+                              ),
+                            ],
+                          ],
                         ),
-                      ),
-                  ],
+                      ],
+                    );
+                  },
+                ),
+              ),
+            ),
+          ),
+          // Центральная кнопка «+» вынесена из ZBlock, чтобы не обрезалась
+          // его скруглением, и выпирает над доком.
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: Center(child: _ZDockComposeButton(onTap: onCompose)),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Круглая кнопка «+» в центре дока: приподнята над таблеткой, с градиентом,
+/// чернильной обводкой и «липом» — как остальные элементы zest.
+class _ZDockComposeButton extends StatefulWidget {
+  const _ZDockComposeButton({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  State<_ZDockComposeButton> createState() => _ZDockComposeButtonState();
+}
+
+class _ZDockComposeButtonState extends State<_ZDockComposeButton> {
+  bool _pressed = false;
+
+  void _setPressed(bool value) {
+    if (_pressed == value || !mounted) return;
+    setState(() => _pressed = value);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: 'Создать момент',
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: (_) => _setPressed(true),
+        onTapUp: (_) => _setPressed(false),
+        onTapCancel: () => _setPressed(false),
+        onTap: widget.onTap,
+        child: AnimatedScale(
+          scale: _pressed ? 0.92 : 1,
+          duration: const Duration(milliseconds: 140),
+          curve: Curves.easeOutCubic,
+          child: Container(
+            width: 56,
+            height: 56,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Z.primary, Z.tertiary],
+              ),
+              border: Border.all(color: Z.ink, width: 2),
+              boxShadow: [
+                const BoxShadow(
+                  color: Z.ink,
+                  offset: Offset(0, 3),
+                  blurRadius: 0,
+                ),
+                BoxShadow(
+                  color: Z.primary.withValues(alpha: 0.35),
+                  blurRadius: 18,
+                  offset: const Offset(0, 8),
                 ),
               ],
-            );
-          },
+            ),
+            child: const Icon(Icons.add_rounded, size: 30, color: Z.onPrimary),
+          ),
         ),
       ),
     );

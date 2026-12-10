@@ -54,15 +54,17 @@ class ProfanityFilter {
     'mraz', 'ublyudok', 'debil', 'chmo', 'zalupa', 'govno',
 
     // --- UZBEK (Latin) ---
-    'jalab', 'jalap', 'qotoq', 'qutoq', 'qo\'toq', 'am', 'aming',
+    // Внимание: без «am», «it», «mol» — они совпадают с обычными английскими
+    // словами («I am», «it», «mol») и давали ложные срабатывания.
+    'jalab', 'jalap', 'qotoq', 'qutoq', 'qo\'toq', 'aming',
     'sikay', 'sikish', 'sikaman', 'sikib', 'siktir', 'sikilgan',
     'dalbayob', 'dalboyob', 'haromi', 'xaromi', 'pidaraz',
     'kot', 'ko\'t', 'kut', 'koting', 'ko\'ting', 'eshak', 'xayvon',
-    'hayvon', 'cho\'chqa', 'chochqa', 'it', 'iflos', 'maraz',
+    'hayvon', 'cho\'chqa', 'chochqa', 'iflos', 'maraz',
     'yiban', 'yban', 'yibanat', 'ambashara', 'amxor', 'qanjig',
     'qanjiq', 'fohisha', 'foxisha', 'dayus', 'besoqol', 'hezalak',
     'xezalak', 'so\'tak', 'sotak', 'ahmoq', 'axmoq', 'tentak',
-    'jinni', 'mol', 'tovuqmiya', 'kaltafahm', 'yaramas', 'lanati',
+    'jinni', 'tovuqmiya', 'kaltafahm', 'yaramas', 'lanati',
     'la\'nati', 'padarlanat', 'padarla\'nat', 'enangni', 'onangni',
     'singlingni', 'opangni', 'og\'zingga', 'ogzingga',
 
@@ -129,17 +131,32 @@ class ProfanityFilter {
     return false;
   }
 
-  /// Returns `true` if [text] contains any banned word.
-  static bool hasBadWords(String text) {
-    if (text.trim().isEmpty) return false;
+  static final RegExp _separators = RegExp(r"[^\p{L}]+", unicode: true);
 
-    final normalized = _normalize(text);
-    final words = normalized.split(RegExp(r"[^\p{L}']+", unicode: true));
+  static List<String> _words(String normalized) =>
+      normalized.split(_separators).where((w) => w.isNotEmpty).toList();
 
-    for (final word in words) {
-      if (_isBannedWord(word)) return true;
+  /// Ловит слова, разорванные пробелами или знаками: «б л я т ь», «f u c k».
+  /// Склеиваются только одиночные буквы, идущие подряд, поэтому обычные слова
+  /// вроде «class» (внутри «ass») не задеваются.
+  static List<String> _spacedOutHits(String normalized) {
+    final hits = <String>{};
+    final buffer = StringBuffer();
+
+    for (final token in _words(normalized)) {
+      if (token.length == 1) {
+        buffer.write(token);
+        continue;
+      }
+      if (buffer.length >= 3 && _isBannedWord(buffer.toString())) {
+        hits.add(buffer.toString());
+      }
+      buffer.clear();
     }
-    return false;
+    if (buffer.length >= 3 && _isBannedWord(buffer.toString())) {
+      hits.add(buffer.toString());
+    }
+    return hits.toList();
   }
 
   /// Returns unique bad words found in [text].
@@ -147,9 +164,25 @@ class ProfanityFilter {
     if (text.trim().isEmpty) return const [];
 
     final normalized = _normalize(text);
-    final words = normalized.split(RegExp(r"[^\p{L}']+", unicode: true));
+    final hits = <String>{
+      for (final word in _words(normalized))
+        if (_isBannedWord(word)) word,
+      ..._spacedOutHits(normalized),
+    };
+    return hits.toList();
+  }
 
-    return words.where(_isBannedWord).toSet().toList();
+  /// Returns `true` if [text] contains any banned word.
+  static bool hasBadWords(String text) => findBadWords(text).isNotEmpty;
+
+  /// Готовое сообщение для пользователя, если [text] содержит мат, иначе null.
+  static String? rejectionMessage(String text) {
+    final found = findBadWords(text);
+    if (found.isEmpty) return null;
+
+    final shown = found.map((word) => '«$word»').join(', ');
+    return 'Нельзя использовать нецензурные слова: $shown. '
+        'Отредактируйте текст и попробуйте снова.';
   }
 
   /// Replaces matched bad words with asterisks (e.g., "shit" -> "****").

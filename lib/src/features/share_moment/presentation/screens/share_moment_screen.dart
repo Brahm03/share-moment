@@ -259,17 +259,18 @@ class _ShareMomentScreenState extends State<ShareMomentScreen> {
   Future<void> _publish() async {
     if (_publishing) return;
 
-    final hasBadWord = ProfanityFilter.hasBadWords(_caption.text.trim());
-
-    if (hasBadWord) {
-      _showMessage(
-        "Can not include these words in your caption ${ProfanityFilter.findBadWords(_caption.text.trim())}",
-      );
+    // Проверяем и подпись, и хештеги — иначе мат можно протащить через них.
+    final rejection = ProfanityFilter.rejectionMessage(
+      '${_caption.text} ${_tags.join(' ')}',
+    );
+    if (rejection != null) {
+      _showMessage(rejection);
       return;
     }
 
     final images = _attachments.where((a) => a.isImage).toList();
-    final hasRemoteImage = _remoteImageUrl != null && _remoteImageUrl!.isNotEmpty;
+    final hasRemoteImage =
+        _remoteImageUrl != null && _remoteImageUrl!.isNotEmpty;
     if (images.isEmpty && !hasRemoteImage) {
       _showMessage('Добавьте фото для публикации');
       return;
@@ -797,11 +798,7 @@ class _HashtagEditor extends StatelessWidget {
                     children: [
                       Text(
                         'Популярные',
-                        style: Z.text(
-                          11,
-                          w: FontWeight.w800,
-                          color: Z.ink3,
-                        ),
+                        style: Z.text(11, w: FontWeight.w800, color: Z.ink3),
                       ),
                       const SizedBox(height: 8),
                       Wrap(
@@ -840,7 +837,10 @@ class _SuggestionChip extends StatelessWidget {
       curve: Curves.easeOutCubic,
       builder: (context, t, child) => Opacity(
         opacity: t.clamp(0.0, 1.0),
-        child: Transform.translate(offset: Offset(0, 6 * (1 - t)), child: child),
+        child: Transform.translate(
+          offset: Offset(0, 6 * (1 - t)),
+          child: child,
+        ),
       ),
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
@@ -1015,7 +1015,8 @@ class _PreviewCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final thumb = attachment?.thumb;
-    final hasRemote = thumb == null && remoteUrl != null && remoteUrl!.isNotEmpty;
+    final hasRemote =
+        thumb == null && remoteUrl != null && remoteUrl!.isNotEmpty;
     final hasImage = thumb != null || hasRemote;
 
     return ZBlock(
