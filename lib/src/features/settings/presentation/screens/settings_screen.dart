@@ -5,7 +5,7 @@ import 'package:share_moment/src/core/consts/theme/zest.dart';
 import 'package:share_moment/src/core/service/device_session_service.dart';
 import 'package:share_moment/src/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:share_moment/src/features/auth/presentation/extensions/auth_user_x.dart';
-import 'package:share_moment/src/features/notification/presentation/screens/notifications_screen.dart';
+import 'package:share_moment/src/features/notification/presentation/widgets/notification_bell_button.dart';
 import 'package:share_moment/src/features/profile/presentation/bloc/profile_bloc.dart';
 import 'package:share_moment/src/features/settings/presentation/bloc/settings_bloc.dart';
 import 'package:share_moment/src/features/settings/presentation/screens/active_devices_screen.dart';
@@ -45,19 +45,12 @@ class SettingsScreen extends StatelessWidget {
 
         return ZPage(
           children: [
-            ZHeader(
+            const ZHeader(
               title: 'Settings',
               large: true,
               actions: [
-                const ZIconButton(icon: Icons.search),
-                ZIconButton(
-                  icon: Icons.notifications_none,
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => const NotificationsScreen(),
-                    ),
-                  ),
-                ),
+                ZIconButton(icon: Icons.search),
+                NotificationBellButton(),
               ],
             ),
             Padding(
@@ -171,8 +164,7 @@ class SettingsScreen extends StatelessWidget {
                   sub: 'Only approved followers can view your feed',
                   trailing: ZSwitch(
                     value: s.privateAccount,
-                    onChanged: (v) =>
-                        bloc.add(SettingsPrivateAccountToggled(v)),
+                    onChanged: (v) => bloc.add(SettingsPrivateAccountToggled(v)),
                   ),
                 ),
                 SettingsRow(
