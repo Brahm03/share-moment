@@ -1,15 +1,21 @@
+import 'dart:async';
+
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:share_moment/firebase_options.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
 import 'package:share_moment/src/core/service/auth_service.dart';
+import 'package:share_moment/src/core/service/deezer_service.dart';
+import 'package:share_moment/src/core/service/device_session_service.dart';
+import 'package:share_moment/src/core/service/push_notification_service.dart';
 import 'package:share_moment/src/core/service/user_firestore_service.dart';
-import 'package:share_moment/src/core/utils/device_info_getting.dart';
 import 'package:share_moment/src/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:share_moment/src/features/auth/presentation/screens/auth_gate.dart';
 import 'package:share_moment/src/features/auth/repository/auth_repository.dart';
 import 'package:share_moment/src/features/moment/repository/moment_repository.dart';
+import 'package:share_moment/src/features/notification/repository/notification_repository.dart';
 import 'package:share_moment/src/features/profile/presentation/bloc/profile_bloc.dart';
 import 'package:share_moment/src/features/profile/repository/follow_repository.dart';
 import 'package:share_moment/src/features/profile/repository/profile_repository.dart';
@@ -19,19 +25,32 @@ import 'package:share_moment/src/features/settings/repository/setting_repository
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
-  await getDeviceMetadata().then((v) {
-    print('Device info >>>>> ${v.toMap()}');
-  });
-  runApp(const MainApp());
+  FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
+
+  final pushNotificationService = PushNotificationService();
+  await pushNotificationService.init();
+
+  runApp(MainApp(pushNotificationService: pushNotificationService));
 }
 
 class MainApp extends StatelessWidget {
-  const MainApp({super.key});
+  const MainApp({super.key, required this.pushNotificationService});
+
+  final PushNotificationService pushNotificationService;
 
   @override
   Widget build(BuildContext context) {
     return MultiRepositoryProvider(
       providers: [
+        RepositoryProvider<PushNotificationService>.value(
+          value: pushNotificationService,
+        ),
+        RepositoryProvider<DeviceSessionService>(
+          create: (_) => DeviceSessionService(),
+        ),
+        RepositoryProvider<NotificationRepository>(
+          create: (_) => NotificationRepository(),
+        ),
         RepositoryProvider<UserFirestoreService>(
           create: (_) => UserFirestoreService(),
         ),
@@ -47,11 +66,19 @@ class MainApp extends StatelessWidget {
           ),
         ),
         RepositoryProvider<FollowRepository>(
-          create: (_) => FollowRepositoryImpl(),
+          create: (context) => FollowRepositoryImpl(
+            notificationRepository: context.read<NotificationRepository>(),
+          ),
           dispose: (repo) => repo.dispose(),
         ),
         RepositoryProvider<MomentRepository>(
-          create: (_) => MomentRepositoryImpl(),
+          create: (context) => MomentRepositoryImpl(
+            notificationRepository: context.read<NotificationRepository>(),
+          ),
+        ),
+        RepositoryProvider<DeezerService>(
+          create: (_) => DeezerService(),
+          dispose: (service) => service.dispose(),
         ),
       ],
       child: MultiBlocProvider(
@@ -76,6 +103,12 @@ class MainApp extends StatelessWidget {
         child: BlocListener<AuthBloc, AuthState>(
           listener: (context, state) {
             if (state is AuthAuthenticated) {
+              pushNotificationService.bindUser(state.user.uid);
+              unawaited(
+                context
+                    .read<DeviceSessionService>()
+                    .registerLoginSession(state.user),
+              );
               context.read<ProfileBloc>().add(
                 ProfileStarted(uid: state.user.uid, user: state.user),
               );
@@ -83,6 +116,8 @@ class MainApp extends StatelessWidget {
                 SettingsStarted(user: state.user),
               );
             } else if (state is AuthUnauthenticated) {
+              pushNotificationService.unbindUser();
+              context.read<DeviceSessionService>().reset();
               context.read<ProfileBloc>().add(const ProfileCleared());
               context.read<SettingsBloc>().add(const SettingsCleared());
             }

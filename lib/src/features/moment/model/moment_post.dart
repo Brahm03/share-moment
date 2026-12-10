@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:share_moment/src/features/moment/model/moment_music.dart';
 
 enum MomentVisibility {
   public,
@@ -27,9 +28,12 @@ class MomentPost {
     this.authorName = '',
     this.uploadedTime,
     this.visibility = MomentVisibility.public,
+    this.music,
+    this.tags = const [],
     this.likesCount = 0,
     this.commentsCount = 0,
     this.sharesCount = 0,
+    this.viewsCount = 0,
   });
 
   final String id;
@@ -39,6 +43,12 @@ class MomentPost {
   final String authorName;
   final DateTime? uploadedTime;
   final MomentVisibility visibility;
+
+  /// Необязательный трек, прикреплённый к посту.
+  final MomentMusic? music;
+
+  /// Хештеги без символа `#` (например, `travel`). Используются для поиска.
+  final List<String> tags;
 
   bool get isPublic => visibility == MomentVisibility.public;
   bool get isPrivate => visibility == MomentVisibility.private;
@@ -51,6 +61,8 @@ class MomentPost {
     String? authorName,
     DateTime? uploadedTime,
     MomentVisibility? visibility,
+    MomentMusic? music,
+    List<String>? tags,
   }) {
     return MomentPost(
       id: id ?? this.id,
@@ -60,7 +72,16 @@ class MomentPost {
       authorName: authorName ?? this.authorName,
       uploadedTime: uploadedTime ?? this.uploadedTime,
       visibility: visibility ?? this.visibility,
+      music: music ?? this.music,
+      tags: tags ?? this.tags,
     );
+  }
+
+  /// Приводит введённый текст к «чистому» хештегу: убирает `#`, пробелы и
+  /// служебные символы. Возвращает пустую строку, если тег невалиден.
+  static String sanitizeTag(String raw) {
+    var tag = raw.trim().replaceAll(RegExp(r'^#+'), '');
+    return tag.replaceAll(RegExp(r'[^\p{L}\p{N}_]+', unicode: true), '');
   }
 
   /// Счётчики из `overall/{postId}`. Читаются безопасно: у старых постов
@@ -68,6 +89,9 @@ class MomentPost {
   final int likesCount;
   final int commentsCount;
   final int sharesCount;
+
+  /// Число уникальных просмотров поста (см. `overall/{postId}/views/{uid}`).
+  final int viewsCount;
 
   factory MomentPost.fromMap({
     required String id,
@@ -82,9 +106,12 @@ class MomentPost {
       authorName: (map['user_name'] as String?) ?? '',
       uploadedTime: _readTime(map['uploaded_time']),
       visibility: MomentVisibility.fromValue(map['visibility']),
+      music: _readMusic(map['music']),
+      tags: _readTags(map['tags']),
       likesCount: (map['likesCount'] as num?)?.toInt() ?? 0,
       commentsCount: (map['commentsCount'] as num?)?.toInt() ?? 0,
       sharesCount: (map['sharesCount'] as num?)?.toInt() ?? 0,
+      viewsCount: (map['viewsCount'] as num?)?.toInt() ?? 0,
     );
   }
 
@@ -99,6 +126,8 @@ class MomentPost {
       'user': userId,
       'visibility': visibility.value,
       if (authorName.trim().isNotEmpty) 'user_name': authorName.trim(),
+      if (music != null) 'music': music!.toJson(),
+      if (tags.isNotEmpty) 'tags': tags,
     };
   }
 
@@ -112,7 +141,26 @@ class MomentPost {
           : Timestamp.fromDate(uploadedTime!),
       'visibility': visibility.value,
       if (authorName.trim().isNotEmpty) 'user_name': authorName.trim(),
+      if (music != null) 'music': music!.toJson(),
+      if (tags.isNotEmpty) 'tags': tags,
     };
+  }
+
+  static List<String> _readTags(Object? value) {
+    if (value is! List) return const [];
+    final tags = <String>[];
+    for (final item in value) {
+      final tag = sanitizeTag(item?.toString() ?? '');
+      if (tag.isNotEmpty && !tags.contains(tag)) tags.add(tag);
+    }
+    return tags;
+  }
+
+  static MomentMusic? _readMusic(Object? value) {
+    if (value is! Map) return null;
+    final music = MomentMusic.fromJson(Map<String, dynamic>.from(value));
+    if (music.id.isEmpty && music.title.isEmpty) return null;
+    return music;
   }
 
   static DateTime? _readTime(Object? value) {

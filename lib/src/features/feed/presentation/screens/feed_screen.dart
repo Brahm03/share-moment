@@ -16,6 +16,7 @@ import 'package:share_moment/src/features/profile/presentation/screens/user_prof
 import '../../../../../widgets/zest_widgets.dart';
 import '../../../moment_view/presentation/screens/moment_post_detail_screen.dart';
 import '../../../notification/presentation/screens/notifications_screen.dart';
+import 'feed_search_screen.dart';
 
 class FeedScreen extends StatelessWidget {
   const FeedScreen({super.key, this.refreshSignal});
@@ -58,6 +59,9 @@ class _FeedViewState extends State<_FeedView> {
   final ScrollController _scroll = ScrollController();
   final GlobalKey<RefreshIndicatorState> _refreshKey =
       GlobalKey<RefreshIndicatorState>();
+
+  /// Посты, для которых просмотр уже засчитан в текущем показе ленты.
+  final Set<String> _shownPostIds = <String>{};
 
   static const _tabs = <(String, String)>[
     ('Following', '310'),
@@ -108,14 +112,28 @@ class _FeedViewState extends State<_FeedView> {
   void _openProfile(BuildContext context, UserModel user) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => UserProfileScreen(targetUid: user.uid,),
+        builder: (_) => UserProfileScreen(targetUid: user.uid),
       ),
     );
+  }
+
+  /// Засчитывает просмотры постов, показанных в ленте. Один пост считается
+  /// один раз за показ: при обновлении ленты список показов сбрасывается, и
+  /// повторно показанные посты получают новый просмотр.
+  void _registerViews(List<MomentPost> posts) {
+    if (posts.isEmpty) return;
+    final repository = context.read<MomentRepository>();
+    for (final post in posts) {
+      if (post.id.isEmpty || !_shownPostIds.add(post.id)) continue;
+      repository.registerView(postId: post.id);
+    }
   }
 
   /// Мягкое обновление: посты остаются на экране, пока грузится новая
   /// первая страница — без резкого «пропадания» ленты.
   Future<void> _refreshFeed() async {
+    // Лента показывается заново — просмотры считаем повторно.
+    _shownPostIds.clear();
     final bloc = context.read<FeedBloc>();
     final tick = bloc.state.refreshTick;
     final completion = bloc.stream.firstWhere((s) => s.refreshTick != tick);
@@ -135,71 +153,85 @@ class _FeedViewState extends State<_FeedView> {
           ),
         );
 
-    return RefreshIndicator(
-      key: _refreshKey,
-      onRefresh: _refreshFeed,
-      child: NotificationListener<ScrollNotification>(
-        onNotification: _onScroll,
-        child: ZPage(
-          controller: _scroll,
-          physics: const AlwaysScrollableScrollPhysics(),
-          children: [
-            ZHeader(
-              titleWidget: Row(
-                children: [
-                  const ZMark(size: 40),
-                  const SizedBox(width: 12),
-                  Text('Setlog', style: Z.display(24)),
-                ],
-              ),
-              actions: [
-                const ZIconButton(icon: Icons.search),
-                ZIconButton(
-                  icon: Icons.notifications_none,
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => const NotificationsScreen(),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const ZSearch(hint: 'Search creators, tags, or moments'),
-            BlocBuilder<FeedBloc, FeedState>(
-              builder: (context, state) {
-                final tabs = <(String, String)>[
-                  ('Following', '${state.followingPosts.length}'),
-                  ('Discover', '${state.discoverPosts.length}'),
-                  ('Nearby', '45'),
-                ];
-
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+    return BlocListener<FeedBloc, FeedState>(
+      // Просмотры засчитываем, когда в ленте сменился набор постов, и снова —
+      // после обновления, если список пришёл новым объектом.
+      listenWhen: (previous, current) =>
+          current.status == FeedStatus.loaded &&
+          !identical(previous.activePosts, current.activePosts),
+      listener: (context, state) => _registerViews(state.activePosts),
+      child: RefreshIndicator(
+        key: _refreshKey,
+        onRefresh: _refreshFeed,
+        child: NotificationListener<ScrollNotification>(
+          onNotification: _onScroll,
+          child: ZPage(
+            controller: _scroll,
+            physics: const AlwaysScrollableScrollPhysics(),
+            children: [
+              ZHeader(
+                titleWidget: Row(
                   children: [
-                    SizedBox(
-                      height: 54,
-                      child: ListView.separated(
-                        scrollDirection: Axis.horizontal,
-                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-                        itemCount: tabs.length,
-                        separatorBuilder: (_, _) => const SizedBox(width: 8),
-                        itemBuilder: (_, i) => _TabPill(
-                          label: tabs[i].$1,
-                          count: tabs[i].$2,
-                          on: i == state.tabIndex,
-                          onTap: () {
-                            setState(() => _tab = i);
-                            context.read<FeedBloc>().add(FeedTabChanged(i));
-                          },
-                        ),
+                    const ZMark(size: 40),
+                    const SizedBox(width: 12),
+                    Text('Setlog', style: Z.display(24)),
+                  ],
+                ),
+                actions: [
+                  ZIconButton(
+                    icon: Icons.search,
+                    onTap: () => FeedSearchScreen.open(context),
+                  ),
+                  ZIconButton(
+                    icon: Icons.notifications_none,
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => const NotificationsScreen(),
                       ),
                     ),
-                    _buildFeedBody(context, state, currentUid, openMoment),
-                  ],
-                );
-              },
-            ),
-          ],
+                  ),
+                ],
+              ),
+              ZSearch(
+                hint: 'Search creators, tags, or moments',
+                onTap: () => FeedSearchScreen.open(context),
+              ),
+              BlocBuilder<FeedBloc, FeedState>(
+                builder: (context, state) {
+                  final tabs = <(String, String)>[
+                    ('Following', '${state.followingPosts.length}'),
+                    ('Discover', '${state.discoverPosts.length}'),
+                    ('Nearby', '45'),
+                  ];
+
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SizedBox(
+                        height: 54,
+                        child: ListView.separated(
+                          scrollDirection: Axis.horizontal,
+                          padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                          itemCount: tabs.length,
+                          separatorBuilder: (_, _) => const SizedBox(width: 8),
+                          itemBuilder: (_, i) => _TabPill(
+                            label: tabs[i].$1,
+                            count: tabs[i].$2,
+                            on: i == state.tabIndex,
+                            onTap: () {
+                              setState(() => _tab = i);
+                              context.read<FeedBloc>().add(FeedTabChanged(i));
+                            },
+                          ),
+                        ),
+                      ),
+                      _buildFeedBody(context, state, currentUid, openMoment),
+                    ],
+                  );
+                },
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -224,9 +256,9 @@ class _FeedViewState extends State<_FeedView> {
           child: ZBlock(
             radius: 20,
             padding: const EdgeInsets.all(16),
-            onTap: () => context
-                .read<FeedBloc>()
-                .add(FeedStarted(currentUid: currentUid)),
+            onTap: () => context.read<FeedBloc>().add(
+              FeedStarted(currentUid: currentUid),
+            ),
             child: Row(
               children: [
                 const Icon(Icons.refresh_rounded, color: Z.primary),
@@ -261,10 +293,7 @@ class _FeedViewState extends State<_FeedView> {
       children.add(
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 24, 16, 16),
-          child: Text(
-            emptyText,
-            style: Z.text(13, color: Z.ink2),
-          ),
+          child: Text(emptyText, style: Z.text(13, color: Z.ink2)),
         ),
       );
       children.add(_suggestionBlock(context, state, 0));
@@ -274,10 +303,7 @@ class _FeedViewState extends State<_FeedView> {
         children.add(
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-            child: _MomentCard(
-              post: post,
-              onTap: () => openMoment(posts, i),
-            ),
+            child: _MomentCard(post: post, onTap: () => openMoment(posts, i)),
           ),
         );
         final postCount = i + 1;
@@ -664,8 +690,8 @@ class _MomentCard extends StatelessWidget {
                       post.authorName.trim().isNotEmpty
                           ? post.authorName.trim()
                           : post.userId.isEmpty
-                              ? 'Setlog'
-                              : post.userId,
+                          ? 'Setlog'
+                          : post.userId,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: Z.text(12, w: FontWeight.w700, color: Z.ink2),
