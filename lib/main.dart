@@ -11,6 +11,7 @@ import 'package:share_moment/src/core/service/deezer_service.dart';
 import 'package:share_moment/src/core/service/device_session_service.dart';
 import 'package:share_moment/src/core/service/push_notification_service.dart';
 import 'package:share_moment/src/core/service/user_firestore_service.dart';
+import 'package:share_moment/src/core/utils/native_bridge_service.dart';
 import 'package:share_moment/src/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:share_moment/src/features/auth/presentation/screens/auth_gate.dart';
 import 'package:share_moment/src/features/auth/repository/auth_repository.dart';
@@ -26,10 +27,8 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
   FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
-
   final pushNotificationService = PushNotificationService();
   await pushNotificationService.init();
-
   runApp(MainApp(pushNotificationService: pushNotificationService));
 }
 
@@ -105,9 +104,9 @@ class MainApp extends StatelessWidget {
             if (state is AuthAuthenticated) {
               pushNotificationService.bindUser(state.user.uid);
               unawaited(
-                context
-                    .read<DeviceSessionService>()
-                    .registerLoginSession(state.user),
+                context.read<DeviceSessionService>().registerLoginSession(
+                  state.user,
+                ),
               );
               context.read<ProfileBloc>().add(
                 ProfileStarted(uid: state.user.uid, user: state.user),

@@ -55,10 +55,10 @@ class _ExploreScreenState extends State<ExploreScreen> {
   final Set<String> _shownPostIds = <String>{};
 
   @override
-  void initState() {
-    super.initState();
-    widget.refreshSignal?.addListener(_onExternalRefresh);
+  void didChangeDependencies() {
+    _onExternalRefresh();
     _subscribe();
+    super.didChangeDependencies();
   }
 
   @override

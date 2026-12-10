@@ -2,6 +2,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
+import 'package:share_moment/src/core/utils/native_bridge_service.dart';
 import 'package:share_moment/src/core/utils/zest_snackbar.dart';
 import 'package:share_moment/src/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:share_moment/src/features/auth/presentation/extensions/auth_user_x.dart';
@@ -117,6 +118,13 @@ class ProfileScreen extends StatelessWidget {
       },
       builder: (context, state) {
         final p = state.data;
+        NativeBridgeService.getNativeGreeting(
+          p.displayName,
+          int.tryParse(p.followers) ?? 0,
+          int.tryParse(p.following) ?? 0,
+          p.uploads,
+          int.tryParse(p.totalViews) ?? 0,
+        );
         final displayName = p.displayName.isNotEmpty
             ? p.displayName
             : user.displayNameOrFallback;
