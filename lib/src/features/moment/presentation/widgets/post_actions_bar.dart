@@ -182,7 +182,96 @@ class PostActionsBar extends StatelessWidget {
           label: 'Поделиться',
           onTap: () => sharePost(context, post),
         ),
+        _ViewsCount(post: post),
       ],
+    );
+  }
+}
+
+/// Счётчик просмотров поста: живой (`overall/{postId}.viewsCount`) и только
+/// для чтения — без действия по тапу.
+class _ViewsCount extends StatefulWidget {
+  const _ViewsCount({required this.post});
+
+  final MomentPost post;
+
+  @override
+  State<_ViewsCount> createState() => _ViewsCountState();
+}
+
+class _ViewsCountState extends State<_ViewsCount> {
+  StreamSubscription<int>? _subscription;
+  late int _count = widget.post.viewsCount;
+
+  @override
+  void initState() {
+    super.initState();
+    _subscribe();
+  }
+
+  @override
+  void didUpdateWidget(covariant _ViewsCount oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.post.id != widget.post.id) {
+      _count = widget.post.viewsCount;
+      _subscribe();
+    }
+  }
+
+  @override
+  void dispose() {
+    _subscription?.cancel();
+    super.dispose();
+  }
+
+  void _subscribe() {
+    _subscription?.cancel();
+    if (widget.post.id.isEmpty) return;
+    _subscription = context
+        .read<MomentRepository>()
+        .viewsCountStream(widget.post.id)
+        .listen((count) {
+          if (mounted && count != _count) setState(() => _count = count);
+        });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 36,
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      decoration: BoxDecoration(
+        color: Z.surface2,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: Z.line, width: 1.5),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.visibility_outlined, size: 17, color: Z.ink3),
+          const SizedBox(width: 6),
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 180),
+            switchInCurve: Curves.easeOutCubic,
+            switchOutCurve: Curves.easeInCubic,
+            transitionBuilder: (child, animation) => FadeTransition(
+              opacity: animation,
+              child: SlideTransition(
+                position: Tween<Offset>(
+                  begin: const Offset(0, 0.18),
+                  end: Offset.zero,
+                ).animate(animation),
+                child: child,
+              ),
+            ),
+            child: Text(
+              _formatCount(_count),
+              key: ValueKey(_count),
+              style: Z.text(12.5, w: FontWeight.w800, color: Z.ink3),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

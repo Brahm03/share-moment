@@ -6,13 +6,17 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
+import 'package:just_audio/just_audio.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
+import 'package:share_moment/src/core/service/deezer_service.dart';
 import 'package:share_moment/src/features/moment/model/moment_comment.dart';
+import 'package:share_moment/src/features/moment/model/moment_music.dart';
 import 'package:share_moment/src/features/moment/model/moment_post.dart';
 import 'package:share_moment/src/features/moment/presentation/widgets/comment_composer.dart';
 import 'package:share_moment/src/features/moment/presentation/widgets/comment_thread.dart';
 import 'package:share_moment/src/features/moment/presentation/widgets/post_actions_bar.dart';
 import 'package:share_moment/src/features/moment/repository/moment_repository.dart';
+import 'package:share_moment/src/features/moment_view/presentation/widgets/music_lyrics_sheet.dart';
 import 'package:share_moment/src/features/profile/presentation/screens/user_profile_screen.dart';
 
 import '../../../../../widgets/zest_widgets.dart';
@@ -75,8 +79,11 @@ class _MomentPostDetailScreenState extends State<MomentPostDetailScreen> {
             scrollDirection: Axis.vertical,
             onPageChanged: (i) => setState(() => _index = i),
             itemCount: posts.length,
-            itemBuilder: (context, i) =>
-                _PostStage(key: ValueKey(posts[i].id), post: posts[i]),
+            itemBuilder: (context, i) => _PostStage(
+              key: ValueKey(posts[i].id),
+              post: posts[i],
+              active: i == _index,
+            ),
           ),
           Positioned(
             left: 0,
@@ -140,20 +147,163 @@ class _TopBar extends StatelessWidget {
 
 /// Один пост на весь экран.
 class _PostStage extends StatefulWidget {
-  const _PostStage({super.key, required this.post});
+  const _PostStage({super.key, required this.post, required this.active});
 
   final MomentPost post;
+
+  /// Слайд сейчас на экране: музыка играет только у активного поста.
+  final bool active;
 
   @override
   State<_PostStage> createState() => _PostStageState();
 }
 
 class _PostStageState extends State<_PostStage> {
-  bool _chrome = true;
   bool _descExpanded = false;
   late int _commentCount = widget.post.commentsCount;
+  late int _viewsCount = widget.post.viewsCount;
+
+  final AudioPlayer _player = AudioPlayer();
+  StreamSubscription<PlayerState>? _playerSub;
+  StreamSubscription<int>? _viewsSub;
+  String? _loadedUrl;
+
+  /// Рабочая ссылка на превью — уже со свежим токеном Deezer.
+  String? _activeUrl;
+  bool _musicPlaying = false;
+
+  /// Музыка на паузе после касания фото — тогда по центру виден знак.
+  bool _pausedByTap = false;
+
+  bool get _hasMusic {
+    final music = widget.post.music;
+    return music != null && music.hasPreview;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _playerSub = _player.playerStateStream.listen(_onPlayerState);
+    _viewsSub = context
+        .read<MomentRepository>()
+        .viewsCountStream(widget.post.id)
+        .listen((count) {
+          if (mounted && count != _viewsCount) {
+            setState(() => _viewsCount = count);
+          }
+        });
+    if (widget.active) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _playMusic();
+      });
+      _registerView();
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant _PostStage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.active && !oldWidget.active) {
+      _pausedByTap = false;
+      _playMusic();
+      _registerView();
+    } else if (!widget.active && oldWidget.active) {
+      _stopMusic();
+    }
+  }
+
+  /// Засчитывает просмотр при каждом показе слайда, в том числе при возврате
+  /// к нему свайпом: повторный показ поста даёт новый просмотр.
+  void _registerView() {
+    if (!widget.active || widget.post.id.isEmpty) return;
+    if (FirebaseAuth.instance.currentUser == null) return;
+    context.read<MomentRepository>().registerView(postId: widget.post.id);
+  }
+
+  @override
+  void dispose() {
+    _playerSub?.cancel();
+    _viewsSub?.cancel();
+    _player.dispose();
+    super.dispose();
+  }
+
+  void _onPlayerState(PlayerState state) {
+    if (!mounted) return;
+    if (state.playing != _musicPlaying) {
+      setState(() => _musicPlaying = state.playing);
+    }
+  }
+
+  /// Запускает превью трека с начала и зацикливает его, пока пост на экране.
+  ///
+  /// Ссылка Deezer содержит токен с коротким сроком жизни (~15 минут),
+  /// поэтому сохранённый в посте URL переиспользовать нельзя: перед
+  /// воспроизведением запрашиваем свежую ссылку по id трека. Если она
+  /// всё же устарела — пробуем ещё раз с новой.
+  Future<void> _playMusic() async {
+    if (!_hasMusic || !mounted) return;
+    for (var attempt = 0; attempt < 2; attempt++) {
+      final url = _activeUrl ?? await _freshPreviewUrl();
+      if (!mounted || url == null || url.isEmpty) return;
+      try {
+        if (_loadedUrl != url) {
+          await _player.setUrl(url);
+          await _player.setLoopMode(LoopMode.one);
+          _loadedUrl = url;
+        }
+        _activeUrl = url;
+        await _player.play();
+        return;
+      } catch (e) {
+        debugPrint('Moment music failed: post=${widget.post.id}, error=$e');
+        // Токен мог истечь — сбрасываем и запрашиваем свежую ссылку.
+        _activeUrl = null;
+        _loadedUrl = null;
+      }
+    }
+  }
+
+  /// Свежая ссылка на превью (токен Deezer живёт ~15 минут).
+  Future<String?> _freshPreviewUrl() async {
+    if (!mounted) return null;
+    final music = widget.post.music;
+    if (music == null) return null;
+    final fresh = await context.read<DeezerService>().freshPreviewUrl(music.id);
+    return (fresh != null && fresh.isNotEmpty) ? fresh : music.previewUrl;
+  }
+
+  Future<void> _stopMusic() async {
+    try {
+      await _player.pause();
+      await _player.seek(Duration.zero);
+    } catch (_) {
+      // Плеер мог ещё не получить источник — останавливать нечего.
+    }
+  }
+
+  /// Касание по фото: пауза и знак по центру, повторное — продолжить.
+  void _onMediaTap() {
+    if (!_hasMusic) return;
+    if (_pausedByTap) {
+      setState(() => _pausedByTap = false);
+      _playMusic();
+    } else {
+      setState(() => _pausedByTap = true);
+      _player.pause();
+    }
+  }
+
+  /// Открывает текст песни в стиле Spotify, синхронный с плеером.
+  void _openLyrics() {
+    final music = widget.post.music;
+    if (music == null) return;
+    showMusicLyrics(context, music, player: _player);
+  }
 
   void _openComments() {
+    final resume = _player.playing;
+    _player.pause();
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -166,7 +316,9 @@ class _PostStageState extends State<_PostStage> {
           if (mounted) setState(() => _commentCount = count);
         },
       ),
-    );
+    ).whenComplete(() {
+      if (mounted && widget.active && resume && !_pausedByTap) _playMusic();
+    });
   }
 
   @override
@@ -179,7 +331,7 @@ class _PostStageState extends State<_PostStage> {
       children: [
         LikeablePostMedia(
           postId: post.id,
-          onTap: () => setState(() => _chrome = !_chrome),
+          onTap: _onMediaTap,
           child: Stack(
             fit: StackFit.expand,
             children: [
@@ -192,76 +344,88 @@ class _PostStageState extends State<_PostStage> {
             ],
           ),
         ),
-        Positioned(
-          right: 8,
-          bottom: 116,
-          child: AnimatedSlide(
-            offset: _chrome ? Offset.zero : const Offset(0, 0.08),
-            duration: const Duration(milliseconds: 220),
-            curve: Curves.easeOutCubic,
-            child: AnimatedOpacity(
-              duration: const Duration(milliseconds: 200),
-              opacity: _chrome ? 1 : 0,
-              child: IgnorePointer(
-                ignoring: !_chrome,
-                child: Column(
-                  children: [
-                    MomentLikeButton(
-                      post: post,
-                      uid: uid,
-                      builder: (context, liked, count, toggle) =>
-                          _VerticalAction(
-                            icon: liked
-                                ? Icons.favorite_rounded
-                                : Icons.favorite_border_rounded,
-                            color: liked
-                                ? const Color(0xFFFF2D55)
-                                : Colors.white,
-                            label: _countLabel(count),
-                            onTap: toggle,
-                          ),
-                    ),
-                    const SizedBox(height: 18),
-                    _VerticalAction(
-                      icon: Icons.mode_comment_rounded,
-                      label: _countLabel(_commentCount),
-                      onTap: _openComments,
-                    ),
-                    const SizedBox(height: 18),
-                    _VerticalAction(
-                      icon: Icons.reply_rounded,
-                      flip: true,
-                      label: _countLabel(post.sharesCount),
-                      onTap: () => sharePost(context, post),
-                    ),
-                    const SizedBox(height: 18),
-                    _VerticalAction(
-                      icon: Icons.more_horiz_rounded,
-                      onTap: () {},
-                    ),
-                  ],
+        // Еле видный знак паузы по центру, когда музыка остановлена касанием.
+        Positioned.fill(
+          child: IgnorePointer(
+            child: Center(
+              child: AnimatedOpacity(
+                duration: const Duration(milliseconds: 240),
+                curve: Curves.easeOut,
+                opacity: _pausedByTap ? 1 : 0,
+                child: AnimatedScale(
+                  duration: const Duration(milliseconds: 240),
+                  curve: Curves.easeOutBack,
+                  scale: _pausedByTap ? 1 : 0.7,
+                  child: Icon(
+                    Icons.play_arrow_rounded,
+                    size: 88,
+                    color: Colors.white.withValues(alpha: 0.3),
+                    shadows: const [
+                      Shadow(color: Color(0x66000000), blurRadius: 18),
+                    ],
+                  ),
                 ),
               ),
             ),
           ),
         ),
         Positioned(
+          right: 8,
+          bottom: 116,
+          child: Column(
+            children: [
+              MomentLikeButton(
+                post: post,
+                uid: uid,
+                builder: (context, liked, count, toggle) => _VerticalAction(
+                  icon: liked
+                      ? Icons.favorite_rounded
+                      : Icons.favorite_border_rounded,
+                  color: liked ? const Color(0xFFFF2D55) : Colors.white,
+                  label: _countLabel(count),
+                  onTap: toggle,
+                ),
+              ),
+              const SizedBox(height: 18),
+              _VerticalAction(
+                icon: Icons.mode_comment_rounded,
+                label: _countLabel(_commentCount),
+                onTap: _openComments,
+              ),
+              const SizedBox(height: 18),
+              _VerticalAction(
+                icon: Icons.reply_rounded,
+                flip: true,
+                label: _countLabel(post.sharesCount),
+                onTap: () => sharePost(context, post),
+              ),
+              const SizedBox(height: 18),
+              _VerticalAction(icon: Icons.more_horiz_rounded, onTap: () {}),
+            ],
+          ),
+        ),
+        Positioned(
           left: 12,
           right: 74,
           bottom: 20,
-          child: AnimatedOpacity(
-            duration: const Duration(milliseconds: 200),
-            opacity: _chrome ? 1 : 0,
-            child: IgnorePointer(
-              ignoring: !_chrome,
-              child: _BottomInfo(
-                post: post,
-                expanded: _descExpanded,
-                onToggle: () => setState(() => _descExpanded = !_descExpanded),
-              ),
-            ),
+          child: _BottomInfo(
+            post: post,
+            viewsCount: _viewsCount,
+            expanded: _descExpanded,
+            onToggle: () => setState(() => _descExpanded = !_descExpanded),
           ),
         ),
+        // Альбом играющего трека — в правом нижнем углу экрана.
+        if (_hasMusic)
+          Positioned(
+            right: 12,
+            bottom: 22,
+            child: _MusicAction(
+              music: post.music!,
+              playing: _musicPlaying,
+              onTap: _openLyrics,
+            ),
+          ),
       ],
     );
   }
@@ -341,11 +505,13 @@ class _ForegroundImage extends StatelessWidget {
 class _BottomInfo extends StatelessWidget {
   const _BottomInfo({
     required this.post,
+    required this.viewsCount,
     required this.expanded,
     required this.onToggle,
   });
 
   final MomentPost post;
+  final int viewsCount;
   final bool expanded;
   final VoidCallback onToggle;
 
@@ -396,16 +562,43 @@ class _BottomInfo extends StatelessWidget {
             ],
           ),
         ),
-        if (post.uploadedTime != null) ...[
-          const SizedBox(height: 8),
-          _GlassPill(
-            child: Text(
-              DateFormat('dd.MM.yyyy · HH:mm')
-                  .format(post.uploadedTime!.toLocal()),
-              style: Z.text(11, w: FontWeight.w700, color: Colors.white70),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            if (post.uploadedTime != null)
+              _GlassPill(
+                child: Text(
+                  DateFormat('dd.MM.yyyy · HH:mm')
+                      .format(post.uploadedTime!.toLocal()),
+                  style: Z.text(11, w: FontWeight.w700, color: Colors.white70),
+                ),
+              ),
+            _GlassPill(
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.visibility_rounded,
+                    size: 13,
+                    color: Colors.white70,
+                  ),
+                  const SizedBox(width: 5),
+                  Text(
+                    '${_countLabel(viewsCount)} просмотров',
+                    style: Z.text(
+                      11,
+                      w: FontWeight.w700,
+                      color: Colors.white70,
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
         if (description.isNotEmpty) ...[
           const SizedBox(height: 10),
           Text(
@@ -434,6 +627,158 @@ class _BottomInfo extends StatelessWidget {
           ),
         ],
       ],
+    );
+  }
+}
+
+/// Кнопка музыки в правом нижнем углу: крутящаяся обложка-пластинка.
+/// Тап открывает текст песни в стиле Spotify.
+class _MusicAction extends StatefulWidget {
+  const _MusicAction({
+    required this.music,
+    required this.playing,
+    required this.onTap,
+  });
+
+  final MomentMusic music;
+  final bool playing;
+  final VoidCallback onTap;
+
+  @override
+  State<_MusicAction> createState() => _MusicActionState();
+}
+
+class _MusicActionState extends State<_MusicAction>
+    with TickerProviderStateMixin {
+  late final AnimationController _spin = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 7),
+  );
+
+  late final AnimationController _bounce = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 320),
+  );
+
+  late final Animation<double> _scale = TweenSequence<double>([
+    TweenSequenceItem(
+      tween: Tween<double>(
+        begin: 1,
+        end: 1.2,
+      ).chain(CurveTween(curve: Curves.easeOutBack)),
+      weight: 40,
+    ),
+    TweenSequenceItem(
+      tween: Tween<double>(
+        begin: 1.2,
+        end: 1,
+      ).chain(CurveTween(curve: Curves.easeOutCubic)),
+      weight: 60,
+    ),
+  ]).animate(_bounce);
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.playing) _spin.repeat();
+  }
+
+  @override
+  void didUpdateWidget(covariant _MusicAction oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.playing && !_spin.isAnimating) {
+      _spin.repeat();
+    } else if (!widget.playing && _spin.isAnimating) {
+      _spin.stop();
+    }
+  }
+
+  @override
+  void dispose() {
+    _spin.dispose();
+    _bounce.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cover = widget.music.coverUrl;
+
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () {
+        _bounce.forward(from: 0);
+        widget.onTap();
+      },
+      child: AnimatedBuilder(
+        animation: _scale,
+        builder: (context, child) =>
+            Transform.scale(scale: _scale.value, child: child),
+        child: Container(
+          width: 52,
+          height: 52,
+          padding: const EdgeInsets.all(2.5),
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: Colors.black.withValues(alpha: 0.32),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.3)),
+            boxShadow: const [
+              BoxShadow(color: Color(0x40000000), blurRadius: 14),
+            ],
+          ),
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              RotationTransition(
+                turns: _spin,
+                child: ClipOval(
+                  child: Container(
+                    width: double.infinity,
+                    height: double.infinity,
+                    decoration: BoxDecoration(gradient: Z.artGradient(4)),
+                    child: (cover != null && cover.isNotEmpty)
+                        ? CachedNetworkImage(
+                            imageUrl: cover,
+                            fit: BoxFit.cover,
+                            placeholder: (_, _) => const _CoverNote(),
+                            errorWidget: (_, _, _) => const _CoverNote(),
+                          )
+                        : const _CoverNote(),
+                  ),
+                ),
+              ),
+              // Статичная нота по центру — подсказка, что тап открывает текст.
+              Container(
+                width: 20,
+                height: 20,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.7),
+                  shape: BoxShape.circle,
+                  border: Border.all(color: Colors.white24),
+                ),
+                child: const Icon(
+                  Icons.music_note_rounded,
+                  size: 12,
+                  color: Colors.white,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Заглушка обложки: нота на градиенте.
+class _CoverNote extends StatelessWidget {
+  const _CoverNote();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Center(
+      child: Icon(Icons.music_note_rounded, size: 20, color: Colors.white),
     );
   }
 }
@@ -661,6 +1006,13 @@ class _CommentsSheetState extends State<_CommentsSheet> {
     widget.onCount(_merged.length);
   }
 
+  /// Тап по аватару/имени комментатора — переход в его детальный профиль.
+  void _openAuthor(MomentComment comment) {
+    final uid = comment.userId.trim();
+    if (uid.isEmpty) return;
+    UserProfileScreen.open(context, uid: uid);
+  }
+
   void _startReply(MomentComment comment) {
     final name = comment.userName.trim().isNotEmpty
         ? comment.userName.trim()
@@ -855,6 +1207,8 @@ class _CommentsSheetState extends State<_CommentsSheet> {
                         const SizedBox(height: 14),
                         Text(
                           widget.post.description.trim(),
+                          maxLines: 3,
+                          overflow: TextOverflow.ellipsis,
                           style: Z.text(15, w: FontWeight.w600, height: 1.4),
                         ),
                       ],
@@ -908,8 +1262,10 @@ class _CommentsSheetState extends State<_CommentsSheet> {
                         : CommentThread(
                             comments: _merged,
                             currentUid: uid,
+                            postId: widget.post.id,
                             onReply: _startReply,
                             onDelete: _confirmDelete,
+                            onAuthorTap: _openAuthor,
                           ),
                   ),
                 ),

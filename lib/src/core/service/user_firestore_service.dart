@@ -12,8 +12,10 @@ class UserFirestoreService {
   final FirebaseFirestore _firestore;
   final Random _random = Random.secure();
   Future<List<UserModel>>? _suggestionPoolFuture;
+  Future<List<UserModel>>? _directoryPoolFuture;
 
   static const int _suggestionPoolSize = 120;
+  static const int _directoryPoolSize = 300;
   static const String _uidAlphabet =
       'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
 
@@ -67,6 +69,60 @@ class UserFirestoreService {
           final settings = doc.data()['settings'];
           return settings is! Map || settings['privateAccount'] != true;
         })
+        .map((doc) {
+          final data = doc.data();
+          return UserModel(
+            uid: data['uid'] as String? ?? doc.id,
+            displayName: data['displayName'] as String? ?? 'Setlog User',
+            handle: data['handle'] as String? ?? '@setlog',
+            email: '',
+            photoUrl: data['photoUrl'] as String?,
+            bio: data['bio'] as String? ?? 'Setlog Creator',
+            followersCount: (data['followersCount'] as num?)?.toInt() ?? 0,
+            momentsCount: (data['momentsCount'] as num?)?.toInt() ?? 0,
+          );
+        })
+        .toList(growable: false);
+  }
+
+  /// Ищет пользователей по имени или нику (без учёта регистра).
+  ///
+  /// Firestore не поддерживает полнотекстовый поиск, поэтому подтягиваем
+  /// ограниченный каталог и фильтруем его локально: совпадения по началу
+  /// (префиксу) идут первыми, затем — по числу подписчиков.
+  Future<List<UserModel>> searchUsers(String query, {int limit = 25}) async {
+    final raw = query.trim().toLowerCase();
+    final term = raw.startsWith('@') ? raw.substring(1).trim() : raw;
+    if (term.isEmpty) return const <UserModel>[];
+
+    final pool = await (_directoryPoolFuture ??= _loadDirectoryPool());
+    final scored = <({UserModel user, int score})>[];
+    for (final user in pool) {
+      if (user.uid.isEmpty) continue;
+      final name = user.displayName.trim().toLowerCase();
+      final handle = user.handle.trim().toLowerCase().replaceAll('@', '');
+      final nameHit = name.contains(term);
+      final handleHit = handle.contains(term);
+      if (!nameHit && !handleHit) continue;
+      final prefix = name.startsWith(term) || handle.startsWith(term);
+      scored.add((user: user, score: prefix ? 0 : 1));
+    }
+    scored.sort((a, b) {
+      if (a.score != b.score) return a.score.compareTo(b.score);
+      return b.user.followersCount.compareTo(a.user.followersCount);
+    });
+    return scored
+        .take(limit)
+        .map((entry) => entry.user)
+        .toList(growable: false);
+  }
+
+  Future<List<UserModel>> _loadDirectoryPool() async {
+    final page = await _firestore
+        .collection('users')
+        .limit(_directoryPoolSize)
+        .get();
+    return page.docs
         .map((doc) {
           final data = doc.data();
           return UserModel(

@@ -32,6 +32,10 @@ service cloud.firestore {
         && (isFollow || isUnfollow);
     }
 
+    // Просмотры постов живут в `overall/{postId}.viewsCount` и считаются
+    // владельцем как их сумма — отдельный счётчик `totalViews` в документе
+    // пользователя больше не инкрементируется клиентами.
+
     match /overall/{postId} {
       allow read: if signedIn();
       allow create: if signedIn()
@@ -40,12 +44,12 @@ service cloud.firestore {
         && request.resource.data.description is string
         && request.resource.data.uploaded_time is timestamp;
       // Владелец может менять свой пост; любой вошедший — только счётчики
-      // likesCount / commentsCount / sharesCount (лайки, комментарии, шаринг).
+      // likesCount / commentsCount / sharesCount / viewsCount.
       allow update: if signedIn() && (
         (resource.data.user == request.auth.uid
           && request.resource.data.user == request.auth.uid)
         || request.resource.data.diff(resource.data).affectedKeys()
-             .hasOnly(['likesCount', 'commentsCount', 'sharesCount'])
+             .hasOnly(['likesCount', 'commentsCount', 'sharesCount', 'viewsCount'])
       );
       allow delete: if signedIn()
         && resource.data.user == request.auth.uid;
@@ -86,8 +90,19 @@ service cloud.firestore {
             || request.resource.data.image_url is string
           )
           && hasContent();
+        // Любой вошедший может менять только счётчик лайков комментария.
+        allow update: if signedIn()
+          && request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['likesCount']);
         allow delete: if signedIn()
           && resource.data.user == request.auth.uid;
+
+        // Лайки комментария: `overall/{postId}/comments/{id}/likes/{uid}` —
+        // каждый управляет только своим.
+        match /likes/{likeUid} {
+          allow read: if signedIn();
+          allow create, delete: if signedIn() && request.auth.uid == likeUid;
+        }
       }
     }
 
@@ -111,6 +126,26 @@ service cloud.firestore {
         allow create, delete: if signedIn()
           && request.auth.uid == followerId
           && userId != followerId;
+      }
+
+      // Сессии входа: `users/{userId}/sessions/{sessionId}` — только владелец.
+      match /sessions/{sessionId} {
+        allow read, write: if isOwner(userId);
+      }
+
+      // Уведомления: `users/{userId}/notifications/{notifId}`.
+      match /notifications/{notifId} {
+        allow read, delete: if isOwner(userId);
+        allow create: if (signedIn()
+            && request.resource.data.actorUid == request.auth.uid
+            && userId != request.auth.uid)
+          || (isOwner(userId)
+            && request.resource.data.type in ['system', 'security']);
+        allow update: if isOwner(userId)
+          || (signedIn()
+              && resource.data.actorUid == request.auth.uid
+              && request.resource.data.actorUid == request.auth.uid
+              && userId != request.auth.uid);
       }
     }
   }

@@ -137,7 +137,10 @@ class ProfileData {
     );
   }
 
-  factory ProfileData.fromUserModel(UserModel user, {String? connectedSummary}) {
+  factory ProfileData.fromUserModel(
+    UserModel user, {
+    String? connectedSummary,
+  }) {
     return ProfileData(
       uid: user.uid,
       displayName: user.displayName,
@@ -149,7 +152,7 @@ class ProfileData {
       followers: _formatCount(user.followersCount),
       following: _formatCount(user.followingCount),
       totalViews: _formatCount(user.totalViews),
-      engagementRate: user.totalViews == 0 ? '0%' : '8.4%',
+      engagementRate: user.momentsCount == 0 ? '0%' : '8.4%',
       providers: user.providers,
       activities: [
         if (connectedSummary != null && connectedSummary.isNotEmpty)
@@ -178,8 +181,8 @@ class ProfileRepositoryImpl implements ProfileRepository {
   ProfileRepositoryImpl({
     required UserFirestoreService firestoreService,
     FirebaseAuth? firebaseAuth,
-  })  : _firestoreService = firestoreService,
-        _auth = firebaseAuth ?? FirebaseAuth.instance;
+  }) : _firestoreService = firestoreService,
+       _auth = firebaseAuth ?? FirebaseAuth.instance;
 
   final UserFirestoreService _firestoreService;
   final FirebaseAuth _auth;

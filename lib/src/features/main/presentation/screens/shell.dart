@@ -26,10 +26,20 @@ class _ShellState extends State<Shell> {
   /// чтобы лента обновилась, как в TikTok.
   final ValueNotifier<int> _feedRefresh = ValueNotifier<int>(0);
 
+  /// Сигнал для «Explore»: увеличивается при каждом открытии вкладки, чтобы
+  /// список моментов каждый раз перемешивался по-новому.
+  final ValueNotifier<int> _exploreRefresh = ValueNotifier<int>(0);
+
   @override
   void dispose() {
     _feedRefresh.dispose();
+    _exploreRefresh.dispose();
     super.dispose();
+  }
+
+  void _onTabChanged(int index) {
+    setState(() => _index = index);
+    if (index == 1) _exploreRefresh.value++;
   }
 
   void _openComposer() {
@@ -49,7 +59,7 @@ class _ShellState extends State<Shell> {
             index: _index,
             children: [
               FeedScreen(refreshSignal: _feedRefresh),
-              const ExploreScreen(),
+              ExploreScreen(refreshSignal: _exploreRefresh),
               const ProfileScreen(),
               const SettingsScreen(),
             ],
@@ -72,9 +82,10 @@ class _ShellState extends State<Shell> {
           constraints: const BoxConstraints(maxWidth: 520),
           child: ZDock(
             index: _index,
-            onChanged: (i) => setState(() => _index = i),
+            onChanged: _onTabChanged,
             onReselect: (i) {
               if (i == 0) _feedRefresh.value++;
+              if (i == 1) _exploreRefresh.value++;
             },
           ),
         ),

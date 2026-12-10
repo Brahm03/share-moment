@@ -1,11 +1,14 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
 import 'package:share_moment/src/core/utils/formate_time.dart';
 import 'package:share_moment/src/features/moment/model/moment_comment.dart';
 import 'package:share_moment/src/features/moment/presentation/widgets/photo_viewer.dart';
+import 'package:share_moment/src/features/moment/repository/moment_repository.dart';
 import 'package:share_moment/widgets/shimmer_box.dart';
 import 'package:share_moment/widgets/zest_widgets.dart';
 
@@ -22,14 +25,22 @@ class CommentThread extends StatelessWidget {
     super.key,
     required this.comments,
     required this.currentUid,
+    required this.postId,
     required this.onReply,
     required this.onDelete,
+    required this.onAuthorTap,
   });
 
   final List<MomentComment> comments;
   final String? currentUid;
+
+  /// id поста — нужен для подписок на лайки комментариев.
+  final String postId;
   final ValueChanged<MomentComment> onReply;
   final ValueChanged<MomentComment> onDelete;
+
+  /// Тап по аватару/имени комментатора — переход в его профиль.
+  final ValueChanged<MomentComment> onAuthorTap;
 
   @override
   Widget build(BuildContext context) {
@@ -60,8 +71,10 @@ class CommentThread extends StatelessWidget {
                 comment: roots[i],
                 childrenByParent: childrenByParent,
                 currentUid: currentUid,
+                postId: postId,
                 onReply: onReply,
                 onDelete: onDelete,
+                onAuthorTap: onAuthorTap,
               ),
             ),
           ),
@@ -76,15 +89,19 @@ class _CommentNode extends StatefulWidget {
     required this.comment,
     required this.childrenByParent,
     required this.currentUid,
+    required this.postId,
     required this.onReply,
     required this.onDelete,
+    required this.onAuthorTap,
   });
 
   final MomentComment comment;
   final Map<String, List<MomentComment>> childrenByParent;
   final String? currentUid;
+  final String postId;
   final ValueChanged<MomentComment> onReply;
   final ValueChanged<MomentComment> onDelete;
+  final ValueChanged<MomentComment> onAuthorTap;
 
   @override
   State<_CommentNode> createState() => _CommentNodeState();
@@ -104,8 +121,11 @@ class _CommentNodeState extends State<_CommentNode> {
           canDelete:
               widget.currentUid != null &&
               widget.comment.userId == widget.currentUid,
+          postId: widget.postId,
+          currentUid: widget.currentUid,
           onReply: () => widget.onReply(widget.comment),
           onDelete: () => widget.onDelete(widget.comment),
+          onAuthorTap: () => widget.onAuthorTap(widget.comment),
         ),
         if (children.isNotEmpty)
           _RepliesToggle(
@@ -123,8 +143,10 @@ class _CommentNodeState extends State<_CommentNode> {
                     children: children,
                     childrenByParent: widget.childrenByParent,
                     currentUid: widget.currentUid,
+                    postId: widget.postId,
                     onReply: widget.onReply,
                     onDelete: widget.onDelete,
+                    onAuthorTap: widget.onAuthorTap,
                   )
                 : const SizedBox(width: double.infinity),
           ),
@@ -140,15 +162,19 @@ class _RepliesBranch extends StatelessWidget {
     required this.children,
     required this.childrenByParent,
     required this.currentUid,
+    required this.postId,
     required this.onReply,
     required this.onDelete,
+    required this.onAuthorTap,
   });
 
   final List<MomentComment> children;
   final Map<String, List<MomentComment>> childrenByParent;
   final String? currentUid;
+  final String postId;
   final ValueChanged<MomentComment> onReply;
   final ValueChanged<MomentComment> onDelete;
+  final ValueChanged<MomentComment> onAuthorTap;
 
   @override
   Widget build(BuildContext context) {
@@ -173,8 +199,10 @@ class _RepliesBranch extends StatelessWidget {
                       comment: children[i],
                       childrenByParent: childrenByParent,
                       currentUid: currentUid,
+                      postId: postId,
                       onReply: onReply,
                       onDelete: onDelete,
+                      onAuthorTap: onAuthorTap,
                     ),
                   ),
                 ),
@@ -318,25 +346,39 @@ class _CommentRow extends StatelessWidget {
   const _CommentRow({
     required this.comment,
     required this.canDelete,
+    required this.postId,
+    required this.currentUid,
     required this.onReply,
     required this.onDelete,
+    required this.onAuthorTap,
   });
 
   final MomentComment comment;
   final bool canDelete;
+  final String postId;
+  final String? currentUid;
   final VoidCallback onReply;
   final VoidCallback onDelete;
+  final VoidCallback onAuthorTap;
 
   @override
   Widget build(BuildContext context) {
     final name = comment.userName.trim().isNotEmpty
         ? comment.userName.trim()
         : 'Setlog';
+    final canOpenProfile = comment.userId.trim().isNotEmpty;
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _CommentAvatar(photoUrl: comment.userPhoto, seed: comment.userId),
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: canOpenProfile ? onAuthorTap : null,
+          child: _CommentAvatar(
+            photoUrl: comment.userPhoto,
+            seed: comment.userId,
+          ),
+        ),
         const SizedBox(width: _kGap),
         Expanded(
           child: Container(
@@ -357,11 +399,15 @@ class _CommentRow extends StatelessWidget {
                 Row(
                   children: [
                     Flexible(
-                      child: Text(
-                        name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Z.text(13, w: FontWeight.w800),
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: canOpenProfile ? onAuthorTap : null,
+                        child: Text(
+                          name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Z.text(13, w: FontWeight.w800),
+                        ),
                       ),
                     ),
                     if (comment.createdAt != null) ...[
@@ -401,24 +447,37 @@ class _CommentRow extends StatelessWidget {
                 ],
                 const SizedBox(height: 2),
                 Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Flexible(
-                      child: _MiniAction(
-                        icon: Icons.reply_rounded,
-                        label: 'Ответить',
-                        onTap: onReply,
+                    Expanded(
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Flexible(
+                            child: _MiniAction(
+                              icon: Icons.reply_rounded,
+                              label: 'Ответить',
+                              onTap: onReply,
+                            ),
+                          ),
+                          if (canDelete) ...[
+                            const SizedBox(width: 4),
+                            Flexible(
+                              child: _MiniAction(
+                                icon: Icons.delete_outline_rounded,
+                                label: 'Удалить',
+                                danger: true,
+                                onTap: onDelete,
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
                     ),
-                    if (canDelete)
-                      Flexible(
-                        child: _MiniAction(
-                          icon: Icons.delete_outline_rounded,
-                          label: 'Удалить',
-                          danger: true,
-                          onTap: onDelete,
-                        ),
-                      ),
+                    _CommentLikeButton(
+                      postId: postId,
+                      comment: comment,
+                      uid: currentUid,
+                    ),
                   ],
                 ),
               ],
@@ -428,6 +487,184 @@ class _CommentRow extends StatelessWidget {
       ],
     );
   }
+}
+
+/// Лайк комментария в стиле лайка поста: мгновенная (оптимистичная) реакция,
+/// синхронизированная с Firestore через потоковые подписки.
+class _CommentLikeButton extends StatefulWidget {
+  const _CommentLikeButton({
+    required this.postId,
+    required this.comment,
+    required this.uid,
+  });
+
+  final String postId;
+  final MomentComment comment;
+  final String? uid;
+
+  @override
+  State<_CommentLikeButton> createState() => _CommentLikeButtonState();
+}
+
+class _CommentLikeButtonState extends State<_CommentLikeButton> {
+  StreamSubscription<bool>? _likeSub;
+  StreamSubscription<int>? _countSub;
+
+  bool _liked = false;
+  late int _count = widget.comment.likesCount;
+  bool _busy = false;
+  int _generation = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _subscribe(reset: true);
+  }
+
+  @override
+  void didUpdateWidget(covariant _CommentLikeButton oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.comment.id != widget.comment.id ||
+        oldWidget.postId != widget.postId ||
+        oldWidget.uid != widget.uid) {
+      _subscribe(reset: true);
+    }
+  }
+
+  @override
+  void dispose() {
+    _likeSub?.cancel();
+    _countSub?.cancel();
+    super.dispose();
+  }
+
+  void _subscribe({required bool reset}) {
+    _generation++;
+    _likeSub?.cancel();
+    _countSub?.cancel();
+    final repository = context.read<MomentRepository>();
+    final uid = widget.uid;
+    if (reset) {
+      _liked = false;
+      _count = widget.comment.likesCount;
+      _busy = false;
+    }
+    if (uid != null) {
+      _likeSub = repository
+          .isCommentLiked(
+            postId: widget.postId,
+            commentId: widget.comment.id,
+            uid: uid,
+          )
+          .listen((liked) {
+            if (!mounted || _busy) return;
+            setState(() => _liked = liked);
+          });
+    }
+    _countSub = repository
+        .commentLikesCountStream(
+          postId: widget.postId,
+          commentId: widget.comment.id,
+        )
+        .listen((count) {
+          if (!mounted || _busy) return;
+          setState(() => _count = count);
+        });
+  }
+
+  Future<void> _toggle() async {
+    final uid = widget.uid;
+    if (uid == null) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(content: Text('Войдите, чтобы ставить лайки.')),
+        );
+      return;
+    }
+    if (_busy) return;
+    final generation = _generation;
+    final next = !_liked;
+    setState(() {
+      _busy = true;
+      _liked = next;
+      _count = math.max(0, _count + (next ? 1 : -1));
+    });
+    try {
+      await context.read<MomentRepository>().toggleCommentLike(
+        postId: widget.postId,
+        commentId: widget.comment.id,
+        uid: uid,
+      );
+    } catch (error) {
+      if (!mounted || generation != _generation) return;
+      setState(() {
+        _liked = !next;
+        _count = math.max(0, _count + (next ? -1 : 1));
+      });
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text('Не удалось поставить лайк: $error'),
+            backgroundColor: Z.danger,
+          ),
+        );
+    } finally {
+      if (mounted && generation == _generation) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final liked = _liked;
+    final color = liked ? const Color(0xFFFF2D55) : Z.ink3;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: _toggle,
+        borderRadius: BorderRadius.circular(10),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AnimatedSwitcher(
+                duration: const Duration(milliseconds: 200),
+                transitionBuilder: (child, animation) =>
+                    ScaleTransition(scale: animation, child: child),
+                child: Icon(
+                  liked
+                      ? Icons.favorite_rounded
+                      : Icons.favorite_border_rounded,
+                  key: ValueKey(liked),
+                  size: 15,
+                  color: color,
+                ),
+              ),
+              if (_count > 0) ...[
+                const SizedBox(width: 5),
+                Text(
+                  _likeLabel(_count),
+                  style: Z.text(11.5, w: FontWeight.w800, color: color),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+String _likeLabel(int value) {
+  if (value < 1000) return '$value';
+  if (value < 1000000) {
+    final k = value / 1000;
+    return '${k.toStringAsFixed(k >= 10 ? 0 : 1)}K';
+  }
+  final m = value / 1000000;
+  return '${m.toStringAsFixed(m >= 10 ? 0 : 1)}M';
 }
 
 class _CommentMedia extends StatelessWidget {

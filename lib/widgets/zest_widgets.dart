@@ -221,6 +221,7 @@ class ZField extends StatelessWidget {
     this.errorText,
     this.keyboardType,
     this.textInputAction,
+    this.onSubmitted,
   });
 
   final String? label;
@@ -235,6 +236,7 @@ class ZField extends StatelessWidget {
   final String? errorText;
   final TextInputType? keyboardType;
   final TextInputAction? textInputAction;
+  final ValueChanged<String>? onSubmitted;
 
   @override
   Widget build(BuildContext context) {
@@ -275,6 +277,7 @@ class ZField extends StatelessWidget {
                   maxLines: maxLines,
                   keyboardType: keyboardType,
                   textInputAction: textInputAction,
+                  onSubmitted: onSubmitted,
                   style: Z.text(14, w: FontWeight.w600),
                   decoration: InputDecoration(
                     isCollapsed: true,
@@ -649,47 +652,70 @@ class ZHeader extends StatelessWidget {
   }
 }
 
-/// Search pill (display only, like the wireframe).
+/// Search pill. Если переданы [controller] или [onChanged], поле становится
+/// рабочим: текст можно читать и фильтровать результаты. Если задан [onTap]
+/// (и поле не редактируемое) — тап открывает отдельный экран поиска.
 class ZSearch extends StatelessWidget {
-  const ZSearch({super.key, required this.hint, this.padding});
+  const ZSearch({
+    super.key,
+    required this.hint,
+    this.padding,
+    this.controller,
+    this.onChanged,
+    this.onTap,
+  });
   final String hint;
   final EdgeInsetsGeometry? padding;
+  final TextEditingController? controller;
+  final ValueChanged<String>? onChanged;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
+    final editable = controller != null || onChanged != null;
+    final tappable = onTap != null && !editable;
+    final field = TextField(
+      controller: controller,
+      onChanged: onChanged,
+      readOnly: !editable,
+      style: Z.text(13.5, w: FontWeight.w600),
+      decoration: InputDecoration(
+        isCollapsed: true,
+        border: InputBorder.none,
+        hintText: hint,
+        hintStyle: Z.text(13.5, w: FontWeight.w600, color: Z.ink3),
+        contentPadding: const EdgeInsets.symmetric(vertical: 8),
+      ),
+    );
+    final pill = ZBlock(
+      radius: 999,
+      lip: 2,
+      padding: const EdgeInsets.fromLTRB(6, 6, 16, 6),
+      child: Row(
+        children: [
+          Container(
+            width: 30,
+            height: 30,
+            decoration: const BoxDecoration(
+              color: Z.primary,
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(Icons.search, size: 17, color: Z.onPrimary),
+          ),
+          const SizedBox(width: 10),
+          Expanded(child: tappable ? IgnorePointer(child: field) : field),
+        ],
+      ),
+    );
     return Padding(
       padding: padding ?? const EdgeInsets.fromLTRB(16, 4, 16, 8),
-      child: ZBlock(
-        radius: 999,
-        lip: 2,
-        padding: const EdgeInsets.fromLTRB(6, 6, 16, 6),
-        child: Row(
-          children: [
-            Container(
-              width: 30,
-              height: 30,
-              decoration: const BoxDecoration(
-                color: Z.primary,
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(Icons.search, size: 17, color: Z.onPrimary),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: TextField(
-                style: Z.text(13.5, w: FontWeight.w600),
-                decoration: InputDecoration(
-                  isCollapsed: true,
-                  border: InputBorder.none,
-                  hintText: hint,
-                  hintStyle: Z.text(13.5, w: FontWeight.w600, color: Z.ink3),
-                  contentPadding: const EdgeInsets.symmetric(vertical: 8),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
+      child: tappable
+          ? GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: onTap,
+              child: pill,
+            )
+          : pill,
     );
   }
 }
