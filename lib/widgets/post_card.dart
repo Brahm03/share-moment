@@ -39,7 +39,7 @@ class PostCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         border: Border(bottom: BorderSide(color: Z.line2)),
       ),
       child: Column(
@@ -86,7 +86,7 @@ class PostCard extends StatelessWidget {
                   block: false,
                 )
               else
-                const Icon(Icons.more_horiz, size: 20, color: Z.ink2),
+                Icon(Icons.more_horiz, size: 20, color: Z.ink2),
             ],
           ),
           const SizedBox(height: 10),
@@ -122,7 +122,7 @@ class PostCard extends StatelessWidget {
               _Action(Icons.share_outlined, 'Share'),
               const Spacer(),
               if (showFollow)
-                const Icon(Icons.bookmark_border, size: 18, color: Z.ink),
+                Icon(Icons.bookmark_border, size: 18, color: Z.ink),
             ],
           ),
         ],

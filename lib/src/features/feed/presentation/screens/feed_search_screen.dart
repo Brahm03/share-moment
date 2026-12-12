@@ -13,6 +13,7 @@ import 'package:share_moment/src/features/moment/repository/moment_repository.da
 import 'package:share_moment/src/features/profile/presentation/screens/user_profile_screen.dart';
 
 import '../../../../../widgets/shimmer_box.dart';
+import '../../../../../widgets/zest_shimmer.dart';
 import '../../../../../widgets/zest_widgets.dart';
 import '../../../moment_view/presentation/screens/moment_post_detail_screen.dart';
 
@@ -368,7 +369,11 @@ class _FeedSearchScreenState extends State<FeedSearchScreen> {
   Widget _body() {
     if (!_hasQuery) return _discoverBody();
     if (_loadingPosts && _posts.isEmpty) {
-      return const Center(child: CircularProgressIndicator());
+      return const ZListSkeleton(
+        rows: 5,
+        showButton: false,
+        padding: EdgeInsets.fromLTRB(16, 4, 16, 24),
+      );
     }
     switch (_tab) {
       case 0:
@@ -526,9 +531,9 @@ class _FeedSearchScreenState extends State<FeedSearchScreen> {
 
   Widget _peopleResults() {
     if (_searchingPeople && _people.isEmpty) {
-      return const Padding(
-        padding: EdgeInsets.only(top: 40),
-        child: Center(child: CircularProgressIndicator()),
+      return const ZListSkeleton(
+        rows: 5,
+        padding: EdgeInsets.fromLTRB(16, 4, 16, 24),
       );
     }
     if (_people.isEmpty) return _nothingFound();
@@ -618,7 +623,7 @@ class _SearchTabPill extends StatelessWidget {
             style: Z.text(
               13.5,
               w: FontWeight.w800,
-              color: on ? Z.onPrimary : Z.ink3,
+              color: on ? Z.onInverse : Z.ink3,
             ),
           ),
           if (count != null && count! > 0) ...[
@@ -626,7 +631,7 @@ class _SearchTabPill extends StatelessWidget {
             ZBadge(
               '$count',
               fill: on ? Colors.white.withValues(alpha: 0.22) : Z.primarySoft,
-              color: on ? Z.onPrimary : Z.onPrimarySoft,
+              color: on ? Z.onInverse : Z.onPrimarySoft,
             ),
           ],
         ],
@@ -669,7 +674,7 @@ class _SectionHeader extends StatelessWidget {
           Container(
             width: 30,
             height: 30,
-            decoration: const BoxDecoration(
+            decoration: BoxDecoration(
               color: Z.primarySoft,
               shape: BoxShape.circle,
             ),
@@ -764,7 +769,7 @@ class _SearchAvatar extends StatelessWidget {
       decoration: BoxDecoration(
         color: Z.primarySoft,
         shape: BoxShape.circle,
-        border: Border.all(color: Z.ink, width: 2),
+        border: Border.all(color: Z.outline, width: 2),
       ),
       child: ClipOval(
         child: url.isEmpty
@@ -819,12 +824,12 @@ class _PostResultCard extends StatelessWidget {
               width: 76,
               height: 76,
               child: post.fileUrl.isEmpty
-                  ? const ColoredBox(color: Z.surface2)
+                  ? ColoredBox(color: Z.surface2)
                   : CachedNetworkImage(
                       imageUrl: post.fileUrl,
                       fit: BoxFit.cover,
                       placeholder: (_, _) => const ShimmerBox(radius: 0),
-                      errorWidget: (_, _, _) => const ColoredBox(
+                      errorWidget: (_, _, _) => ColoredBox(
                         color: Z.surface2,
                         child: Icon(Icons.broken_image_outlined, color: Z.ink3),
                       ),
@@ -845,7 +850,7 @@ class _PostResultCard extends StatelessWidget {
                 const SizedBox(height: 6),
                 Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.person_outline_rounded,
                       size: 13,
                       color: Z.ink3,
@@ -942,11 +947,11 @@ class _HashtagTile extends StatelessWidget {
             Container(
               width: 48,
               height: 48,
-              decoration: const BoxDecoration(
+              decoration: BoxDecoration(
                 color: Z.primarySoft,
                 shape: BoxShape.circle,
               ),
-              child: const Center(
+              child: Center(
                 child: Text(
                   '#',
                   style: TextStyle(
@@ -1011,7 +1016,7 @@ class _TrackTile extends StatelessWidget {
                 child: (music.coverUrl ?? '').isEmpty
                     ? DecoratedBox(
                         decoration: BoxDecoration(gradient: Z.artGradient(3)),
-                        child: const Icon(
+                        child: Icon(
                           Icons.music_note_rounded,
                           color: Z.artInk,
                         ),
@@ -1020,7 +1025,7 @@ class _TrackTile extends StatelessWidget {
                         imageUrl: music.coverUrl!,
                         fit: BoxFit.cover,
                         placeholder: (_, _) => const ShimmerBox(radius: 0),
-                        errorWidget: (_, _, _) => const ColoredBox(
+                        errorWidget: (_, _, _) => ColoredBox(
                           color: Z.surface2,
                           child: Icon(Icons.music_note_rounded, color: Z.ink3),
                         ),
@@ -1072,7 +1077,7 @@ class _TagPill extends StatelessWidget {
         decoration: BoxDecoration(
           color: Z.primarySoft,
           borderRadius: BorderRadius.circular(999),
-          border: Border.all(color: Z.ink, width: 1.4),
+          border: Border.all(color: Z.outline, width: 1.4),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -1124,9 +1129,9 @@ class _EmptySearchState extends StatelessWidget {
             decoration: BoxDecoration(
               color: Z.primarySoft,
               shape: BoxShape.circle,
-              border: Border.all(color: Z.ink, width: 2),
-              boxShadow: const [
-                BoxShadow(color: Z.ink, offset: Offset(0, 3), blurRadius: 0),
+              border: Border.all(color: Z.outline, width: 2),
+              boxShadow: [
+                BoxShadow(color: Z.outline, offset: Offset(0, 3), blurRadius: 0),
               ],
             ),
             child: Icon(icon, size: 34, color: Z.onPrimarySoft),

@@ -13,7 +13,7 @@ import 'package:share_moment/src/core/service/push_notification_service.dart';
 import 'package:share_moment/src/core/service/user_firestore_service.dart';
 import 'package:share_moment/src/core/utils/zest_snackbar.dart';
 import 'package:share_moment/src/features/auth/presentation/bloc/auth_bloc.dart';
-import 'package:share_moment/src/features/auth/presentation/screens/auth_gate.dart';
+import 'package:share_moment/src/features/auth/presentation/screens/splash_screen.dart';
 import 'package:share_moment/src/features/auth/repository/auth_repository.dart';
 import 'package:share_moment/src/features/moment/repository/moment_repository.dart';
 import 'package:share_moment/src/features/notification/repository/notification_repository.dart';
@@ -22,6 +22,7 @@ import 'package:share_moment/src/features/profile/repository/follow_repository.d
 import 'package:share_moment/src/features/profile/repository/profile_repository.dart';
 import 'package:share_moment/src/features/settings/presentation/bloc/settings_bloc.dart';
 import 'package:share_moment/src/features/settings/repository/setting_repository.dart';
+import 'package:share_moment/widgets/zest_widgets.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();

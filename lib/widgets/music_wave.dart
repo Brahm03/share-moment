@@ -7,13 +7,13 @@ import 'package:share_moment/src/core/consts/theme/zest.dart';
 class MusicWave extends StatefulWidget {
   const MusicWave({
     super.key,
-    this.color = Z.primary,
+    this.color,
     this.size = 18,
     this.bars = 3,
     this.animate = true,
   });
 
-  final Color color;
+  final Color? color;
   final double size;
   final int bars;
   final bool animate;
@@ -63,7 +63,7 @@ class _MusicWaveState extends State<MusicWave>
                     width: barWidth,
                     height: _barHeight(i),
                     decoration: BoxDecoration(
-                      color: widget.color,
+                      color: widget.color ?? Z.primary,
                       borderRadius: BorderRadius.circular(999),
                     ),
                   ),

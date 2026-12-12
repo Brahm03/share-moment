@@ -12,8 +12,44 @@ import 'package:share_moment/src/features/settings/presentation/screens/active_d
 import 'package:share_moment/src/features/settings/presentation/widget/settings_widgets.dart';
 import 'package:share_moment/widgets/zest_widgets.dart';
 
-class SettingsScreen extends StatelessWidget {
-  const SettingsScreen({super.key});
+class SettingsScreen extends StatefulWidget {
+  const SettingsScreen({super.key, this.refreshSignal});
+
+  /// Внешний сигнал (повторный тап по вкладке «Settings»): обновить данные
+  /// настроек и прокрутить страницу вверх.
+  final Listenable? refreshSignal;
+
+  @override
+  State<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends State<SettingsScreen> {
+  final ScrollController _scroll = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    widget.refreshSignal?.addListener(_onRefreshSignal);
+  }
+
+  @override
+  void dispose() {
+    widget.refreshSignal?.removeListener(_onRefreshSignal);
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _onRefreshSignal() {
+    if (!mounted) return;
+    if (_scroll.hasClients) {
+      _scroll.animateTo(
+        0,
+        duration: const Duration(milliseconds: 280),
+        curve: Curves.easeOutCubic,
+      );
+    }
+    context.read<SettingsBloc>().add(const SettingsStarted());
+  }
 
   Future<void> _confirmSignOut(BuildContext context, String handle) async {
     final confirmed = await showSignOutSheet(context, handle: handle);
@@ -44,6 +80,7 @@ class SettingsScreen extends StatelessWidget {
         final bloc = context.read<SettingsBloc>();
 
         return ZPage(
+          controller: _scroll,
           children: [
             const ZHeader(
               title: 'Settings',
@@ -124,6 +161,40 @@ class SettingsScreen extends StatelessWidget {
                     context,
                     current: s.videoQuality,
                     onSelected: (q) => bloc.add(SettingsVideoQualityChanged(q)),
+                  ),
+                ),
+                SettingsRow(
+                  icon: Icons.blur_on_rounded,
+                  tone: ZTone.primary,
+                  title: 'Liquid Glass Navbar',
+                  sub: 'Frosted glass bottom navigation with live blur',
+                  trailing: ZSwitch(
+                    value: s.glassDock,
+                    onChanged: (v) => bloc.add(SettingsGlassDockToggled(v)),
+                  ),
+                ),
+                SettingsRow(
+                  icon: Icons.dark_mode_outlined,
+                  tone: ZTone.tertiary,
+                  title: 'Appearance',
+                  sub: 'System, light or dark theme',
+                  trailing: SettingsValue(s.themeMode.label),
+                  onTap: () => showThemeModeSheet(
+                    context,
+                    current: s.themeMode,
+                    onSelected: (m) => bloc.add(SettingsThemeModeChanged(m)),
+                  ),
+                ),
+                SettingsRow(
+                  icon: Icons.auto_awesome_rounded,
+                  tone: ZTone.secondary,
+                  title: 'App Logo',
+                  sub: 'Pick the logo style shown across the app',
+                  trailing: SettingsValue(s.logoStyle.label),
+                  onTap: () => showLogoStyleSheet(
+                    context,
+                    current: s.logoStyle,
+                    onSelected: (l) => bloc.add(SettingsLogoStyleChanged(l)),
                   ),
                 ),
               ],

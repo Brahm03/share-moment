@@ -5,6 +5,7 @@ import 'package:share_moment/src/core/consts/theme/zest.dart';
 import 'package:share_moment/src/core/models/app_notification.dart';
 import 'package:share_moment/src/features/notification/repository/notification_repository.dart';
 import 'package:share_moment/src/features/profile/presentation/screens/user_profile_screen.dart';
+import '../../../../../widgets/zest_shimmer.dart';
 import '../../../../../widgets/zest_widgets.dart';
 
 class NotificationsScreen extends StatelessWidget {
@@ -28,9 +29,9 @@ class NotificationsScreen extends StatelessWidget {
         decoration: BoxDecoration(
           color: Z.tertiarySoft,
           shape: BoxShape.circle,
-          border: Border.all(color: Z.ink, width: 1.5),
+          border: Border.all(color: Z.outline, width: 1.5),
         ),
-        child: const Icon(
+        child: Icon(
           Icons.verified_user_outlined,
           size: 22,
           color: Z.onTertiarySoft,
@@ -45,9 +46,9 @@ class NotificationsScreen extends StatelessWidget {
         decoration: BoxDecoration(
           color: Z.primarySoft,
           shape: BoxShape.circle,
-          border: Border.all(color: Z.ink, width: 1.5),
+          border: Border.all(color: Z.outline, width: 1.5),
         ),
-        child: const Icon(
+        child: Icon(
           Icons.campaign_rounded,
           size: 22,
           color: Z.onPrimarySoft,
@@ -62,7 +63,7 @@ class NotificationsScreen extends StatelessWidget {
         height: 44,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          border: Border.all(color: Z.ink, width: 1.5),
+          border: Border.all(color: Z.outline, width: 1.5),
         ),
         child: ClipOval(
           child: Image.network(
@@ -105,10 +106,7 @@ class NotificationsScreen extends StatelessWidget {
               ),
               if (snapshot.connectionState == ConnectionState.waiting &&
                   items.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.only(top: 64),
-                  child: Center(child: CircularProgressIndicator()),
-                )
+                const ZCardListSkeleton()
               else if (items.isEmpty)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),
@@ -213,7 +211,7 @@ class _NotificationRow extends StatelessWidget {
                           width: 8,
                           height: 8,
                           margin: const EdgeInsets.only(left: 6),
-                          decoration: const BoxDecoration(
+                          decoration: BoxDecoration(
                             color: Z.onSecondarySoft,
                             shape: BoxShape.circle,
                           ),

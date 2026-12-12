@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Синяя шапка Zest (Z.primary) со скруглёнными верхними углами. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="#2966FF" />
+    <corners android:topLeftRadius="26dp" android:topRightRadius="26dp" />
+</shape>

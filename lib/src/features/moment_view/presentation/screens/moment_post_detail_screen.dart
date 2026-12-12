@@ -66,7 +66,6 @@ class _MomentPostDetailScreenState extends State<MomentPostDetailScreen> {
         ),
       );
     }
-    final current = posts[_index.clamp(0, posts.length - 1)];
 
     return Scaffold(
       backgroundColor: Colors.black,
@@ -85,14 +84,11 @@ class _MomentPostDetailScreenState extends State<MomentPostDetailScreen> {
               active: i == _index,
             ),
           ),
-          Positioned(
+          const Positioned(
             left: 0,
             right: 0,
             top: 0,
-            child: _TopBar(
-              post: current,
-              position: '${_index + 1}/${posts.length}',
-            ),
+            child: _TopBar(),
           ),
         ],
       ),
@@ -100,12 +96,9 @@ class _MomentPostDetailScreenState extends State<MomentPostDetailScreen> {
   }
 }
 
-/// Верхняя панель: возврат, номер поста и меню — на стеклянных пилюлях.
+/// Верхняя панель: только кнопка возврата, чтобы ничто не перекрывало кадр.
 class _TopBar extends StatelessWidget {
-  const _TopBar({required this.post, required this.position});
-
-  final MomentPost post;
-  final String position;
+  const _TopBar();
 
   @override
   Widget build(BuildContext context) {
@@ -113,32 +106,16 @@ class _TopBar extends StatelessWidget {
       bottom: false,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(10, 8, 10, 0),
-        child: Row(
-          children: [
-            _GlassCircle(
-              onTap: () => Navigator.of(context).maybePop(),
-              child: const Icon(
-                Icons.arrow_back_rounded,
-                color: Colors.white,
-                size: 20,
-              ),
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: _GlassCircle(
+            onTap: () => Navigator.of(context).maybePop(),
+            child: const Icon(
+              Icons.arrow_back_rounded,
+              color: Colors.white,
+              size: 20,
             ),
-            const Spacer(),
-            _GlassPill(
-              child: Text(
-                'Момент · $position',
-                style: Z.text(12, w: FontWeight.w800, color: Colors.white),
-              ),
-            ),
-            const Spacer(),
-            const _GlassCircle(
-              child: Icon(
-                Icons.more_horiz_rounded,
-                color: Colors.white,
-                size: 20,
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );
@@ -166,6 +143,7 @@ class _PostStageState extends State<_PostStage> {
   final AudioPlayer _player = AudioPlayer();
   StreamSubscription<PlayerState>? _playerSub;
   StreamSubscription<int>? _viewsSub;
+  StreamSubscription<int>? _commentsSub;
   String? _loadedUrl;
 
   /// Рабочая ссылка на превью — уже со свежим токеном Deezer.
@@ -192,6 +170,14 @@ class _PostStageState extends State<_PostStage> {
             setState(() => _viewsCount = count);
           }
         });
+    _commentsSub = context
+        .read<MomentRepository>()
+        .commentsCountStream(widget.post.id)
+        .listen((count) {
+          if (mounted && count != _commentCount) {
+            setState(() => _commentCount = count);
+          }
+        });
     if (widget.active) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _playMusic();
@@ -216,14 +202,20 @@ class _PostStageState extends State<_PostStage> {
   /// к нему свайпом: повторный показ поста даёт новый просмотр.
   void _registerView() {
     if (!widget.active || widget.post.id.isEmpty) return;
-    if (FirebaseAuth.instance.currentUser == null) return;
-    context.read<MomentRepository>().registerView(postId: widget.post.id);
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return;
+    context.read<MomentRepository>().registerView(
+          postId: widget.post.id,
+          viewerUid: user.uid,
+          authorUid: widget.post.userId,
+        );
   }
 
   @override
   void dispose() {
     _playerSub?.cancel();
     _viewsSub?.cancel();
+    _commentsSub?.cancel();
     _player.dispose();
     super.dispose();
   }
@@ -520,11 +512,16 @@ class _BottomInfo extends StatelessWidget {
     final author = _authorOf(post);
     final description = post.description.trim();
     final shadow = const [Shadow(color: Color(0x99000000), blurRadius: 10)];
+    final date = post.uploadedTime == null
+        ? null
+        : DateFormat('dd.MM.yyyy · HH:mm').format(post.uploadedTime!.toLocal());
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
+        // Автор: аватар с мягким градиентом, имя и тонкая строка метаданных —
+        // чистый оверлей в духе нативных iOS-«Reels».
         GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: post.userId.trim().isEmpty
@@ -533,71 +530,43 @@ class _BottomInfo extends StatelessWidget {
           child: Row(
             children: [
               Container(
-                width: 38,
-                height: 38,
+                width: 42,
+                height: 42,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.18),
+                  gradient: Z.artGradient(0),
                   shape: BoxShape.circle,
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.32),
-                  ),
+                  border: Border.all(color: Colors.white, width: 1.6),
+                  boxShadow: const [
+                    BoxShadow(color: Color(0x55000000), blurRadius: 12),
+                  ],
                 ),
                 child: Text(
                   author.substring(0, 1).toUpperCase(),
-                  style: Z.text(15, w: FontWeight.w800, color: Colors.white),
+                  style: Z.text(16, w: FontWeight.w800, color: Z.artInk),
                 ),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 11),
               Flexible(
-                child: Text(
-                  author,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Z
-                      .text(14.5, w: FontWeight.w800, color: Colors.white)
-                      .copyWith(shadows: shadow),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      author,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Z
+                          .text(15, w: FontWeight.w700, color: Colors.white)
+                          .copyWith(shadows: shadow),
+                    ),
+                    const SizedBox(height: 1),
+                    _MetaLine(viewsCount: viewsCount, date: date),
+                  ],
                 ),
               ),
             ],
           ),
-        ),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          runSpacing: 6,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            if (post.uploadedTime != null)
-              _GlassPill(
-                child: Text(
-                  DateFormat('dd.MM.yyyy · HH:mm')
-                      .format(post.uploadedTime!.toLocal()),
-                  style: Z.text(11, w: FontWeight.w700, color: Colors.white70),
-                ),
-              ),
-            _GlassPill(
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(
-                    Icons.visibility_rounded,
-                    size: 13,
-                    color: Colors.white70,
-                  ),
-                  const SizedBox(width: 5),
-                  Text(
-                    '${_countLabel(viewsCount)} просмотров',
-                    style: Z.text(
-                      11,
-                      w: FontWeight.w700,
-                      color: Colors.white70,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
         ),
         if (description.isNotEmpty) ...[
           const SizedBox(height: 10),
@@ -606,12 +575,7 @@ class _BottomInfo extends StatelessWidget {
             maxLines: expanded ? 10 : 2,
             overflow: TextOverflow.ellipsis,
             style: Z
-                .text(
-                  13.5,
-                  w: FontWeight.w600,
-                  color: Colors.white,
-                  height: 1.35,
-                )
+                .text(14, w: FontWeight.w500, color: Colors.white, height: 1.4)
                 .copyWith(shadows: shadow),
           ),
           GestureDetector(
@@ -621,8 +585,72 @@ class _BottomInfo extends StatelessWidget {
               padding: const EdgeInsets.only(top: 4, bottom: 2),
               child: Text(
                 expanded ? 'свернуть' : 'ещё',
-                style: Z.text(12.5, w: FontWeight.w800, color: Colors.white70),
+                style: Z.text(12.5, w: FontWeight.w700, color: Colors.white70),
               ),
+            ),
+          ),
+        ],
+        if (post.tags.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              for (final tag in post.tags)
+                Text(
+                  '#$tag',
+                  style: Z
+                      .text(
+                        12.5,
+                        w: FontWeight.w700,
+                        color: const Color(0xFF9FC1FF),
+                      )
+                      .copyWith(shadows: shadow),
+                ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// Тонкая строка метаданных под именем автора: просмотры и дата через
+/// разделитель — минималистично, в духе iOS.
+class _MetaLine extends StatelessWidget {
+  const _MetaLine({required this.viewsCount, this.date});
+
+  final int viewsCount;
+  final String? date;
+
+  static const _style = TextStyle(
+    fontSize: 11.5,
+    fontWeight: FontWeight.w600,
+    color: Colors.white70,
+    shadows: [Shadow(color: Color(0x99000000), blurRadius: 8)],
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const Icon(
+          Icons.visibility_rounded,
+          size: 12,
+          color: Colors.white70,
+          shadows: [Shadow(color: Color(0x99000000), blurRadius: 8)],
+        ),
+        const SizedBox(width: 4),
+        Text('${_countLabel(viewsCount)} просмотров', style: _style),
+        if (date != null) ...[
+          Text('  ·  ', style: _style.copyWith(color: Colors.white38)),
+          Flexible(
+            child: Text(
+              date!,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: _style,
             ),
           ),
         ],
@@ -907,32 +935,6 @@ class _GlassCircle extends StatelessWidget {
   }
 }
 
-/// Полупрозрачная стеклянная пилюля под короткий текст.
-class _GlassPill extends StatelessWidget {
-  const _GlassPill({required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(999),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-          decoration: BoxDecoration(
-            color: Colors.black.withValues(alpha: 0.28),
-            borderRadius: BorderRadius.circular(999),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
-          ),
-          child: child,
-        ),
-      ),
-    );
-  }
-}
-
 /// Заблюренная панель комментариев: дерево веток, ввод и живые обновления.
 class _CommentsSheet extends StatefulWidget {
   const _CommentsSheet({required this.post, required this.onCount});
@@ -1042,7 +1044,7 @@ class _CommentsSheetState extends State<_CommentsSheet> {
         backgroundColor: Z.surface,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(24),
-          side: const BorderSide(color: Z.ink, width: 2),
+          side: BorderSide(color: Z.outline, width: 2),
         ),
         title: Text(
           'Удалить комментарий?',
@@ -1123,13 +1125,13 @@ class _CommentsSheetState extends State<_CommentsSheet> {
           child: Container(
             height: height,
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.9),
+              color: Z.surface.withValues(alpha: 0.94),
               borderRadius: const BorderRadius.vertical(
                 top: Radius.circular(28),
               ),
               border: Border(
                 top: BorderSide(
-                  color: Colors.white.withValues(alpha: 0.9),
+                  color: Z.outline.withValues(alpha: 0.9),
                   width: 1.4,
                 ),
               ),
@@ -1141,7 +1143,7 @@ class _CommentsSheetState extends State<_CommentsSheet> {
                   width: 44,
                   height: 4,
                   decoration: BoxDecoration(
-                    color: Z.ink.withValues(alpha: 0.18),
+                    color: Z.outline.withValues(alpha: 0.18),
                     borderRadius: BorderRadius.circular(999),
                   ),
                 ),
@@ -1324,7 +1326,7 @@ class _CommentsError extends StatelessWidget {
               color: Z.secondarySoft,
               borderRadius: BorderRadius.circular(13),
             ),
-            child: const Icon(Icons.wifi_off_rounded, color: Z.onSecondarySoft),
+            child: Icon(Icons.wifi_off_rounded, color: Z.onSecondarySoft),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -1350,7 +1352,7 @@ class _ImageUnavailable extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.broken_image_outlined, size: 40, color: Z.ink2),
+          Icon(Icons.broken_image_outlined, size: 40, color: Z.ink2),
           const SizedBox(height: 8),
           Text(
             'Фото недоступно',

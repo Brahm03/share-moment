@@ -372,7 +372,7 @@ class _ReplyChip extends StatelessWidget {
               padding: EdgeInsets.zero,
               iconSize: 17,
               visualDensity: VisualDensity.compact,
-              icon: const Icon(Icons.close, color: Z.onPrimarySoft),
+              icon: Icon(Icons.close, color: Z.onPrimarySoft),
             ),
           ),
         ],
@@ -449,7 +449,7 @@ class _AttachmentPreview extends StatelessWidget {
         height: 96,
         placeholder: (_, _) =>
             const ShimmerBox(width: 96, height: 96, radius: 0),
-        errorWidget: (_, _, _) => const SizedBox(
+        errorWidget: (_, _, _) => SizedBox(
           width: 96,
           height: 96,
           child: ColoredBox(
@@ -568,7 +568,7 @@ class _SendButton extends StatelessWidget {
         ),
         child: Center(
           child: sending
-              ? const SizedBox(
+              ? SizedBox(
                   width: 18,
                   height: 18,
                   child: CircularProgressIndicator(

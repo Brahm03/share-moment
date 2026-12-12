@@ -45,7 +45,7 @@ class _ShimmerBoxState extends State<ShimmerBox>
             gradient: LinearGradient(
               begin: Alignment(-1 - 2 * (1 - t), 0),
               end: Alignment(1 - 2 * (1 - t), 0),
-              colors: const [Z.surface2, Z.line2, Z.surface2],
+              colors: [Z.surface2, Z.line2, Z.surface2],
               stops: const [0.25, 0.5, 0.75],
             ),
           ),

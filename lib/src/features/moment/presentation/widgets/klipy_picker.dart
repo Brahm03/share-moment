@@ -86,10 +86,10 @@ class _KlipyPickerSheetState extends State<_KlipyPickerSheet> {
     final maxHeight = MediaQuery.of(context).size.height * 0.78;
     return Container(
       constraints: BoxConstraints(maxHeight: maxHeight),
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         color: Z.bg,
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-        border: Border(top: BorderSide(color: Z.ink, width: 2)),
+        border: Border(top: BorderSide(color: Z.outline, width: 2)),
       ),
       child: SafeArea(
         top: false,
@@ -139,11 +139,11 @@ class _KlipyPickerSheetState extends State<_KlipyPickerSheet> {
                 decoration: BoxDecoration(
                   color: Z.surface,
                   borderRadius: BorderRadius.circular(999),
-                  border: Border.all(color: Z.ink, width: 1.6),
+                  border: Border.all(color: Z.outline, width: 1.6),
                 ),
                 child: Row(
                   children: [
-                    const Icon(Icons.search, size: 18, color: Z.ink2),
+                    Icon(Icons.search, size: 18, color: Z.ink2),
                     const SizedBox(width: 8),
                     Expanded(
                       child: TextField(
@@ -277,7 +277,7 @@ class _GifTileState extends State<_GifTile> {
               imageUrl: widget.gif.previewUrl,
               fit: BoxFit.cover,
               placeholder: (_, _) => const ShimmerBox(radius: 0),
-              errorWidget: (_, _, _) => const ColoredBox(
+              errorWidget: (_, _, _) => ColoredBox(
                 color: Z.surface2,
                 child: Icon(Icons.gif_box_outlined, color: Z.ink3),
               ),

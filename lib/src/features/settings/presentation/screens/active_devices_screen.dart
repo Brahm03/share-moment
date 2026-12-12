@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
 import 'package:share_moment/src/core/service/device_session_service.dart';
 import 'package:share_moment/src/core/utils/zest_snackbar.dart';
+import 'package:share_moment/widgets/zest_shimmer.dart';
 import 'package:share_moment/widgets/zest_widgets.dart';
 
 class ActiveDevicesScreen extends StatefulWidget {
@@ -141,10 +142,7 @@ class _ActiveDevicesScreenState extends State<ActiveDevicesScreen> {
               ),
               if (snapshot.connectionState == ConnectionState.waiting &&
                   sessions.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.only(top: 64),
-                  child: Center(child: CircularProgressIndicator()),
-                )
+                const ZCardListSkeleton(rows: 3)
               else if (sessions.isEmpty)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 20, 16, 8),
@@ -233,7 +231,7 @@ class _DeviceRow extends StatelessWidget {
             decoration: BoxDecoration(
               color: isCurrent ? Z.primarySoft : Z.surface2,
               shape: BoxShape.circle,
-              border: Border.all(color: Z.ink, width: 1.5),
+              border: Border.all(color: Z.outline, width: 1.5),
             ),
             child: Icon(
               icon,
@@ -258,7 +256,7 @@ class _DeviceRow extends StatelessWidget {
                     ),
                     if (isCurrent) ...[
                       const SizedBox(width: 6),
-                      const ZBadge(
+                      ZBadge(
                         'This device',
                         fill: Z.primarySoft,
                         color: Z.onPrimarySoft,
@@ -294,8 +292,8 @@ class _DeviceRow extends StatelessWidget {
                   )
                 : IconButton(
                     onPressed: onRemove,
-                    icon: const Icon(
-                      Icons.logout_rounded,
+                    icon: Icon(
+                      Icons.delete_outline_rounded,
                       color: Z.danger,
                       size: 22,
                     ),

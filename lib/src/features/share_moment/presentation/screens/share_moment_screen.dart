@@ -425,7 +425,7 @@ class _ShareMomentScreenState extends State<ShareMomentScreen> {
         backgroundColor: Z.surface,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(24),
-          side: const BorderSide(color: Z.ink, width: 2),
+          side: BorderSide(color: Z.outline, width: 2),
         ),
         title: Text(
           'Нужен доступ к $label',
@@ -463,13 +463,13 @@ class _ShareMomentScreenState extends State<ShareMomentScreen> {
       ..showSnackBar(
         SnackBar(
           behavior: SnackBarBehavior.floating,
-          backgroundColor: Z.ink,
+          backgroundColor: Z.inverse,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
           ),
           content: Text(
             message,
-            style: Z.text(13, w: FontWeight.w600, color: Z.onPrimary),
+            style: Z.text(13, w: FontWeight.w600, color: Z.onInverse),
           ),
         ),
       );
@@ -673,12 +673,16 @@ class _AudienceOption extends StatelessWidget {
           color: selected ? Z.primarySoft : Z.surface,
           borderRadius: BorderRadius.circular(18),
           border: Border.all(
-            color: selected ? Z.ink : Z.line,
+            color: selected ? Z.outline : Z.line,
             width: selected ? 2 : 1.5,
           ),
           boxShadow: selected
-              ? const [
-                  BoxShadow(color: Z.ink, offset: Offset(0, 2), blurRadius: 0),
+              ? [
+                  BoxShadow(
+                    color: Z.outline,
+                    offset: Offset(0, 2),
+                    blurRadius: 0,
+                  ),
                 ]
               : null,
         ),
@@ -855,7 +859,7 @@ class _SuggestionChip extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.add_rounded, size: 13, color: Z.primary),
+              Icon(Icons.add_rounded, size: 13, color: Z.primary),
               const SizedBox(width: 4),
               Text(
                 '#$tag',
@@ -895,9 +899,9 @@ class _TagChip extends StatelessWidget {
         decoration: BoxDecoration(
           color: Z.primarySoft,
           borderRadius: BorderRadius.circular(999),
-          border: Border.all(color: Z.ink, width: 1.5),
-          boxShadow: const [
-            BoxShadow(color: Z.ink, offset: Offset(0, 2), blurRadius: 0),
+          border: Border.all(color: Z.outline, width: 1.5),
+          boxShadow: [
+            BoxShadow(color: Z.outline, offset: Offset(0, 2), blurRadius: 0),
           ],
         ),
         child: Row(
@@ -911,7 +915,7 @@ class _TagChip extends StatelessWidget {
             GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: onRemove,
-              child: const Icon(
+              child: Icon(
                 Icons.close_rounded,
                 size: 14,
                 color: Z.onPrimarySoft,
@@ -1114,17 +1118,17 @@ class _EmptyPreview extends StatelessWidget {
                   decoration: BoxDecoration(
                     color: Z.surface,
                     shape: BoxShape.circle,
-                    border: Border.all(color: Z.ink, width: 2),
-                    boxShadow: const [
+                    border: Border.all(color: Z.outline, width: 2),
+                    boxShadow: [
                       BoxShadow(
-                        color: Z.ink,
+                        color: Z.outline,
                         offset: Offset(0, 3),
                         blurRadius: 0,
                       ),
                     ],
                   ),
                   child: picking
-                      ? const Center(
+                      ? Center(
                           child: SizedBox(
                             width: 22,
                             height: 22,
@@ -1134,7 +1138,7 @@ class _EmptyPreview extends StatelessWidget {
                             ),
                           ),
                         )
-                      : const Icon(
+                      : Icon(
                           Icons.add_a_photo_rounded,
                           size: 30,
                           color: Z.ink,
@@ -1352,7 +1356,7 @@ class _MusicThumbFallback extends StatelessWidget {
   Widget build(BuildContext context) {
     return DecoratedBox(
       decoration: BoxDecoration(gradient: Z.artGradient(3)),
-      child: const Center(
+      child: Center(
         child: Icon(Icons.music_note_rounded, size: 18, color: Z.artInk),
       ),
     );
@@ -1416,7 +1420,7 @@ class _ThumbTile extends StatelessWidget {
               decoration: BoxDecoration(
                 color: Z.surface2,
                 borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: Z.ink, width: 2),
+                border: Border.all(color: Z.outline, width: 2),
               ),
               child: thumb != null
                   ? Image.memory(
@@ -1424,7 +1428,7 @@ class _ThumbTile extends StatelessWidget {
                       fit: BoxFit.cover,
                       gaplessPlayback: true,
                     )
-                  : const Icon(Icons.image_outlined, color: Z.artInk),
+                  : Icon(Icons.image_outlined, color: Z.artInk),
             ),
           ),
           Positioned(
@@ -1437,14 +1441,14 @@ class _ThumbTile extends StatelessWidget {
                 width: 22,
                 height: 22,
                 decoration: BoxDecoration(
-                  color: Z.ink,
+                  color: Z.inverse,
                   shape: BoxShape.circle,
                   border: Border.all(color: Z.surface, width: 1.5),
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.close_rounded,
                   size: 13,
-                  color: Colors.white,
+                  color: Z.onInverse,
                 ),
               ),
             ),
@@ -1472,10 +1476,10 @@ class _AddTile extends StatelessWidget {
         decoration: BoxDecoration(
           color: Z.primarySoft,
           borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: Z.ink, width: 2),
+          border: Border.all(color: Z.outline, width: 2),
         ),
         child: picking
-            ? const Center(
+            ? Center(
                 child: SizedBox(
                   width: 20,
                   height: 20,
@@ -1485,7 +1489,7 @@ class _AddTile extends StatelessWidget {
                   ),
                 ),
               )
-            : const Icon(Icons.add_rounded, size: 28, color: Z.onPrimarySoft),
+            : Icon(Icons.add_rounded, size: 28, color: Z.onPrimarySoft),
       ),
     );
   }

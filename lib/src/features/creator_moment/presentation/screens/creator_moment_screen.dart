@@ -37,7 +37,7 @@ class _CreatorMomentScreenState extends State<CreatorMomentScreen> {
                     height: 120,
                     child: Container(
                       decoration: BoxDecoration(gradient: Z.artGradient(1)),
-                      child: const Stack(
+                      child: Stack(
                         children: [
                           Center(child: Icon(Icons.landscape_outlined, size: 34, color: Z.artInk)),
                           Positioned(
@@ -55,7 +55,7 @@ class _CreatorMomentScreenState extends State<CreatorMomentScreen> {
                       ),
                     ),
                   ),
-                  Container(height: 2, color: Z.ink),
+                  Container(height: 2, color: Z.outline),
                   Padding(
                     padding: const EdgeInsets.all(14),
                     child: Column(
@@ -63,10 +63,10 @@ class _CreatorMomentScreenState extends State<CreatorMomentScreen> {
                       children: [
                         Text('Maya Lin', style: Z.display(30)),
                         const SizedBox(height: 8),
-                        const ZBadge('@mayalin · Setlog Creator',
+                        ZBadge('@mayalin · Setlog Creator',
                             fill: Z.primarySoft, color: Z.onPrimarySoft, size: 11.5),
                         const SizedBox(height: 12),
-                        const Row(
+                        Row(
                           children: [
                             Expanded(child: _Stat('12.4K', 'followers', Z.primarySoft, Z.onPrimarySoft)),
                             SizedBox(width: 8),
@@ -96,9 +96,9 @@ class _CreatorMomentScreenState extends State<CreatorMomentScreen> {
                     decoration: BoxDecoration(
                       color: Z.surface,
                       shape: BoxShape.circle,
-                      border: Border.all(color: Z.ink, width: 2),
+                      border: Border.all(color: Z.outline, width: 2),
                     ),
-                    child: const Icon(Icons.play_arrow_rounded, size: 30, color: Z.ink),
+                    child: Icon(Icons.play_arrow_rounded, size: 30, color: Z.ink),
                   ),
                   const SizedBox(height: 16),
                   SliderTheme(

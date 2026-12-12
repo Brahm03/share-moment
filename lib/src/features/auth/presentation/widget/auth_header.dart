@@ -19,7 +19,7 @@ class AuthHeader extends StatelessWidget {
       child: Stack(
         alignment: Alignment.center,
         children: [
-          const Positioned(
+          Positioned(
             left: 6,
             top: 14,
             child: Icon(Icons.star_rounded, size: 46, color: Z.secondary),
@@ -30,20 +30,20 @@ class AuthHeader extends StatelessWidget {
             child: Container(
               width: 26,
               height: 26,
-              decoration: const BoxDecoration(
+              decoration: BoxDecoration(
                 color: Z.tertiary,
                 shape: BoxShape.circle,
               ),
             ),
           ),
-          const Positioned(
+          Positioned(
             right: 70,
             top: 78,
             child: Icon(Icons.auto_awesome, size: 22, color: Z.primary),
           ),
           Positioned(
             top: 26,
-            child: Transform.rotate(angle: -0.12, child: const ZMark(size: 76)),
+            child: const ZLogo(size: 86, rotation: -0.09, lip: 5),
           ),
           Positioned(
             bottom: 10,

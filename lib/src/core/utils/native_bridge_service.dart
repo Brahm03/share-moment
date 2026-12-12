@@ -11,8 +11,11 @@ class NativeBridgeService {
     int followers,
     int following,
     int uploads,
-    int totalViews,
-  ) async {
+    int totalViews, {
+    String? photoUrl,
+    String? bannerUrl,
+    String? bannerColor,
+  }) async {
     try {
       final String result = await _channel.invokeMethod(
         'getGreeting',
@@ -22,6 +25,9 @@ class NativeBridgeService {
           'following': following,
           'uploads': uploads,
           'totalViews': totalViews,
+          'photoUrl': photoUrl ?? '',
+          'bannerUrl': bannerUrl ?? '',
+          'bannerColor': bannerColor ?? '',
         },
       );
       return result;

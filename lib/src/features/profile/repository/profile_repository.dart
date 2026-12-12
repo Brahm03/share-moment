@@ -72,6 +72,8 @@ class ProfileData {
     this.displayName = '',
     this.email,
     this.photoUrl,
+    this.bannerUrl,
+    this.bannerColor,
     this.handle = '@setlog',
     this.bio = 'Setlog Creator',
     this.uploads = 0,
@@ -89,6 +91,8 @@ class ProfileData {
   final String displayName;
   final String? email;
   final String? photoUrl;
+  final String? bannerUrl;
+  final String? bannerColor;
   final String handle;
   final String bio;
   final int uploads;
@@ -106,6 +110,8 @@ class ProfileData {
     String? displayName,
     String? email,
     String? photoUrl,
+    String? bannerUrl,
+    String? bannerColor,
     String? handle,
     String? bio,
     int? uploads,
@@ -123,6 +129,8 @@ class ProfileData {
       displayName: displayName ?? this.displayName,
       email: email ?? this.email,
       photoUrl: photoUrl ?? this.photoUrl,
+      bannerUrl: bannerUrl ?? this.bannerUrl,
+      bannerColor: bannerColor ?? this.bannerColor,
       handle: handle ?? this.handle,
       bio: bio ?? this.bio,
       uploads: uploads ?? this.uploads,
@@ -146,6 +154,8 @@ class ProfileData {
       displayName: user.displayName,
       email: user.email.isEmpty ? null : user.email,
       photoUrl: user.photoUrl,
+      bannerUrl: user.bannerUrl,
+      bannerColor: user.bannerColor,
       handle: user.handle,
       bio: user.bio,
       uploads: user.momentsCount,
@@ -175,6 +185,19 @@ abstract interface class ProfileRepository {
     required String displayName,
     required String bio,
   });
+
+  /// Сохраняет новый публичный URL аватара в Firestore (`users/{uid}`).
+  Future<void> updatePhotoUrl(String photoUrl);
+
+  /// Сохраняет новый публичный URL обложки (баннера) в Firestore
+  /// (`users/{uid}`).
+  Future<void> updateBannerUrl(String bannerUrl);
+
+  /// Сохраняет цвет обложки (`#RRGGBB`) и сбрасывает фото обложки.
+  Future<void> updateBannerColor(String bannerColor);
+
+  /// Полностью сбрасывает обложку (фото и цвет) к фирменному виду.
+  Future<void> clearBanner();
 }
 
 class ProfileRepositoryImpl implements ProfileRepository {
@@ -229,5 +252,43 @@ class ProfileRepositoryImpl implements ProfileRepository {
       displayName: displayName,
       bio: bio,
     );
+  }
+
+  @override
+  Future<void> updatePhotoUrl(String photoUrl) async {
+    final user = _auth.currentUser;
+    if (user == null) return;
+
+    await _firestoreService.updatePhotoUrl(uid: user.uid, photoUrl: photoUrl);
+  }
+
+  @override
+  Future<void> updateBannerUrl(String bannerUrl) async {
+    final user = _auth.currentUser;
+    if (user == null) return;
+
+    await _firestoreService.updateBannerUrl(
+      uid: user.uid,
+      bannerUrl: bannerUrl,
+    );
+  }
+
+  @override
+  Future<void> updateBannerColor(String bannerColor) async {
+    final user = _auth.currentUser;
+    if (user == null) return;
+
+    await _firestoreService.updateBannerColor(
+      uid: user.uid,
+      bannerColor: bannerColor,
+    );
+  }
+
+  @override
+  Future<void> clearBanner() async {
+    final user = _auth.currentUser;
+    if (user == null) return;
+
+    await _firestoreService.clearBanner(uid: user.uid);
   }
 }

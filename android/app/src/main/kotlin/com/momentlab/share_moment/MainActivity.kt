@@ -24,18 +24,28 @@ class MainActivity : FlutterActivity() {
                     val following = call.argument<Any>("following")?.toString() ?: "0"
                     val uploads = call.argument<Any>("uploads")?.toString() ?: "0"
                     val totalViews = call.argument<Any>("totalViews")?.toString() ?: "0"
+                    val photoUrl = call.argument<String>("photoUrl") ?: ""
+                    val bannerUrl = call.argument<String>("bannerUrl") ?: ""
+                    val bannerColor = call.argument<String>("bannerColor") ?: ""
 
-                    val prefs = getSharedPreferences("ProfileWidgetPrefs", Context.MODE_PRIVATE)
+                    // Save data so the home screen widgets can access it anytime
+                    val prefs = getSharedPreferences(ProfileWidgetHelper.PREFS_NAME, Context.MODE_PRIVATE)
                     prefs.edit().apply {
                         putString("displayname", displayname)
                         putString("followers", followers)
                         putString("following", following)
                         putString("uploads", uploads)
                         putString("totalViews", totalViews)
+                        putString("photoUrl", photoUrl)
+                        putString("bannerUrl", bannerUrl)
+                        putString("bannerColor", bannerColor)
                         apply()
                     }
 
-                    updateWidget(ProfileWidgetProvider::class.java)
+                    // Tell Android to redraw all active instances of both profile widgets
+                    refreshWidgets(ProfileWidgetProvider::class.java)
+                    refreshWidgets(IosProfileWidgetProvider::class.java)
+
                     result.success("Widget updated for $displayname")
                 }
 
@@ -63,7 +73,7 @@ class MainActivity : FlutterActivity() {
                         apply()
                     }
 
-                    updateWidget(NotificationsWidgetProvider::class.java)
+                    refreshWidgets(NotificationsWidgetProvider::class.java)
                     result.success("Notifications widget updated")
                 }
 
@@ -72,7 +82,7 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    private fun <T> updateWidget(providerClass: Class<T>) {
+    private fun refreshWidgets(providerClass: Class<*>) {
         val intent = Intent(this, providerClass).apply {
             action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
             val ids = AppWidgetManager.getInstance(application)
