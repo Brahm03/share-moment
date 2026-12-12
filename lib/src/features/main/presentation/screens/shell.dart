@@ -197,7 +197,7 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
     // Высота, которую занимает плавающий док снизу: системный safe-area +
     // нижний отступ + сам док + небольшой зазор. Контент таб-экранов
     // резервирует её, чтобы последний элемент не прятался за доком.
-    final safeBottom = MediaQuery.of(context).padding.bottom;
+    final safeBottom = MediaQuery.paddingOf(context).bottom;
     final dockInset = safeBottom + 10 + ZDock.height + 12;
 
     final content = ZDockInset(

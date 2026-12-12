@@ -11,7 +11,7 @@ import 'package:share_moment/src/core/service/deezer_service.dart';
 import 'package:share_moment/src/core/service/device_session_service.dart';
 import 'package:share_moment/src/core/service/push_notification_service.dart';
 import 'package:share_moment/src/core/service/user_firestore_service.dart';
-import 'package:share_moment/src/core/utils/native_bridge_service.dart';
+import 'package:share_moment/src/core/utils/zest_snackbar.dart';
 import 'package:share_moment/src/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:share_moment/src/features/auth/presentation/screens/splash_screen.dart';
 import 'package:share_moment/src/features/auth/repository/auth_repository.dart';
@@ -33,13 +33,23 @@ Future<void> main() async {
   runApp(MainApp(pushNotificationService: pushNotificationService));
 }
 
-class MainApp extends StatelessWidget {
+class MainApp extends StatefulWidget {
   const MainApp({super.key, required this.pushNotificationService});
 
   final PushNotificationService pushNotificationService;
 
   @override
+  State<MainApp> createState() => _MainAppState();
+}
+
+class _MainAppState extends State<MainApp> {
+  final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
+  bool _revokedSignOutPending = false;
+
+  @override
   Widget build(BuildContext context) {
+    final pushNotificationService = widget.pushNotificationService;
+
     return MultiRepositoryProvider(
       providers: [
         RepositoryProvider<PushNotificationService>.value(
@@ -47,6 +57,7 @@ class MainApp extends StatelessWidget {
         ),
         RepositoryProvider<DeviceSessionService>(
           create: (_) => DeviceSessionService(),
+          dispose: (service) => service.reset(),
         ),
         RepositoryProvider<NotificationRepository>(
           create: (_) => NotificationRepository(),
@@ -55,7 +66,11 @@ class MainApp extends StatelessWidget {
           create: (_) => UserFirestoreService(),
         ),
         RepositoryProvider<AuthRepository>(
-          create: (_) => AuthRepositoryImpl(authService: AuthService()),
+          create: (context) => AuthRepositoryImpl(
+            authService: AuthService(
+              deviceSessionService: context.read<DeviceSessionService>(),
+            ),
+          ),
         ),
         RepositoryProvider<SettingsRepository>(
           create: (_) => SettingsRepositoryImpl(),
@@ -103,10 +118,17 @@ class MainApp extends StatelessWidget {
         child: BlocListener<AuthBloc, AuthState>(
           listener: (context, state) {
             if (state is AuthAuthenticated) {
+              final authBloc = context.read<AuthBloc>();
               pushNotificationService.bindUser(state.user.uid);
               unawaited(
-                context.read<DeviceSessionService>().registerLoginSession(
+                context.read<DeviceSessionService>().registerAndMonitorSession(
                   state.user,
+                  onRevoked: () {
+                    _revokedSignOutPending = true;
+                    if (!authBloc.isClosed) {
+                      authBloc.add(const AuthSignOutRequested());
+                    }
+                  },
                 ),
               );
               context.read<ProfileBloc>().add(
@@ -115,86 +137,38 @@ class MainApp extends StatelessWidget {
               context.read<SettingsBloc>().add(
                 SettingsStarted(user: state.user),
               );
+            } else if (state is AuthLoading) {
+              pushNotificationService.unbindUser();
+              unawaited(context.read<DeviceSessionService>().stopMonitoring());
             } else if (state is AuthUnauthenticated) {
               pushNotificationService.unbindUser();
               context.read<DeviceSessionService>().reset();
               context.read<ProfileBloc>().add(const ProfileCleared());
               context.read<SettingsBloc>().add(const SettingsCleared());
+
+              _navigatorKey.currentState?.popUntil((route) => route.isFirst);
+              if (_revokedSignOutPending) {
+                _revokedSignOutPending = false;
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  final navCtx = _navigatorKey.currentContext;
+                  if (navCtx != null && navCtx.mounted) {
+                    ZSnackBar.warning(
+                      navCtx,
+                      'Bu qurilmadagi sessiya boshqa qurilmadan yakunlandi.',
+                      title: 'Sessiya yakunlandi',
+                    );
+                  }
+                });
+              }
             }
           },
-          child: const _AppRoot(),
+          child: MaterialApp(
+            navigatorKey: _navigatorKey,
+            debugShowCheckedModeBanner: false,
+            theme: Z.theme(),
+            home: const AuthGate(),
+          ),
         ),
-      ),
-    );
-  }
-}
-
-/// Корень приложения: держит статическую палитру [Z] в синхроне с выбранным
-/// режимом темы и отдаёт MaterialApp светлую/тёмную тему.
-///
-/// Палитра Z — глобальная, поэтому её яркость выставляется здесь до сборки
-/// дерева. Смена режима (или системной яркости) пересобирает этот виджет, а
-/// вместе с ним и вкладки [Shell], которые явно подписаны на режим темы.
-class _AppRoot extends StatefulWidget {
-  const _AppRoot();
-
-  @override
-  State<_AppRoot> createState() => _AppRootState();
-}
-
-class _AppRootState extends State<_AppRoot> with WidgetsBindingObserver {
-  Brightness _platform = Brightness.light;
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addObserver(this);
-    _platform = WidgetsBinding.instance.platformDispatcher.platformBrightness;
-  }
-
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    super.dispose();
-  }
-
-  @override
-  void didChangePlatformBrightness() {
-    setState(() {
-      _platform = WidgetsBinding.instance.platformDispatcher.platformBrightness;
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final mode = context.select<SettingsBloc, AppThemeMode>(
-      (bloc) => bloc.state.data.themeMode,
-    );
-    // Стиль логотипа, выбранный в настройках, раздаём вниз через scope, чтобы
-    // ZLogo менялся по всему приложению из одного места.
-    final logoStyle = context.select<SettingsBloc, ZLogoStyle>(
-      (bloc) => bloc.state.data.logoStyle,
-    );
-    final resolved = switch (mode) {
-      AppThemeMode.light => Brightness.light,
-      AppThemeMode.dark => Brightness.dark,
-      AppThemeMode.system => _platform,
-    };
-    // Синхронизируем глобальную палитру до сборки дерева ниже.
-    Z.brightness = resolved;
-
-    return ZLogoStyleScope(
-      style: logoStyle,
-      child: MaterialApp(
-        debugShowCheckedModeBanner: false,
-        theme: Z.lightTheme(),
-        darkTheme: Z.darkTheme(),
-        themeMode: switch (mode) {
-          AppThemeMode.light => ThemeMode.light,
-          AppThemeMode.dark => ThemeMode.dark,
-          AppThemeMode.system => ThemeMode.system,
-        },
-        home: const SplashScreen(),
       ),
     );
   }

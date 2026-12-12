@@ -55,6 +55,7 @@
                 <data android:scheme="@string/fb_login_protocol_scheme" />
             </intent-filter>
         </activity>
+
         <!-- Виджет №1 — нативный стиль -->
         <receiver
             android:name=".ProfileWidgetProvider"
@@ -81,6 +82,18 @@
                 android:resource="@xml/ios_profile_widget_info" />
         </receiver>
 
+        <!-- Виджет №3 — уведомления -->
+        <receiver
+            android:name=".NotificationsWidgetProvider"
+            android:exported="true"
+            android:label="Setlog Notifications">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/notifications_widget_info" />
+        </receiver>
 
         <!-- Отключаем Impeller (Skia/OpenGLES-рендер). На Android-эмуляторах и
              части устройств с GLES-бэкендом Impeller падает с SIGSEGV в

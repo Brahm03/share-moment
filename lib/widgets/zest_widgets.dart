@@ -923,17 +923,18 @@ class ZDock extends StatelessWidget {
   /// Насколько кнопка «+» выступает над доком.
   static const double _composeLift = 26;
 
-  /// Полная высота дока вместе с выступающей кнопкой «+» (без учёта внешних
-  /// отступов и системного safe-area). Используется, чтобы зарезервировать
-  /// место под доком на экранах внутри shell.
-  static const double height = _barHeight + _barPadding * 2 + _composeLift;
+  /// Полная высота дока вместе с выступающей кнопкой «+» (без внешних
+  /// отступов). Экраны под доком используют её, чтобы зарезервировать место
+  /// и не уходить под плавающую навигацию.
+  static const double occupiedHeight =
+      _barHeight + _barPadding * 2 + _composeLift;
 
   @override
   Widget build(BuildContext context) {
     return SizedBox(
       // Док выше своей таблетки, чтобы выступающая кнопка «+» оставалась
       // внутри границ и продолжала ловить нажатия.
-      height: height,
+      height: occupiedHeight,
       child: Stack(
         children: [
           Positioned(

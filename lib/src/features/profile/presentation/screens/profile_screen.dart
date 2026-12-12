@@ -12,7 +12,7 @@ import 'package:share_moment/src/features/auth/presentation/extensions/auth_user
 import 'package:share_moment/src/features/moment/model/moment_post.dart';
 import 'package:share_moment/src/features/moment/repository/moment_repository.dart';
 import 'package:share_moment/src/features/moment_view/presentation/screens/moment_post_detail_screen.dart';
-import 'package:share_moment/src/features/notification/presentation/screens/notifications_screen.dart';
+import 'package:share_moment/src/features/notification/presentation/widgets/notification_bell_button.dart';
 import 'package:share_moment/src/features/profile/presentation/bloc/profile_bloc.dart';
 import 'package:share_moment/src/features/profile/presentation/screens/follow_list_screen.dart';
 import 'package:share_moment/src/features/profile/presentation/widget/profile_widgets.dart';
@@ -163,7 +163,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
       }
     } on PlatformException catch (e) {
       if (mounted) {
-        ZSnackBar.error(context, 'Не удалось получить фото: ${e.message ?? e.code}');
+        ZSnackBar.error(
+          context,
+          'Не удалось получить фото: ${e.message ?? e.code}',
+        );
       }
     } catch (e) {
       if (mounted) {
@@ -326,15 +329,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   icon: Icons.search_rounded,
                   tooltip: 'Поиск',
                 ),
-                ProfileAppBarBadge(
-                  icon: Icons.notifications_none_rounded,
-                  tooltip: 'Уведомления',
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => const NotificationsScreen(),
-                    ),
-                  ),
-                ),
+                const NotificationBellButton(),
                 ProfileAppBarBadge(
                   icon: Icons.edit_outlined,
                   tooltip: 'Редактировать',

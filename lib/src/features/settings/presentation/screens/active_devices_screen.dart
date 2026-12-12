@@ -62,22 +62,59 @@ class _ActiveDevicesScreenState extends State<ActiveDevicesScreen> {
     return '${dt.day.toString().padLeft(2, '0')}.${dt.month.toString().padLeft(2, '0')}.${dt.year}';
   }
 
-  Future<void> _removeSession(String uid, DeviceSession session) async {
+  Future<void> _revokeSession(String uid, DeviceSession session) async {
     if (_removingIds.contains(session.deviceId)) return;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: Z.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(24),
+          side: const BorderSide(color: Z.ink, width: 2),
+        ),
+        title: Text(
+          'Qurilmani chiqarib yuborish?',
+          style: Z.text(16, w: FontWeight.w800),
+        ),
+        content: Text(
+          '${session.deviceName} qurilmasidagi hisobingizdan avtomatik chiqib ketiladi.',
+          style: Z.text(13.5, color: Z.ink2, height: 1.4),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(
+              'Bekor qilish',
+              style: Z.text(13.5, w: FontWeight.w700, color: Z.ink2),
+            ),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(
+              'Chiqarish',
+              style: Z.text(13.5, w: FontWeight.w800, color: Z.danger),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
     setState(() => _removingIds.add(session.deviceId));
 
     try {
       await context
           .read<DeviceSessionService>()
-          .removeSession(uid, session.deviceId);
+          .revokeSession(uid, session.deviceId);
       if (!mounted) return;
       ZSnackBar.success(
         context,
-        '${session.deviceName} sessiyasi o‘chirildi',
+        '${session.deviceName} hisobdan chiqarildi',
       );
     } catch (e) {
       if (!mounted) return;
-      ZSnackBar.error(context, 'Sessiyani o‘chirib bo‘lmadi: $e');
+      ZSnackBar.error(context, 'Sessiyani yakunlab bo‘lmadi: $e');
     } finally {
       if (mounted) {
         setState(() => _removingIds.remove(session.deviceId));
@@ -127,7 +164,7 @@ class _ActiveDevicesScreenState extends State<ActiveDevicesScreen> {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(22, 4, 22, 10),
                   child: Text(
-                    'Hisobingizga kirilgan barcha qurilmalar ro‘yxati. Notanish qurilmani ko‘rsangiz, ro‘yxatdan olib tashlang.',
+                    'Hisobingizga kirilgan barcha qurilmalar ro‘yxati. Notanish qurilmani chiqarib yuborsangiz, u avtomatik hisobdan chiqadi.',
                     style: Z.text(12.5, w: FontWeight.w600, color: Z.ink2),
                   ),
                 ),
@@ -149,7 +186,7 @@ class _ActiveDevicesScreenState extends State<ActiveDevicesScreen> {
                                 sessions[i].deviceId == _currentDeviceId,
                             isRemoving:
                                 _removingIds.contains(sessions[i].deviceId),
-                            onRemove: () => _removeSession(uid, sessions[i]),
+                            onRemove: () => _revokeSession(uid, sessions[i]),
                           ),
                         ],
                       ],
@@ -260,7 +297,7 @@ class _DeviceRow extends StatelessWidget {
                       color: Z.danger,
                       size: 22,
                     ),
-                    tooltip: 'Remove session',
+                    tooltip: 'Log out device',
                   ),
           ],
         ],
