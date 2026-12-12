@@ -53,7 +53,7 @@ class CommentTile extends StatelessWidget {
                 const SizedBox(height: 4),
                 Row(
                   children: [
-                    const Icon(Icons.favorite_border, size: 13, color: Z.ink3),
+                    Icon(Icons.favorite_border, size: 13, color: Z.ink3),
                     const SizedBox(width: 4),
                     Text(
                       '$likes',
@@ -92,7 +92,7 @@ class CommentInput extends StatelessWidget {
             decoration: BoxDecoration(
               color: Z.surface,
               borderRadius: BorderRadius.circular(999),
-              border: Border.all(color: Z.ink, width: 2),
+              border: Border.all(color: Z.outline, width: 2),
             ),
             child: TextField(
               style: Z.text(12.5, w: FontWeight.w600),

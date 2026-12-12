@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Zest-плитка Uploads: primarySoft + обводка ink 2dp и «лип» 3dp. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:top="3dp">
+        <shape android:shape="rectangle">
+            <solid android:color="#162137" />
+            <corners android:radius="18dp" />
+        </shape>
+    </item>
+    <item android:bottom="3dp">
+        <shape android:shape="rectangle">
+            <solid android:color="#DDE9FF" />
+            <corners android:radius="18dp" />
+            <stroke
+                android:width="2dp"
+                android:color="#162137" />
+        </shape>
+    </item>
+</layer-list>

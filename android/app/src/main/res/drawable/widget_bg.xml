@@ -1,6 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
-<shape xmlns:android="http://schemas.android.com/apk/res/android">
-    <solid android:color="#FFFFFF" />
-    <corners android:radius="22dp" />
-    <stroke android:width="2dp" android:color="#0F172A" />
-</shape>
+<!-- Zest-карточка: поверхность + чернильная обводка 2dp и «лип» (тень) снизу. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:top="4dp">
+        <shape android:shape="rectangle">
+            <solid android:color="#162137" />
+            <corners android:radius="24dp" />
+        </shape>
+    </item>
+    <item android:bottom="4dp">
+        <shape android:shape="rectangle">
+            <solid android:color="#FDFEFF" />
+            <corners android:radius="24dp" />
+            <stroke
+                android:width="2dp"
+                android:color="#162137" />
+        </shape>
+    </item>
+</layer-list>

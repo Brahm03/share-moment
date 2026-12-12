@@ -19,7 +19,7 @@ class AuthGate extends StatelessWidget {
         return switch (state) {
           AuthAuthenticated() => const Shell(),
           AuthUnauthenticated() => const SignInScreen(),
-          _ => const Scaffold(
+          _ => Scaffold(
               backgroundColor: Z.bg,
               body: Center(child: CircularProgressIndicator()),
             ),

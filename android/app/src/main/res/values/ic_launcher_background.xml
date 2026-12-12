@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Фон adaptive-иконки. Виден только по краям маски; основной рисунок
+         лежит в слое foreground (@mipmap/ic_launcher_foreground). -->
+    <color name="ic_launcher_background">#1E5BF0</color>
+</resources>

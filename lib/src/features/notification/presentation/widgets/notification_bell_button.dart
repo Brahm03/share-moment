@@ -70,7 +70,7 @@ class NotificationBellButton extends StatelessWidget {
                     decoration: BoxDecoration(
                       color: Z.danger,
                       borderRadius: BorderRadius.circular(999),
-                      border: Border.all(color: Z.ink, width: 1.5),
+                      border: Border.all(color: Z.outline, width: 1.5),
                     ),
                     alignment: Alignment.center,
                     child: Text(

@@ -16,7 +16,7 @@ class AuthDivider extends StatelessWidget {
           decoration: BoxDecoration(
             color: Z.secondary,
             borderRadius: BorderRadius.circular(999),
-            border: Border.all(color: Z.ink, width: 1.5),
+            border: Border.all(color: Z.outline, width: 1.5),
           ),
           child: Text(
             'or',

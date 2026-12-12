@@ -137,7 +137,7 @@ Future<T?> _showZestSheet<T>(
                   width: 42,
                   height: 5,
                   decoration: BoxDecoration(
-                    color: Z.ink,
+                    color: Z.outline,
                     borderRadius: BorderRadius.circular(99),
                   ),
                 ),
@@ -148,6 +148,72 @@ Future<T?> _showZestSheet<T>(
           ),
         ),
       ),
+    ),
+  );
+}
+
+/// Выбор оформления: системное, светлое или тёмное.
+Future<void> showThemeModeSheet(
+  BuildContext context, {
+  required AppThemeMode current,
+  required ValueChanged<AppThemeMode> onSelected,
+}) {
+  return _showZestSheet<void>(
+    context,
+    builder: (ctx) => Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Appearance', style: Z.display(24)),
+        const SizedBox(height: 4),
+        Text(
+          'Choose how the app looks on this device',
+          style: Z.text(12.5, w: FontWeight.w600, color: Z.ink2),
+        ),
+        const SizedBox(height: 16),
+        for (final mode in AppThemeMode.values) ...[
+          Builder(
+            builder: (_) {
+              final selected = mode == current;
+              return ZBlock(
+                radius: 18,
+                lip: 3,
+                fill: selected ? Z.primary : Z.bg,
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  onSelected(mode);
+                },
+                child: Row(
+                  children: [
+                    Icon(
+                      selected
+                          ? Icons.check_circle_rounded
+                          : Icons.radio_button_unchecked,
+                      size: 20,
+                      color: selected ? Z.onPrimary : Z.ink2,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        mode.label,
+                        style: Z.text(
+                          14,
+                          w: FontWeight.w800,
+                          color: selected ? Z.onPrimary : Z.ink,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+          const SizedBox(height: 10),
+        ],
+        const SizedBox(height: 4),
+        ZButton(label: 'Cancel', onTap: () => Navigator.pop(ctx)),
+      ],
     ),
   );
 }
@@ -204,7 +270,7 @@ Future<void> showVideoQualitySheet(
                       ),
                     ),
                     if (selected)
-                      const ZBadge(
+                      ZBadge(
                         'Active',
                         fill: Z.primarySoft,
                         color: Z.onPrimarySoft,
@@ -226,6 +292,88 @@ Future<void> showVideoQualitySheet(
     ),
   );
 }
+/// Выбор стиля фирменного логотипа — с живым превью каждого варианта.
+Future<void> showLogoStyleSheet(
+  BuildContext context, {
+  required ZLogoStyle current,
+  required ValueChanged<ZLogoStyle> onSelected,
+}) {
+  return _showZestSheet<void>(
+    context,
+    builder: (ctx) => Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('App Logo', style: Z.display(24)),
+        const SizedBox(height: 4),
+        Text(
+          'Choose the logo style shown across the app',
+          style: Z.text(12.5, w: FontWeight.w600, color: Z.ink2),
+        ),
+        const SizedBox(height: 16),
+        for (final style in ZLogoStyle.values) ...[
+          Builder(
+            builder: (_) {
+              final selected = style == current;
+              return ZBlock(
+                radius: 18,
+                lip: 3,
+                fill: selected ? Z.primary : Z.bg,
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  onSelected(style);
+                },
+                child: Row(
+                  children: [
+                    ZLogo(size: 46, lip: 2, style: style),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            style.label,
+                            style: Z.text(
+                              14,
+                              w: FontWeight.w800,
+                              color: selected ? Z.onPrimary : Z.ink,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            style.description,
+                            style: Z.text(
+                              11,
+                              w: FontWeight.w600,
+                              color: selected ? Z.onPrimary : Z.ink2,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Icon(
+                      selected
+                          ? Icons.check_circle_rounded
+                          : Icons.radio_button_unchecked,
+                      size: 20,
+                      color: selected ? Z.onPrimary : Z.ink2,
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+          const SizedBox(height: 10),
+        ],
+        const SizedBox(height: 4),
+        ZButton(label: 'Cancel', onTap: () => Navigator.pop(ctx)),
+      ],
+    ),
+  );
+}
+
 Future<bool?> showSignOutSheet(
   BuildContext context, {
   required String handle,
@@ -244,7 +392,7 @@ Future<bool?> showSignOutSheet(
               decoration: BoxDecoration(
                 color: Z.danger,
                 borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: Z.ink, width: 2.2),
+                border: Border.all(color: Z.outline, width: 2.2),
               ),
               child: const Icon(
                 Icons.logout_rounded,
