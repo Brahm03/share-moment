@@ -1,15 +1,18 @@
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
-import 'package:share_moment/src/core/utils/native_bridge_service.dart';
 import 'package:share_moment/src/core/utils/zest_snackbar.dart';
 import 'package:share_moment/src/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:share_moment/src/features/auth/presentation/extensions/auth_user_x.dart';
 import 'package:share_moment/src/features/moment/model/moment_post.dart';
 import 'package:share_moment/src/features/moment/repository/moment_repository.dart';
 import 'package:share_moment/src/features/moment_view/presentation/screens/moment_post_detail_screen.dart';
-import 'package:share_moment/src/features/notification/presentation/screens/notifications_screen.dart';
+import 'package:share_moment/src/features/notification/presentation/widgets/notification_bell_button.dart';
 import 'package:share_moment/src/features/profile/presentation/bloc/profile_bloc.dart';
 import 'package:share_moment/src/features/profile/presentation/screens/follow_list_screen.dart';
 import 'package:share_moment/src/features/profile/presentation/widget/profile_widgets.dart';
@@ -18,8 +21,177 @@ import 'package:share_moment/src/features/profile/repository/profile_repository.
 import 'package:share_moment/src/features/share_moment/presentation/screens/share_moment_screen.dart';
 import 'package:share_moment/widgets/zest_widgets.dart';
 
-class ProfileScreen extends StatelessWidget {
-  const ProfileScreen({super.key});
+class ProfileScreen extends StatefulWidget {
+  const ProfileScreen({super.key, this.refreshSignal});
+
+  /// Внешний сигнал (повторный тап по вкладке «Profile»): обновить данные
+  /// профиля и прокрутить страницу вверх.
+  final Listenable? refreshSignal;
+
+  @override
+  State<ProfileScreen> createState() => _ProfileScreenState();
+}
+
+class _ProfileScreenState extends State<ProfileScreen> {
+  /// Высота видимой части баннера (фото/градиента). При скролле вверх он
+  /// сворачивается в компактный закреплённый AppBar.
+  static const double _bannerHeight = 200;
+
+  /// Полная высота AppBar: баннер плюс половина аватара, чтобы аватар
+  /// наполовину перекрывал нижнюю границу баннера, оставаясь внутри шапки
+  /// (иначе верхнюю половину аватара перекрывает сам баннер при отрисовке).
+  static const double _expandedHeight = _bannerHeight + kProfileAvatarSize / 2;
+
+  final ScrollController _scroll = ScrollController();
+
+  /// true, когда баннер уже свернулся в компактный AppBar.
+  final ValueNotifier<bool> _collapsed = ValueNotifier<bool>(false);
+
+  /// Прогресс сворачивания баннера: 0 — развёрнут, 1 — компактный AppBar.
+  /// Управляет плавным исчезновением аватара при скролле вверх.
+  final ValueNotifier<double> _collapseProgress = ValueNotifier<double>(0);
+
+  @override
+  void initState() {
+    super.initState();
+    widget.refreshSignal?.addListener(_onRefreshSignal);
+    _scroll.addListener(_onScroll);
+  }
+
+  @override
+  void dispose() {
+    widget.refreshSignal?.removeListener(_onRefreshSignal);
+    _scroll.removeListener(_onScroll);
+    _scroll.dispose();
+    _collapsed.dispose();
+    _collapseProgress.dispose();
+    super.dispose();
+  }
+
+  void _onScroll() {
+    if (!_scroll.hasClients) return;
+    final topInset = MediaQuery.maybeOf(context)?.padding.top ?? 0;
+    final collapseRange = _expandedHeight - kToolbarHeight - topInset;
+    final progress = collapseRange <= 0
+        ? 1.0
+        : (_scroll.offset / collapseRange).clamp(0.0, 1.0);
+    _collapseProgress.value = progress;
+
+    final isCollapsed = progress > 0.95;
+    if (isCollapsed != _collapsed.value) {
+      _collapsed.value = isCollapsed;
+    }
+  }
+
+  void _onRefreshSignal() {
+    if (!mounted) return;
+    if (_scroll.hasClients) {
+      _scroll.animateTo(
+        0,
+        duration: const Duration(milliseconds: 280),
+        curve: Curves.easeOutCubic,
+      );
+    }
+    context.read<ProfileBloc>().add(const ProfileStarted());
+  }
+
+  Future<void> _changeAvatar() => _pickAndUpload(isBanner: false);
+
+  /// Открывает лист настройки обложки: загрузка фото либо выбор сплошного
+  /// цвета. Значение уходит в Firestore и в нативный виджет.
+  Future<void> _changeBanner() async {
+    final data = context.read<ProfileBloc>().state.data;
+    await showBannerSheet(
+      context,
+      bannerUrl: data.bannerUrl,
+      bannerColor: data.bannerColor,
+      onUploadPhoto: () => _pickAndUpload(isBanner: true),
+      onColorSelected: (hex) {
+        if (!mounted) return;
+        context.read<ProfileBloc>().add(
+          ProfileBannerColorUpdated(bannerColor: hex),
+        );
+        ZSnackBar.success(context, 'Цвет обложки обновлён');
+      },
+      onReset: () {
+        if (!mounted) return;
+        context.read<ProfileBloc>().add(const ProfileBannerCleared());
+        ZSnackBar.success(context, 'Обложка сброшена');
+      },
+    );
+  }
+
+  /// Выбирает фото (галерея/камера), загружает его в хранилище (Appwrite) и
+  /// сохраняет новый URL — аватара либо обложки — в Firestore.
+  Future<void> _pickAndUpload({required bool isBanner}) async {
+    final source = await showAvatarSourceSheet(context);
+    if (source == null || !mounted) return;
+
+    if (source == ImageSource.camera) {
+      if (!await _ensurePermission(Permission.camera, 'камере')) return;
+    } else if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
+      if (!await _ensurePermission(Permission.photos, 'галерее')) return;
+    }
+
+    try {
+      final XFile? picked = await ImagePicker().pickImage(
+        source: source,
+        imageQuality: isBanner ? 85 : 88,
+        maxWidth: isBanner ? 1600 : 1024,
+        maxHeight: isBanner ? 900 : 1024,
+      );
+      if (picked == null) return;
+      final bytes = await picked.readAsBytes();
+      if (!mounted) return;
+
+      final stored = await context.read<MomentRepository>().uploadPhoto(
+        bytes: bytes,
+        filename: picked.name.isEmpty
+            ? (isBanner ? 'banner.jpg' : 'avatar.jpg')
+            : picked.name,
+        contentType: picked.mimeType,
+      );
+      if (!mounted) return;
+
+      final bloc = context.read<ProfileBloc>();
+      if (isBanner) {
+        bloc.add(ProfileBannerUpdated(bannerUrl: stored.url));
+        ZSnackBar.success(context, 'Обложка профиля обновлена');
+      } else {
+        bloc.add(ProfilePhotoUpdated(photoUrl: stored.url));
+        ZSnackBar.success(context, 'Фото профиля обновлено');
+      }
+    } on PlatformException catch (e) {
+      if (mounted) {
+        ZSnackBar.error(
+          context,
+          'Не удалось получить фото: ${e.message ?? e.code}',
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ZSnackBar.error(context, 'Не удалось обновить фото: $e');
+      }
+    }
+  }
+
+  Future<bool> _ensurePermission(Permission permission, String label) async {
+    if (kIsWeb) return true;
+
+    var status = await permission.status;
+    if (status.isGranted || status.isLimited) return true;
+
+    status = await permission.request();
+    if (status.isGranted || status.isLimited) return true;
+
+    if (!mounted) return false;
+    if (status.isPermanentlyDenied) {
+      ZSnackBar.warning(context, 'Разрешите доступ к $label в настройках');
+    } else {
+      ZSnackBar.error(context, 'Доступ к $label не предоставлен');
+    }
+    return false;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -47,7 +219,7 @@ class ProfileScreen extends StatelessWidget {
           backgroundColor: Z.surface,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(24),
-            side: const BorderSide(color: Z.ink, width: 2),
+            side: BorderSide(color: Z.outline, width: 2),
           ),
           title: Text('Удалить момент?', style: Z.text(16, w: FontWeight.w800)),
           content: Text(
@@ -118,380 +290,198 @@ class ProfileScreen extends StatelessWidget {
       },
       builder: (context, state) {
         final p = state.data;
-        NativeBridgeService.getNativeGreeting(
-          p.displayName,
-          int.tryParse(p.followers) ?? 0,
-          int.tryParse(p.following) ?? 0,
-          p.uploads,
-          int.tryParse(p.totalViews) ?? 0,
-        );
         final displayName = p.displayName.isNotEmpty
             ? p.displayName
             : user.displayNameOrFallback;
         final handle = p.handle.isNotEmpty ? p.handle : user.handle;
-        final badgeLabel = p.bio.trim().isEmpty ? handle : '$handle · ${p.bio}';
-        final email = p.email ?? user?.email;
         final photoUrl = p.photoUrl ?? user?.photoURL;
         final currentUid = p.uid.isNotEmpty ? p.uid : (user?.uid ?? '');
+        final dockInset = ZDockInset.of(context);
 
-        return ZPage(
-          children: [
-            ZHeader(
-              title: 'Profile',
-              large: true,
+        void openEditProfile() {
+          showEditProfileSheet(
+            context,
+            currentName: displayName,
+            currentBio: p.bio,
+            onSave: (name, bio) => context.read<ProfileBloc>().add(
+              ProfileUpdated(displayName: name, bio: bio),
+            ),
+          );
+        }
+
+        return CustomScrollView(
+          controller: _scroll,
+          physics: const AlwaysScrollableScrollPhysics(
+            parent: BouncingScrollPhysics(),
+          ),
+          slivers: [
+            ProfileSliverAppBar(
+              displayName: displayName,
+              bannerUrl: p.bannerUrl,
+              bannerColor: p.bannerColor,
+              photoUrl: photoUrl,
+              collapsed: _collapsed,
+              collapseProgress: _collapseProgress,
+              onChangeBanner: _changeBanner,
+              onAvatarTap: _changeAvatar,
               actions: [
-                const ZIconButton(icon: Icons.search),
-                ZIconButton(
-                  icon: Icons.notifications_none,
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => const NotificationsScreen(),
-                    ),
-                  ),
+                const ProfileAppBarBadge(
+                  icon: Icons.search_rounded,
+                  tooltip: 'Поиск',
                 ),
+                const NotificationBellButton(),
+                ProfileAppBarBadge(
+                  icon: Icons.edit_outlined,
+                  tooltip: 'Редактировать',
+                  onTap: openEditProfile,
+                ),
+                const ProfileAppBarBadge(
+                  icon: Icons.ios_share_rounded,
+                  tooltip: 'Поделиться',
+                ),
+                const SizedBox(width: 12),
               ],
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-              child: ZBlock(
-                radius: 28,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Stack(
-                      clipBehavior: Clip.none,
-                      children: [
-                        Container(height: 74, color: Z.primary),
-                        Positioned(
-                          right: 10,
-                          top: 10,
-                          child: Row(
-                            children: [
-                              ZIconButton(
-                                icon: Icons.edit_outlined,
-                                size: 34,
-                                iconSize: 16,
-                                onTap: () => showEditProfileSheet(
-                                  context,
-                                  currentName: displayName,
-                                  currentBio: p.bio,
-                                  onSave: (name, bio) =>
-                                      context.read<ProfileBloc>().add(
-                                        ProfileUpdated(
-                                          displayName: name,
-                                          bio: bio,
-                                        ),
-                                      ),
-                                ),
-                              ),
-                              const SizedBox(width: 6),
-                              const ZIconButton(
-                                icon: Icons.share_outlined,
-                                size: 34,
-                                iconSize: 16,
-                              ),
-                            ],
-                          ),
-                        ),
-                        Positioned(
-                          left: 14,
-                          top: 34,
-                          child: ProfileBigAvatar(photoUrl: photoUrl),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 52),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            displayName,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: Z.display(28),
-                          ),
-                          if (email != null) ...[
-                            const SizedBox(height: 2),
-                            Text(
-                              email,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: Z.text(
-                                12.5,
-                                w: FontWeight.w600,
-                                color: Z.ink2,
-                              ),
-                            ),
-                          ],
-                          const SizedBox(height: 8),
-                          ZBadge(
-                            badgeLabel,
-                            fill: Z.primarySoft,
-                            color: Z.onPrimarySoft,
-                            size: 11.5,
-                          ),
-                          const SizedBox(height: 12),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: ProfileStatTile(
-                                  '${p.uploads}',
-                                  'Uploads',
-                                  Z.primarySoft,
-                                  Z.onPrimarySoft,
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: ProfileStatTile(
-                                  p.followers,
-                                  'Followers',
-                                  Z.secondarySoft,
-                                  Z.onSecondarySoft,
-                                  onTap: () => FollowListScreen.open(
-                                    context,
-                                    targetUid: currentUid,
-                                    title: displayName,
-                                    initialType: FollowListType.followers,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: ProfileStatTile(
-                                  p.following,
-                                  'Following',
-                                  Z.tertiarySoft,
-                                  Z.onTertiarySoft,
-                                  onTap: () => FollowListScreen.open(
-                                    context,
-                                    targetUid: currentUid,
-                                    title: displayName,
-                                    initialType: FollowListType.following,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+            SliverToBoxAdapter(
+              child: ProfileIdentityHeader(
+                displayName: displayName,
+                handle: handle,
+                bio: p.bio,
+                onEditBio: openEditProfile,
+              ),
+            ),
+            SliverToBoxAdapter(
+              child: ProfileStatsRow(
+                uploads: '${p.uploads}',
+                followers: p.followers,
+                following: p.following,
+                onFollowersTap: () => FollowListScreen.open(
+                  context,
+                  targetUid: currentUid,
+                  title: displayName,
+                  initialType: FollowListType.followers,
+                ),
+                onFollowingTap: () => FollowListScreen.open(
+                  context,
+                  targetUid: currentUid,
+                  title: displayName,
+                  initialType: FollowListType.following,
                 ),
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 22),
-              child: Column(
-                children: [
-                  ProfileMetricRow(
-                    Icons.auto_awesome,
-                    ZTone.primary,
-                    'Published Moments',
-                    '${p.uploads}',
-                  ),
-                  const ZDash(),
-                  ProfileTotalViewsRow(
-                    authorUid: p.uid,
-                    initialLabel: p.totalViews,
-                  ),
-                  const ZDash(),
-                  ProfileMetricRow(
-                    Icons.show_chart,
-                    ZTone.tertiary,
-                    'Engagement Rate',
-                    p.engagementRate,
-                  ),
-                ],
+            SliverToBoxAdapter(
+              child: ProfileAnalyticsCard(
+                authorUid: p.uid,
+                momentsLabel: '${p.uploads}',
+                totalViewsInitial: p.totalViews,
+                engagementLabel: p.engagementRate,
               ),
             ),
-            const SizedBox(height: 14),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-              child: p.moments.isEmpty
-                  ? Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      child: Text(
-                        'Здесь появятся ваши моменты.',
-                        style: Z.text(13, color: Z.ink2),
-                      ),
-                    )
-                  : GridView.count(
-                      crossAxisCount: 3,
-                      mainAxisSpacing: 12,
-                      crossAxisSpacing: 10,
-                      childAspectRatio: 0.66,
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      children: [
-                        for (final (index, m) in p.moments.indexed)
-                          GestureDetector(
-                            onLongPress: m.id.isEmpty
-                                ? null
-                                : () => showMomentActions(m),
-                            child: ZBlock(
-                              radius: 22,
-                              padding: const EdgeInsets.all(5),
-                              onTap: () => openMoment(
-                                p.moments.map((e) => e.post).toList(),
-                                index,
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  Expanded(
-                                    child: ZMedia(
-                                      aspect: 1,
-                                      tone: m.tone,
-                                      icon: m.icon,
-                                      radius: 16,
-                                      child: m.imageUrl == null
-                                          ? null
-                                          : Stack(
-                                              fit: StackFit.expand,
-                                              children: [
-                                                Padding(
-                                                  padding: const EdgeInsets.all(
-                                                    2,
-                                                  ),
-                                                  child: ClipRRect(
-                                                    borderRadius:
-                                                        BorderRadius.circular(
-                                                          14,
-                                                        ),
-                                                    child: Image.network(
-                                                      m.imageUrl!,
-                                                      fit: BoxFit.cover,
-                                                      errorBuilder: (_, error, _) {
-                                                        debugPrint(
-                                                          'Profile moment image failed: '
-                                                          'post=${m.id}, error=$error',
-                                                        );
-                                                        return const SizedBox.shrink();
-                                                      },
-                                                    ),
-                                                  ),
-                                                ),
-                                                if (m.post.isPrivate)
-                                                  Positioned(
-                                                    top: 6,
-                                                    right: 6,
-                                                    child: Container(
-                                                      width: 24,
-                                                      height: 24,
-                                                      decoration: BoxDecoration(
-                                                        color: Z.ink,
-                                                        shape: BoxShape.circle,
-                                                        border: Border.all(
-                                                          color: Z.surface,
-                                                          width: 1.5,
-                                                        ),
-                                                      ),
-                                                      child: const Icon(
-                                                        Icons
-                                                            .lock_outline_rounded,
-                                                        size: 13,
-                                                        color: Z.onPrimary,
-                                                      ),
-                                                    ),
-                                                  ),
-                                              ],
-                                            ),
-                                    ),
-                                  ),
-                                  Padding(
-                                    padding: const EdgeInsets.fromLTRB(
-                                      4,
-                                      8,
-                                      4,
-                                      0,
-                                    ),
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          m.title,
-                                          maxLines: 2,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: Z.display(13),
-                                        ),
-                                        const SizedBox(height: 2),
-                                        Text(
-                                          m.subtitle,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: Z.text(
-                                            10,
-                                            w: FontWeight.w600,
-                                            color: Z.ink2,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
+            SliverToBoxAdapter(
+              child: ProfileMomentsHeader(count: p.moments.length),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(22, 22, 22, 8),
-              child: Text('Linked Accounts', style: Z.display(24)),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 22),
-              child: Column(
-                children: [
-                  if (providers.isEmpty)
-                    const ProfileLinkedRow(
-                      0,
-                      Icons.person_outline,
-                      'No linked providers',
-                    )
-                  else
-                    for (int i = 0; i < providers.length; i++) ...[
-                      if (i > 0) const ZDash(),
-                      ProfileLinkedRow(
-                        providers[i].tone,
-                        providers[i].icon,
-                        providers[i].subtitle,
-                      ),
-                    ],
-                ],
+            if (p.moments.isEmpty)
+              const SliverToBoxAdapter(child: ProfileEmptyMoments())
+            else
+              ProfileMomentsGrid(
+                moments: p.moments,
+                onOpen: (index) => openMoment(
+                  p.moments.map((e) => e.post).toList(),
+                  index,
+                ),
+                onLongPress: showMomentActions,
               ),
+            SliverToBoxAdapter(
+              child: _LinkedAccountsSection(providers: providers),
             ),
-            if (p.activities.isNotEmpty || p.events.isNotEmpty) ...[
-              Padding(
-                padding: const EdgeInsets.fromLTRB(22, 22, 22, 8),
-                child: Text('Recent Activity History', style: Z.display(24)),
-              ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 22),
-                child: Column(
-                  children: [
-                    for (int i = 0; i < p.activities.length; i++) ...[
-                      if (i > 0) const ZDash(),
-                      ProfileActivityRow(p.activities[i]),
-                    ],
-                    if (p.activities.isNotEmpty && p.events.isNotEmpty)
-                      const ZDash(),
-                    for (int i = 0; i < p.events.length; i++) ...[
-                      if (i > 0) const ZDash(),
-                      ProfileEventRow(p.events[i]),
-                    ],
-                  ],
+            if (p.activities.isNotEmpty || p.events.isNotEmpty)
+              SliverToBoxAdapter(
+                child: _ActivitySection(
+                  activities: p.activities,
+                  events: p.events,
                 ),
               ),
-            ],
-            const SizedBox(height: 70),
+            SliverToBoxAdapter(child: SizedBox(height: 28 + dockInset)),
           ],
         );
       },
+    );
+  }
+}
+
+class _LinkedAccountsSection extends StatelessWidget {
+  const _LinkedAccountsSection({required this.providers});
+
+  final List<dynamic> providers;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(22, 26, 22, 8),
+          child: Text('Linked Accounts', style: Z.display(22)),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 22),
+          child: Column(
+            children: [
+              if (providers.isEmpty)
+                const ProfileLinkedRow(
+                  0,
+                  Icons.person_outline,
+                  'No linked providers',
+                )
+              else
+                for (int i = 0; i < providers.length; i++) ...[
+                  if (i > 0) const ZDash(),
+                  ProfileLinkedRow(
+                    providers[i].tone,
+                    providers[i].icon,
+                    providers[i].subtitle,
+                  ),
+                ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ActivitySection extends StatelessWidget {
+  const _ActivitySection({required this.activities, required this.events});
+
+  final List<String> activities;
+  final List<ProfileEventItem> events;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(22, 26, 22, 8),
+          child: Text('Recent Activity History', style: Z.display(22)),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 22),
+          child: Column(
+            children: [
+              for (int i = 0; i < activities.length; i++) ...[
+                if (i > 0) const ZDash(),
+                ProfileActivityRow(activities[i]),
+              ],
+              if (activities.isNotEmpty && events.isNotEmpty) const ZDash(),
+              for (int i = 0; i < events.length; i++) ...[
+                if (i > 0) const ZDash(),
+                ProfileEventRow(events[i]),
+              ],
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
@@ -519,7 +509,7 @@ class _MomentActionsSheet extends StatelessWidget {
                 height: 4,
                 margin: const EdgeInsets.only(bottom: 8),
                 decoration: BoxDecoration(
-                  color: Z.ink.withValues(alpha: 0.16),
+                  color: Z.outline.withValues(alpha: 0.16),
                   borderRadius: BorderRadius.circular(999),
                 ),
               ),

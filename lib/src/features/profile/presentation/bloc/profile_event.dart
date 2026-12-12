@@ -25,6 +25,33 @@ final class ProfileUpdated extends ProfileEvent {
   final String bio;
 }
 
+/// Новый URL аватара уже загружен в хранилище — сохраняем его в профиль.
+final class ProfilePhotoUpdated extends ProfileEvent {
+  const ProfilePhotoUpdated({required this.photoUrl});
+
+  final String photoUrl;
+}
+
+/// Новый URL обложки (баннера) уже загружен в хранилище — сохраняем его.
+final class ProfileBannerUpdated extends ProfileEvent {
+  const ProfileBannerUpdated({required this.bannerUrl});
+
+  final String bannerUrl;
+}
+
+/// Пользователь выбрал цвет обложки (без фото) — сохраняем его.
+final class ProfileBannerColorUpdated extends ProfileEvent {
+  const ProfileBannerColorUpdated({required this.bannerColor});
+
+  /// Цвет в формате `#RRGGBB`.
+  final String bannerColor;
+}
+
+/// Сброс обложки к фирменному виду (без фото и без кастомного цвета).
+final class ProfileBannerCleared extends ProfileEvent {
+  const ProfileBannerCleared();
+}
+
 final class _ProfileStreamUpdated extends ProfileEvent {
   const _ProfileStreamUpdated(this.data);
   final ProfileData data;

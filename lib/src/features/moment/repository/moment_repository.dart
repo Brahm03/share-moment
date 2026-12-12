@@ -78,6 +78,11 @@ abstract interface class MomentRepository {
 
   Stream<List<MomentComment>> commentsStream(String postId, {int limit});
 
+  /// Число комментариев поста в реальном времени: живой подсчёт документов
+  /// `overall/{postId}/comments`. Именно эту величину показывает детальный
+  /// экран, поэтому счётчик в ленте всегда совпадает с ним.
+  Stream<int> commentsCountStream(String postId);
+
   Future<MomentComment> addComment({
     required String postId,
     required String uid,
@@ -130,9 +135,17 @@ abstract interface class MomentRepository {
   /// Регистрирует просмотр поста: увеличивает `overall/{postId}.viewsCount`.
   /// Вызывается каждый раз, когда пост показывается пользователю (лента,
   /// рекомендации, детальный экран) — повторные показы считаются снова.
-  /// Счётчик владельца здесь не дублируется — он считается из
-  /// [authorTotalViewsStream].
-  Future<void> registerView({required String postId});
+  ///
+  /// Исключение — автор поста: его собственный просмотр засчитывается не более
+  /// одного раза (флаг `authorViewed` на документе поста), чтобы автор не
+  /// накручивал счётчик своими же открытиями. Для остальных зрителей поведение
+  /// прежнее — каждый показ считается заново. Счётчик владельца здесь не
+  /// дублируется — он считается из [authorTotalViewsStream].
+  Future<void> registerView({
+    required String postId,
+    required String viewerUid,
+    required String authorUid,
+  });
 
   /// Обновляет содержимое поста автора ([uid]): фото, описание, музыку,
   /// хештеги и видимость. Синхронизирует `overall/{postId}` (для публичных)
@@ -501,6 +514,16 @@ class MomentRepositoryImpl implements MomentRepository {
   }
 
   @override
+  Stream<int> commentsCountStream(String postId) {
+    return _firestore
+        .collection(_overall)
+        .doc(postId)
+        .collection(_comments)
+        .snapshots()
+        .map((snapshot) => snapshot.docs.length);
+  }
+
+  @override
   Future<MomentComment> addComment({
     required String postId,
     required String uid,
@@ -721,14 +744,36 @@ class MomentRepositoryImpl implements MomentRepository {
   }
 
   @override
-  Future<void> registerView({required String postId}) async {
+  Future<void> registerView({
+    required String postId,
+    required String viewerUid,
+    required String authorUid,
+  }) async {
     if (postId.isEmpty) return;
     try {
-      // Атомарный инкремент на сервере. Каждый показ поста считается заново,
-      // поэтому отдельного документа просмотра на пользователя здесь нет.
-      // Счётчик владельца не трогаем — он вычисляется из этих же данных в
-      // `authorTotalViewsStream`, поэтому не может рассинхронизироваться.
-      await _firestore.collection(_overall).doc(postId).update({
+      final docRef = _firestore.collection(_overall).doc(postId);
+
+      // Автор смотрит собственный пост: засчитываем максимум один просмотр.
+      // `authorViewed` на документе поста — «просмотр автора уже учтён».
+      // Проверка в транзакции, чтобы конкурентные открытия не накрутили
+      // счётчик дважды.
+      if (viewerUid.isNotEmpty && viewerUid == authorUid) {
+        await _firestore.runTransaction((transaction) async {
+          final snapshot = await transaction.get(docRef);
+          if (!snapshot.exists) return;
+          if (snapshot.data()?['authorViewed'] == true) return;
+          transaction.update(docRef, {
+            'viewsCount': FieldValue.increment(1),
+            'authorViewed': true,
+          });
+        });
+        return;
+      }
+
+      // Остальные зрители — как раньше: каждый показ считается заново.
+      // Атомарный инкремент на сервере; счётчик владельца не трогаем — он
+      // вычисляется из этих же данных в `authorTotalViewsStream`.
+      await docRef.update({
         'viewsCount': FieldValue.increment(1),
       });
     } catch (error) {

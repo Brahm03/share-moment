@@ -10,12 +10,13 @@ import 'package:share_moment/src/features/feed/presentation/bloc/feed_bloc.dart'
 import 'package:share_moment/src/features/moment/model/moment_post.dart';
 import 'package:share_moment/src/features/moment/presentation/widgets/post_actions_bar.dart';
 import 'package:share_moment/src/features/moment/repository/moment_repository.dart';
-import 'package:share_moment/src/features/profile/presentation/screens/suggested_profile_screen.dart';
+import 'package:share_moment/src/features/notification/presentation/widgets/notification_bell_button.dart';
 import 'package:share_moment/src/features/profile/presentation/screens/user_profile_screen.dart';
+
+import 'package:share_moment/widgets/zest_shimmer.dart';
 
 import '../../../../../widgets/zest_widgets.dart';
 import '../../../moment_view/presentation/screens/moment_post_detail_screen.dart';
-import '../../../notification/presentation/screens/notifications_screen.dart';
 import 'feed_search_screen.dart';
 
 class FeedScreen extends StatelessWidget {
@@ -44,12 +45,6 @@ class _FeedView extends StatefulWidget {
 
   final Listenable? refreshSignal;
 
-  static const _creators = <(String, String)>[
-    ('Maya Lin', '342 posts · 12.4k followers · Tokyo, Japan'),
-    ('Marcus Brody', '128 posts · 8.9k followers · London, UK'),
-    ('Elena Rostova', '215 posts · 15.1k followers · Berlin, Germany'),
-  ];
-
   @override
   State<_FeedView> createState() => _FeedViewState();
 }
@@ -62,12 +57,6 @@ class _FeedViewState extends State<_FeedView> {
 
   /// Посты, для которых просмотр уже засчитан в текущем показе ленты.
   final Set<String> _shownPostIds = <String>{};
-
-  static const _tabs = <(String, String)>[
-    ('Following', '310'),
-    ('Discover', '1.4k'),
-    ('Nearby', '45'),
-  ];
 
   @override
   void initState() {
@@ -123,9 +112,14 @@ class _FeedViewState extends State<_FeedView> {
   void _registerViews(List<MomentPost> posts) {
     if (posts.isEmpty) return;
     final repository = context.read<MomentRepository>();
+    final viewerUid = FirebaseAuth.instance.currentUser?.uid ?? '';
     for (final post in posts) {
       if (post.id.isEmpty || !_shownPostIds.add(post.id)) continue;
-      repository.registerView(postId: post.id);
+      repository.registerView(
+        postId: post.id,
+        viewerUid: viewerUid,
+        authorUid: post.userId,
+      );
     }
   }
 
@@ -172,7 +166,7 @@ class _FeedViewState extends State<_FeedView> {
               ZHeader(
                 titleWidget: Row(
                   children: [
-                    const ZMark(size: 40),
+                    const ZLogo(size: 46, rotation: -0.06, lip: 3),
                     const SizedBox(width: 12),
                     Text('Setlog', style: Z.display(24)),
                   ],
@@ -182,14 +176,7 @@ class _FeedViewState extends State<_FeedView> {
                     icon: Icons.search,
                     onTap: () => FeedSearchScreen.open(context),
                   ),
-                  ZIconButton(
-                    icon: Icons.notifications_none,
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => const NotificationsScreen(),
-                      ),
-                    ),
-                  ),
+                  const NotificationBellButton(),
                 ],
               ),
               ZSearch(
@@ -246,10 +233,7 @@ class _FeedViewState extends State<_FeedView> {
     switch (state.status) {
       case FeedStatus.initial:
       case FeedStatus.loading:
-        return const Padding(
-          padding: EdgeInsets.symmetric(vertical: 40),
-          child: Center(child: CircularProgressIndicator()),
-        );
+        return const ZFeedSkeleton();
       case FeedStatus.failure:
         return Padding(
           padding: const EdgeInsets.fromLTRB(16, 24, 16, 24),
@@ -261,7 +245,7 @@ class _FeedViewState extends State<_FeedView> {
             ),
             child: Row(
               children: [
-                const Icon(Icons.refresh_rounded, color: Z.primary),
+                Icon(Icons.refresh_rounded, color: Z.primary),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
@@ -328,7 +312,7 @@ class _FeedViewState extends State<_FeedView> {
                 context.read<FeedBloc>().add(const FeedNextPageRequested()),
             child: Row(
               children: [
-                const Icon(Icons.refresh_rounded, color: Z.primary),
+                Icon(Icons.refresh_rounded, color: Z.primary),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
@@ -342,12 +326,7 @@ class _FeedViewState extends State<_FeedView> {
         ),
       );
     } else if (state.isLoadingMore) {
-      children.add(
-        const Padding(
-          padding: EdgeInsets.symmetric(vertical: 24),
-          child: Center(child: CircularProgressIndicator()),
-        ),
-      );
+      children.add(const ZFeedSkeleton(cards: 1));
     } else if (!state.hasMore && posts.isNotEmpty) {
       children.add(
         Padding(
@@ -401,11 +380,11 @@ class _CreatorSuggestions extends StatelessWidget {
               Container(
                 width: 34,
                 height: 34,
-                decoration: const BoxDecoration(
+                decoration: BoxDecoration(
                   color: Z.tertiarySoft,
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.auto_awesome_rounded,
                   size: 18,
                   color: Z.onTertiarySoft,
@@ -489,7 +468,7 @@ class _CreatorSuggestionCard extends StatelessWidget {
               children: [
                 _CreatorAvatar(name: name, photoUrl: user.photoUrl),
                 const Spacer(),
-                const Icon(Icons.north_east_rounded, size: 16, color: Z.ink3),
+                Icon(Icons.north_east_rounded, size: 16, color: Z.ink3),
               ],
             ),
             const Spacer(),
@@ -549,7 +528,7 @@ class _CreatorAvatar extends StatelessWidget {
       decoration: BoxDecoration(
         color: Z.primarySoft,
         shape: BoxShape.circle,
-        border: Border.all(color: Z.ink, width: 2),
+        border: Border.all(color: Z.outline, width: 2),
       ),
       child: ClipOval(
         child: url.isEmpty
@@ -613,15 +592,20 @@ class _MomentCard extends StatelessWidget {
                           );
                           return Container(
                             color: Z.artGradient(0).colors.first,
-                            child: const Icon(
+                            child: Icon(
                               Icons.broken_image_outlined,
                               color: Z.artInk,
                               size: 34,
                             ),
                           );
                         },
-                        placeholder: (context, url) =>
-                            const Center(child: CircularProgressIndicator()),
+                        placeholder: (context, url) => const ZShimmer(
+                          child: ZSkeleton(
+                            width: double.infinity,
+                            height: double.infinity,
+                            radius: 0,
+                          ),
+                        ),
                       ),
                       if (post.isPrivate)
                         Positioned(
@@ -633,17 +617,17 @@ class _MomentCard extends StatelessWidget {
                               vertical: 5,
                             ),
                             decoration: BoxDecoration(
-                              color: Z.ink,
+                              color: Z.inverse,
                               borderRadius: BorderRadius.circular(999),
                               border: Border.all(color: Z.surface, width: 1.5),
                             ),
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                const Icon(
+                                Icon(
                                   Icons.lock_outline_rounded,
                                   size: 13,
-                                  color: Z.onPrimary,
+                                  color: Z.onInverse,
                                 ),
                                 const SizedBox(width: 4),
                                 Text(
@@ -651,7 +635,7 @@ class _MomentCard extends StatelessWidget {
                                   style: Z.text(
                                     11,
                                     w: FontWeight.w800,
-                                    color: Z.onPrimary,
+                                    color: Z.onInverse,
                                   ),
                                 ),
                               ],
@@ -690,8 +674,8 @@ class _MomentCard extends StatelessWidget {
                       post.authorName.trim().isNotEmpty
                           ? post.authorName.trim()
                           : post.userId.isEmpty
-                          ? 'Setlog'
-                          : post.userId,
+                              ? 'Setlog'
+                              : post.userId,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: Z.text(12, w: FontWeight.w700, color: Z.ink2),
@@ -745,7 +729,7 @@ class _TabPill extends StatelessWidget {
             style: Z.text(
               14,
               w: FontWeight.w800,
-              color: on ? Z.onPrimary : Z.ink3,
+              color: on ? Z.onInverse : Z.ink3,
             ),
           ),
           const SizedBox(width: 8),

@@ -43,7 +43,7 @@ class MomentViewScreen extends StatelessWidget {
                     height: 130,
                     child: Container(
                       decoration: BoxDecoration(gradient: Z.artGradient(1)),
-                      child: const Stack(
+                      child: Stack(
                         children: [
                           Center(child: Icon(Icons.landscape_outlined, size: 34, color: Z.artInk)),
                           Positioned(
@@ -61,7 +61,7 @@ class MomentViewScreen extends StatelessWidget {
                       ),
                     ),
                   ),
-                  Container(height: 2, color: Z.ink),
+                  Container(height: 2, color: Z.outline),
                   Padding(
                     padding: const EdgeInsets.all(14),
                     child: Column(
@@ -69,7 +69,7 @@ class MomentViewScreen extends StatelessWidget {
                       children: [
                         Text('Elena Rostova', style: Z.display(30)),
                         const SizedBox(height: 8),
-                        const ZBadge('Published 2 hours ago · Brooklyn Studio',
+                        ZBadge('Published 2 hours ago · Brooklyn Studio',
                             fill: Z.primarySoft, color: Z.onPrimarySoft, size: 11.5),
                       ],
                     ),
@@ -166,9 +166,9 @@ class MomentViewScreen extends StatelessWidget {
               decoration: BoxDecoration(
                 gradient: Z.artGradient(i + 1),
                 borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: Z.ink, width: 2),
+                border: Border.all(color: Z.outline, width: 2),
               ),
-              child: const Icon(Icons.landscape_outlined, size: 20, color: Z.artInk),
+              child: Icon(Icons.landscape_outlined, size: 20, color: Z.artInk),
             )
           else
             ZAvatar(size: 52, tone: i + 1),
@@ -244,7 +244,7 @@ class _VideoPlayerState extends State<_VideoPlayer> {
               decoration: BoxDecoration(
                 color: Z.surface,
                 shape: BoxShape.circle,
-                border: Border.all(color: Z.ink, width: 2),
+                border: Border.all(color: Z.outline, width: 2),
               ),
               child: Icon(_playing ? Icons.pause : Icons.play_arrow_rounded,
                   size: 30, color: Z.ink),

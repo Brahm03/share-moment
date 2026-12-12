@@ -204,10 +204,10 @@ class _MusicPickerSheetState extends State<MusicPickerSheet> {
         ..showSnackBar(
           SnackBar(
             behavior: SnackBarBehavior.floating,
-            backgroundColor: Z.ink,
+            backgroundColor: Z.inverse,
             content: Text(
               'Не удалось воспроизвести превью$detail',
-              style: Z.text(13, w: FontWeight.w600, color: Z.onPrimary),
+              style: Z.text(13, w: FontWeight.w600, color: Z.onInverse),
             ),
           ),
         );
@@ -221,10 +221,10 @@ class _MusicPickerSheetState extends State<MusicPickerSheet> {
     final maxHeight = MediaQuery.of(context).size.height * 0.86;
     return Container(
       constraints: BoxConstraints(maxHeight: maxHeight),
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         color: Z.bg,
         borderRadius: BorderRadius.vertical(top: Radius.circular(30)),
-        border: Border(top: BorderSide(color: Z.ink, width: 2)),
+        border: Border(top: BorderSide(color: Z.outline, width: 2)),
       ),
       child: SafeArea(
         top: false,
@@ -278,7 +278,7 @@ class _MusicPickerSheetState extends State<MusicPickerSheet> {
             decoration: BoxDecoration(
               color: _deezerPurple,
               shape: BoxShape.circle,
-              border: Border.all(color: Z.ink, width: 2),
+              border: Border.all(color: Z.outline, width: 2),
             ),
             child: const Center(child: _DeezerGlyph(size: 20)),
           ),
@@ -316,11 +316,11 @@ class _MusicPickerSheetState extends State<MusicPickerSheet> {
         decoration: BoxDecoration(
           color: Z.surface,
           borderRadius: BorderRadius.circular(999),
-          border: Border.all(color: Z.ink, width: 1.6),
+          border: Border.all(color: Z.outline, width: 1.6),
         ),
         child: Row(
           children: [
-            const Icon(Icons.search_rounded, size: 18, color: Z.ink2),
+            Icon(Icons.search_rounded, size: 18, color: Z.ink2),
             const SizedBox(width: 8),
             Expanded(
               child: TextField(
@@ -345,7 +345,7 @@ class _MusicPickerSheetState extends State<MusicPickerSheet> {
                   _search.clear();
                   _onQueryChanged('');
                 },
-                child: const Icon(Icons.close_rounded, size: 17, color: Z.ink3),
+                child: Icon(Icons.close_rounded, size: 17, color: Z.ink3),
               ),
           ],
         ),
@@ -396,7 +396,7 @@ class _MusicPickerSheetState extends State<MusicPickerSheet> {
           Center(
             child: Column(
               children: [
-                const Icon(
+                Icon(
                   Icons.travel_explore_rounded,
                   size: 34,
                   color: Z.ink3,
@@ -437,7 +437,7 @@ class _MusicPickerSheetState extends State<MusicPickerSheet> {
 
   Widget _buildFooter() {
     return Container(
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         border: Border(top: BorderSide(color: Z.line2)),
       ),
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
@@ -450,7 +450,7 @@ class _MusicPickerSheetState extends State<MusicPickerSheet> {
                   Navigator.of(context).pop(const MusicPickerResult(null)),
               child: Row(
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.delete_outline_rounded,
                     size: 17,
                     color: Z.danger,
@@ -464,7 +464,7 @@ class _MusicPickerSheetState extends State<MusicPickerSheet> {
               ),
             ),
           const Spacer(),
-          const Icon(Icons.graphic_eq_rounded, size: 14, color: Z.ink3),
+          Icon(Icons.graphic_eq_rounded, size: 14, color: Z.ink3),
           const SizedBox(width: 5),
           Text(
             'Powered by Deezer',
@@ -503,7 +503,7 @@ class _ErrorCard extends StatelessWidget {
       padding: const EdgeInsets.all(18),
       child: Column(
         children: [
-          const Icon(Icons.cloud_off_rounded, size: 32, color: Z.ink2),
+          Icon(Icons.cloud_off_rounded, size: 32, color: Z.ink2),
           const SizedBox(height: 10),
           Text(
             message,
@@ -541,7 +541,7 @@ class _CollectionChip extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.auto_awesome_rounded, size: 14, color: Z.primary),
+            Icon(Icons.auto_awesome_rounded, size: 14, color: Z.primary),
             const SizedBox(width: 7),
             Text(label, style: Z.text(12.5, w: FontWeight.w800)),
           ],
@@ -580,7 +580,7 @@ class _TrackTile extends StatelessWidget {
             color: selected ? Z.primarySoft : Colors.transparent,
             borderRadius: BorderRadius.circular(20),
             border: Border.all(
-              color: selected ? Z.ink : Colors.transparent,
+              color: selected ? Z.outline : Colors.transparent,
               width: 2,
             ),
           ),
@@ -619,7 +619,7 @@ class _TrackTile extends StatelessWidget {
                 duration: const Duration(milliseconds: 180),
                 curve: Curves.easeOut,
                 child: selected
-                    ? const Padding(
+                    ? Padding(
                         padding: EdgeInsets.only(left: 6),
                         child: Icon(
                           Icons.check_circle_rounded,
@@ -653,7 +653,7 @@ class _Cover extends StatelessWidget {
         height: 52,
         decoration: BoxDecoration(
           color: Z.surface2,
-          border: Border.all(color: Z.ink, width: 1.5),
+          border: Border.all(color: Z.outline, width: 1.5),
           borderRadius: BorderRadius.circular(14),
         ),
         child: Stack(
@@ -692,7 +692,7 @@ class _CoverFallback extends StatelessWidget {
   Widget build(BuildContext context) {
     return DecoratedBox(
       decoration: BoxDecoration(gradient: Z.artGradient(4)),
-      child: const Center(
+      child: Center(
         child: Icon(Icons.music_note_rounded, size: 22, color: Z.artInk),
       ),
     );
@@ -722,7 +722,7 @@ class _PreviewButton extends StatelessWidget {
         decoration: BoxDecoration(
           color: !enabled ? Z.surface2 : (playing ? Z.primary : Z.surface),
           shape: BoxShape.circle,
-          border: Border.all(color: enabled ? Z.ink : Z.line, width: 1.6),
+          border: Border.all(color: enabled ? Z.outline : Z.line, width: 1.6),
         ),
         child: Center(
           child: AnimatedSwitcher(

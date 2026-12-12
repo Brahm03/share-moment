@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:share_moment/src/core/consts/theme/zest.dart';
 import 'package:share_moment/src/features/settings/repository/setting_repository.dart';
 
 part 'settings_event.dart';
@@ -25,8 +26,17 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
       (e, emit) =>
           _update(emit, state.data.copyWith(privateAccount: e.enabled)),
     );
+    on<SettingsGlassDockToggled>(
+      (e, emit) => _update(emit, state.data.copyWith(glassDock: e.enabled)),
+    );
+    on<SettingsThemeModeChanged>(
+      (e, emit) => _update(emit, state.data.copyWith(themeMode: e.mode)),
+    );
     on<SettingsVideoQualityChanged>(
       (e, emit) => _update(emit, state.data.copyWith(videoQuality: e.quality)),
+    );
+    on<SettingsLogoStyleChanged>(
+      (e, emit) => _update(emit, state.data.copyWith(logoStyle: e.style)),
     );
     on<SettingsUserUnblocked>(_onUnblock);
     on<_SettingsStreamUpdated>(_onStreamUpdated);

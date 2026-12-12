@@ -28,9 +28,24 @@ final class SettingsPrivateAccountToggled extends SettingsEvent {
   final bool enabled;
 }
 
+final class SettingsGlassDockToggled extends SettingsEvent {
+  const SettingsGlassDockToggled(this.enabled);
+  final bool enabled;
+}
+
+final class SettingsThemeModeChanged extends SettingsEvent {
+  const SettingsThemeModeChanged(this.mode);
+  final AppThemeMode mode;
+}
+
 final class SettingsVideoQualityChanged extends SettingsEvent {
   const SettingsVideoQualityChanged(this.quality);
   final VideoQuality quality;
+}
+
+final class SettingsLogoStyleChanged extends SettingsEvent {
+  const SettingsLogoStyleChanged(this.style);
+  final ZLogoStyle style;
 }
 
 final class SettingsUserUnblocked extends SettingsEvent {

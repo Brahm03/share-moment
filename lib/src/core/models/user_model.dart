@@ -7,6 +7,8 @@ class UserModel {
     required this.handle,
     required this.email,
     this.photoUrl,
+    this.bannerUrl,
+    this.bannerColor,
     this.bio = 'Setlog Creator',
     this.followersCount = 0,
     this.followingCount = 0,
@@ -22,6 +24,8 @@ class UserModel {
   final String handle;
   final String email;
   final String? photoUrl;
+  final String? bannerUrl;
+  final String? bannerColor;
   final String bio;
   final int followersCount;
   final int followingCount;
@@ -41,6 +45,8 @@ class UserModel {
       handle: (data['handle'] as String?) ?? '@setlog',
       email: (data['email'] as String?) ?? '',
       photoUrl: data['photoUrl'] as String?,
+      bannerUrl: data['bannerUrl'] as String?,
+      bannerColor: data['bannerColor'] as String?,
       bio: (data['bio'] as String?) ?? 'Setlog Creator',
       followersCount: (data['followersCount'] as num?)?.toInt() ?? 0,
       followingCount: (data['followingCount'] as num?)?.toInt() ?? 0,
@@ -59,6 +65,8 @@ class UserModel {
       'handle': handle,
       'email': email,
       'photoUrl': photoUrl,
+      'bannerUrl': bannerUrl,
+      'bannerColor': bannerColor,
       'bio': bio,
       'followersCount': followersCount,
       'followingCount': followingCount,

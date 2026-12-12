@@ -4,6 +4,8 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_facebook_auth/flutter_facebook_auth.dart';
 import 'package:google_sign_in/google_sign_in.dart';
+import 'package:share_moment/src/core/service/device_session_service.dart';
+import 'package:share_moment/src/core/utils/device_info_getting.dart';
 
 class AuthException implements Exception {
   final String message;
@@ -20,17 +22,20 @@ class AuthService {
     FacebookAuth? facebookAuth,
     FirebaseFirestore? firestore,
     FirebaseMessaging? messaging,
+    DeviceSessionService? deviceSessionService,
   }) : _auth = firebaseAuth ?? FirebaseAuth.instance,
        _googleSignIn = googleSignIn ?? GoogleSignIn.instance,
        _facebookAuth = facebookAuth ?? FacebookAuth.instance,
        _firestore = firestore ?? FirebaseFirestore.instance,
-       _messaging = messaging ?? FirebaseMessaging.instance;
+       _messaging = messaging ?? FirebaseMessaging.instance,
+       _deviceSessionService = deviceSessionService;
 
   final FirebaseAuth _auth;
   final GoogleSignIn _googleSignIn;
   final FacebookAuth _facebookAuth;
   final FirebaseFirestore _firestore;
   final FirebaseMessaging _messaging;
+  final DeviceSessionService? _deviceSessionService;
   bool _isGoogleInitialized = false;
 
   // Google Cloud Console'dagi "Web client" ID — Android'da idToken olish uchun kerak
@@ -167,10 +172,7 @@ class AuthService {
     }
   }
 
-  Future<void> _removeFcmToken() async {
-    final uid = _auth.currentUser?.uid;
-    if (uid == null || uid.isEmpty) return;
-
+  Future<void> _removeFcmToken(String uid) async {
     try {
       final token = await _messaging.getToken();
       if (token == null || token.isEmpty) return;
@@ -183,9 +185,31 @@ class AuthService {
     }
   }
 
+  Future<void> _removeCurrentSession(String uid) async {
+    try {
+      if (_deviceSessionService != null) {
+        await _deviceSessionService.deleteCurrentSession(uid);
+        return;
+      }
+      final meta = await getDeviceMetadata();
+      await _firestore
+          .collection('users')
+          .doc(uid)
+          .collection('sessions')
+          .doc(meta.deviceId)
+          .delete();
+    } catch (_) {
+      // Internet yo'q yoki hujjat topilmasa ham chiqishga to'sqinlik qilmasin
+    }
+  }
+
   Future<void> signOut() async {
-    // Avval autentifikatsiya bor paytda FCM tokenni tozalaymiz
-    await _removeFcmToken();
+    final uid = _auth.currentUser?.uid;
+    // Avval autentifikatsiya bor paytda FCM token va joriy sessiyani tozalaymiz
+    if (uid != null && uid.isNotEmpty) {
+      await _removeFcmToken(uid);
+      await _removeCurrentSession(uid);
+    }
 
     try {
       await _ensureGoogleInitialized();

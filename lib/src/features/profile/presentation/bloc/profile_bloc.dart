@@ -19,6 +19,10 @@ class ProfileBloc extends Bloc<ProfileEvent, ProfileState> {
     on<ProfileStarted>(_onStarted);
     on<ProfileCleared>(_onCleared);
     on<ProfileUpdated>(_onUpdated);
+    on<ProfilePhotoUpdated>(_onPhotoUpdated);
+    on<ProfileBannerUpdated>(_onBannerUpdated);
+    on<ProfileBannerColorUpdated>(_onBannerColorUpdated);
+    on<ProfileBannerCleared>(_onBannerCleared);
     on<_ProfileStreamUpdated>(_onStreamUpdated);
     on<_ProfileMomentsUpdated>(_onMomentsUpdated);
     on<_ProfileStreamFailed>(_onStreamFailed);
@@ -137,6 +141,74 @@ class ProfileBloc extends Bloc<ProfileEvent, ProfileState> {
         state.copyWith(
           status: ProfileStatus.failure,
           errorMessage: 'Failed to update profile: $e',
+        ),
+      );
+    }
+  }
+
+  Future<void> _onPhotoUpdated(
+    ProfilePhotoUpdated event,
+    Emitter<ProfileState> emit,
+  ) async {
+    emit(state.copyWith(status: ProfileStatus.updating));
+    try {
+      await _repository.updatePhotoUrl(event.photoUrl);
+    } catch (e) {
+      emit(
+        state.copyWith(
+          status: ProfileStatus.failure,
+          errorMessage: 'Не удалось сохранить фото: $e',
+        ),
+      );
+    }
+  }
+
+  Future<void> _onBannerUpdated(
+    ProfileBannerUpdated event,
+    Emitter<ProfileState> emit,
+  ) async {
+    emit(state.copyWith(status: ProfileStatus.updating));
+    try {
+      await _repository.updateBannerUrl(event.bannerUrl);
+    } catch (e) {
+      emit(
+        state.copyWith(
+          status: ProfileStatus.failure,
+          errorMessage: 'Не удалось сохранить обложку: $e',
+        ),
+      );
+    }
+  }
+
+  Future<void> _onBannerColorUpdated(
+    ProfileBannerColorUpdated event,
+    Emitter<ProfileState> emit,
+  ) async {
+    emit(state.copyWith(status: ProfileStatus.updating));
+    try {
+      await _repository.updateBannerColor(event.bannerColor);
+    } catch (e) {
+      emit(
+        state.copyWith(
+          status: ProfileStatus.failure,
+          errorMessage: 'Не удалось сохранить цвет обложки: $e',
+        ),
+      );
+    }
+  }
+
+  Future<void> _onBannerCleared(
+    ProfileBannerCleared event,
+    Emitter<ProfileState> emit,
+  ) async {
+    emit(state.copyWith(status: ProfileStatus.updating));
+    try {
+      await _repository.clearBanner();
+    } catch (e) {
+      emit(
+        state.copyWith(
+          status: ProfileStatus.failure,
+          errorMessage: 'Не удалось сбросить обложку: $e',
         ),
       );
     }

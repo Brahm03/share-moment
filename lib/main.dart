@@ -11,9 +11,9 @@ import 'package:share_moment/src/core/service/deezer_service.dart';
 import 'package:share_moment/src/core/service/device_session_service.dart';
 import 'package:share_moment/src/core/service/push_notification_service.dart';
 import 'package:share_moment/src/core/service/user_firestore_service.dart';
-import 'package:share_moment/src/core/utils/native_bridge_service.dart';
+import 'package:share_moment/src/core/utils/zest_snackbar.dart';
 import 'package:share_moment/src/features/auth/presentation/bloc/auth_bloc.dart';
-import 'package:share_moment/src/features/auth/presentation/screens/auth_gate.dart';
+import 'package:share_moment/src/features/auth/presentation/screens/splash_screen.dart';
 import 'package:share_moment/src/features/auth/repository/auth_repository.dart';
 import 'package:share_moment/src/features/moment/repository/moment_repository.dart';
 import 'package:share_moment/src/features/notification/repository/notification_repository.dart';
@@ -22,6 +22,7 @@ import 'package:share_moment/src/features/profile/repository/follow_repository.d
 import 'package:share_moment/src/features/profile/repository/profile_repository.dart';
 import 'package:share_moment/src/features/settings/presentation/bloc/settings_bloc.dart';
 import 'package:share_moment/src/features/settings/repository/setting_repository.dart';
+import 'package:share_moment/widgets/zest_widgets.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -32,13 +33,23 @@ Future<void> main() async {
   runApp(MainApp(pushNotificationService: pushNotificationService));
 }
 
-class MainApp extends StatelessWidget {
+class MainApp extends StatefulWidget {
   const MainApp({super.key, required this.pushNotificationService});
 
   final PushNotificationService pushNotificationService;
 
   @override
+  State<MainApp> createState() => _MainAppState();
+}
+
+class _MainAppState extends State<MainApp> {
+  final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
+  bool _revokedSignOutPending = false;
+
+  @override
   Widget build(BuildContext context) {
+    final pushNotificationService = widget.pushNotificationService;
+
     return MultiRepositoryProvider(
       providers: [
         RepositoryProvider<PushNotificationService>.value(
@@ -46,6 +57,7 @@ class MainApp extends StatelessWidget {
         ),
         RepositoryProvider<DeviceSessionService>(
           create: (_) => DeviceSessionService(),
+          dispose: (service) => service.reset(),
         ),
         RepositoryProvider<NotificationRepository>(
           create: (_) => NotificationRepository(),
@@ -54,7 +66,11 @@ class MainApp extends StatelessWidget {
           create: (_) => UserFirestoreService(),
         ),
         RepositoryProvider<AuthRepository>(
-          create: (_) => AuthRepositoryImpl(authService: AuthService()),
+          create: (context) => AuthRepositoryImpl(
+            authService: AuthService(
+              deviceSessionService: context.read<DeviceSessionService>(),
+            ),
+          ),
         ),
         RepositoryProvider<SettingsRepository>(
           create: (_) => SettingsRepositoryImpl(),
@@ -102,10 +118,17 @@ class MainApp extends StatelessWidget {
         child: BlocListener<AuthBloc, AuthState>(
           listener: (context, state) {
             if (state is AuthAuthenticated) {
+              final authBloc = context.read<AuthBloc>();
               pushNotificationService.bindUser(state.user.uid);
               unawaited(
-                context.read<DeviceSessionService>().registerLoginSession(
+                context.read<DeviceSessionService>().registerAndMonitorSession(
                   state.user,
+                  onRevoked: () {
+                    _revokedSignOutPending = true;
+                    if (!authBloc.isClosed) {
+                      authBloc.add(const AuthSignOutRequested());
+                    }
+                  },
                 ),
               );
               context.read<ProfileBloc>().add(
@@ -114,14 +137,33 @@ class MainApp extends StatelessWidget {
               context.read<SettingsBloc>().add(
                 SettingsStarted(user: state.user),
               );
+            } else if (state is AuthLoading) {
+              pushNotificationService.unbindUser();
+              unawaited(context.read<DeviceSessionService>().stopMonitoring());
             } else if (state is AuthUnauthenticated) {
               pushNotificationService.unbindUser();
               context.read<DeviceSessionService>().reset();
               context.read<ProfileBloc>().add(const ProfileCleared());
               context.read<SettingsBloc>().add(const SettingsCleared());
+
+              _navigatorKey.currentState?.popUntil((route) => route.isFirst);
+              if (_revokedSignOutPending) {
+                _revokedSignOutPending = false;
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  final navCtx = _navigatorKey.currentContext;
+                  if (navCtx != null && navCtx.mounted) {
+                    ZSnackBar.warning(
+                      navCtx,
+                      'Bu qurilmadagi sessiya boshqa qurilmadan yakunlandi.',
+                      title: 'Sessiya yakunlandi',
+                    );
+                  }
+                });
+              }
             }
           },
           child: MaterialApp(
+            navigatorKey: _navigatorKey,
             debugShowCheckedModeBanner: false,
             theme: Z.theme(),
             home: const AuthGate(),

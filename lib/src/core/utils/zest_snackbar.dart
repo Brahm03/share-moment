@@ -169,10 +169,10 @@ class _ZSnackContent extends StatelessWidget {
       decoration: BoxDecoration(
         color: style.fill,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Z.ink, width: 2),
-        boxShadow: const [
+        border: Border.all(color: Z.outline, width: 2),
+        boxShadow: [
           BoxShadow(
-            color: Z.ink,
+            color: Z.outline,
             offset: Offset(0, 3),
             blurRadius: 0,
           ),
@@ -186,7 +186,7 @@ class _ZSnackContent extends StatelessWidget {
             decoration: BoxDecoration(
               color: style.badgeFill,
               shape: BoxShape.circle,
-              border: Border.all(color: Z.ink, width: 1.5),
+              border: Border.all(color: Z.outline, width: 1.5),
             ),
             child: Icon(
               style.icon,
@@ -233,7 +233,7 @@ class _ZSnackContent extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: style.actionFill,
                   borderRadius: BorderRadius.circular(999),
-                  border: Border.all(color: Z.ink, width: 1.5),
+                  border: Border.all(color: Z.outline, width: 1.5),
                 ),
                 child: Text(
                   actionLabel!,
@@ -254,7 +254,7 @@ class _ZSnackContent extends StatelessWidget {
   _ZSnackStyle _styleFor(ZSnackType type) {
     switch (type) {
       case ZSnackType.success:
-        return const _ZSnackStyle(
+        return _ZSnackStyle(
           fill: Z.primarySoft,
           textColor: Z.onPrimarySoft,
           badgeFill: Z.primary,
@@ -264,7 +264,7 @@ class _ZSnackContent extends StatelessWidget {
           icon: Icons.check_rounded,
         );
       case ZSnackType.error:
-        return const _ZSnackStyle(
+        return _ZSnackStyle(
           fill: Z.danger,
           textColor: Z.onPrimary,
           badgeFill: Z.surface,
@@ -274,7 +274,7 @@ class _ZSnackContent extends StatelessWidget {
           icon: Icons.error_outline_rounded,
         );
       case ZSnackType.warning:
-        return const _ZSnackStyle(
+        return _ZSnackStyle(
           fill: Z.secondarySoft,
           textColor: Z.onSecondarySoft,
           badgeFill: Z.secondary,
@@ -284,7 +284,7 @@ class _ZSnackContent extends StatelessWidget {
           icon: Icons.warning_amber_rounded,
         );
       case ZSnackType.info:
-        return const _ZSnackStyle(
+        return _ZSnackStyle(
           fill: Z.surface,
           textColor: Z.ink,
           badgeFill: Z.primarySoft,

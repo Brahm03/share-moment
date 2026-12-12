@@ -11,6 +11,7 @@ import 'package:share_moment/src/features/profile/presentation/bloc/user_profile
 import 'package:share_moment/src/features/profile/presentation/screens/follow_list_screen.dart';
 import 'package:share_moment/src/features/profile/presentation/widget/profile_widgets.dart';
 import 'package:share_moment/src/features/profile/repository/follow_repository.dart';
+import 'package:share_moment/widgets/zest_shimmer.dart';
 import 'package:share_moment/widgets/zest_widgets.dart';
 
 class UserProfileScreen extends StatelessWidget {
@@ -44,21 +45,62 @@ class UserProfileScreen extends StatelessWidget {
   }
 }
 
-class _UserProfileView extends StatelessWidget {
+class _UserProfileView extends StatefulWidget {
   const _UserProfileView();
 
-  String _formatCount(int count) {
-    if (count >= 1000000) return '${(count / 1000000).toStringAsFixed(1)}M';
-    if (count >= 1000) return '${(count / 1000).toStringAsFixed(1)}K';
-    return '$count';
+  @override
+  State<_UserProfileView> createState() => _UserProfileViewState();
+}
+
+class _UserProfileViewState extends State<_UserProfileView> {
+  /// Высота баннера (обложки). Сворачивается в компактный AppBar при скролле.
+  static const double _bannerHeight = 200;
+  static const double _expandedHeight = _bannerHeight + kProfileAvatarSize / 2;
+
+  final ScrollController _scroll = ScrollController();
+
+  /// true, когда баннер свернулся в компактный AppBar.
+  final ValueNotifier<bool> _collapsed = ValueNotifier<bool>(false);
+
+  /// Прогресс сворачивания: 0 — развёрнут, 1 — компактный AppBar.
+  final ValueNotifier<double> _collapseProgress = ValueNotifier<double>(0);
+
+  @override
+  void initState() {
+    super.initState();
+    _scroll.addListener(_onScroll);
   }
 
   @override
-  Widget build(BuildContext context) {
-    void openMoment(MomentPost post) => Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => MomentPostDetailScreen(posts: [post])),
-    );
+  void dispose() {
+    _scroll.removeListener(_onScroll);
+    _scroll.dispose();
+    _collapsed.dispose();
+    _collapseProgress.dispose();
+    super.dispose();
+  }
 
+  void _onScroll() {
+    if (!_scroll.hasClients) return;
+    final topInset = MediaQuery.maybeOf(context)?.padding.top ?? 0;
+    final collapseRange = _expandedHeight - kToolbarHeight - topInset;
+    final progress = collapseRange <= 0
+        ? 1.0
+        : (_scroll.offset / collapseRange).clamp(0.0, 1.0);
+    _collapseProgress.value = progress;
+
+    final isCollapsed = progress > 0.95;
+    if (isCollapsed != _collapsed.value) {
+      _collapsed.value = isCollapsed;
+    }
+  }
+
+  void _openMoment(MomentPost post) => Navigator.of(context).push(
+    MaterialPageRoute(builder: (_) => MomentPostDetailScreen(posts: [post])),
+  );
+
+  @override
+  Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Z.bg,
       body: BlocConsumer<UserProfileBloc, UserProfileState>(
@@ -70,21 +112,20 @@ class _UserProfileView extends StatelessWidget {
         builder: (context, state) {
           final user = state.user;
 
-          return ZPage(
-            children: [
-              ZHeader(
-                title: user?.handle ?? 'Profile',
-                showBack: true,
-                actions: const [ZIconButton(icon: Icons.share_outlined)],
-              ),
-              if (state.status == UserProfileStatus.loading ||
-                  state.status == UserProfileStatus.initial)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 80),
-                  child: Center(child: CircularProgressIndicator()),
-                )
-              else if (state.status == UserProfileStatus.notFound ||
-                  user == null)
+          if (state.status == UserProfileStatus.loading ||
+              state.status == UserProfileStatus.initial) {
+            return const ZPage(
+              children: [
+                ZHeader(title: 'Profile', showBack: true),
+                ZProfileSkeleton(),
+              ],
+            );
+          }
+
+          if (state.status == UserProfileStatus.notFound || user == null) {
+            return ZPage(
+              children: [
+                const ZHeader(title: 'Profile', showBack: true),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 40, 16, 24),
                   child: ZBlock(
@@ -92,7 +133,7 @@ class _UserProfileView extends StatelessWidget {
                     padding: const EdgeInsets.all(24),
                     child: Column(
                       children: [
-                        const Icon(
+                        Icon(
                           Icons.person_off_outlined,
                           size: 40,
                           color: Z.ink2,
@@ -108,274 +149,121 @@ class _UserProfileView extends StatelessWidget {
                       ],
                     ),
                   ),
-                )
-              else if (state.status == UserProfileStatus.failure)
+                ),
+              ],
+            );
+          }
+
+          if (state.status == UserProfileStatus.failure) {
+            return ZPage(
+              children: [
+                const ZHeader(title: 'Profile', showBack: true),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 40, 16, 24),
                   child: Text(
                     state.errorMessage ?? 'Profilni yuklab bo‘lmadi',
                     style: Z.text(13.5, color: Z.danger, w: FontWeight.w700),
                   ),
-                )
-              else ...[
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-                  child: ZBlock(
-                    radius: 28,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Stack(
-                          clipBehavior: Clip.none,
-                          children: [
-                            Container(height: 74, color: Z.secondary),
-                            Positioned(
-                              left: 14,
-                              top: 34,
-                              child: ProfileBigAvatar(photoUrl: user.photoUrl),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 52),
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                user.displayName,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: Z.display(28),
+                ),
+              ],
+            );
+          }
+
+          final dockInset = ZDockInset.of(context);
+
+          return CustomScrollView(
+            controller: _scroll,
+            physics: const AlwaysScrollableScrollPhysics(
+              parent: BouncingScrollPhysics(),
+            ),
+            slivers: [
+              ProfileSliverAppBar(
+                displayName: user.displayName,
+                bannerUrl: user.bannerUrl,
+                bannerColor: user.bannerColor,
+                photoUrl: user.photoUrl,
+                collapsed: _collapsed,
+                collapseProgress: _collapseProgress,
+                leading: Center(
+                  child: ProfileAppBarBadge(
+                    icon: Icons.arrow_back_rounded,
+                    tooltip: 'Назад',
+                    onTap: () => Navigator.of(context).maybePop(),
+                  ),
+                ),
+                actions: const [
+                  ProfileAppBarBadge(
+                    icon: Icons.ios_share_rounded,
+                    tooltip: 'Поделиться',
+                  ),
+                  SizedBox(width: 12),
+                ],
+              ),
+              SliverToBoxAdapter(
+                child: ProfileIdentityHeader(
+                  displayName: user.displayName,
+                  handle: user.handle,
+                  bio: user.bio,
+                ),
+              ),
+              if (!state.isOwnProfile)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+                    child: Opacity(
+                      opacity: state.isFollowActionLoading ? 0.7 : 1,
+                      child: ZButton(
+                        label: state.isFollowing ? 'Following' : 'Follow',
+                        icon: state.isFollowing
+                            ? Icons.check_rounded
+                            : Icons.person_add_alt_1_outlined,
+                        tone: state.isFollowing ? ZTone.plain : ZTone.primary,
+                        onTap: state.isFollowActionLoading
+                            ? null
+                            : () => context.read<UserProfileBloc>().add(
+                                const UserProfileFollowToggled(),
                               ),
-                              const SizedBox(height: 8),
-                              ZBadge(
-                                user.bio.trim().isEmpty
-                                    ? user.handle
-                                    : '${user.handle} · ${user.bio}',
-                                fill: Z.primarySoft,
-                                color: Z.onPrimarySoft,
-                                size: 11.5,
-                              ),
-                              const SizedBox(height: 14),
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: ProfileStatTile(
-                                      '${state.displayUploadsCount}',
-                                      'Uploads',
-                                      Z.primarySoft,
-                                      Z.onPrimarySoft,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: ProfileStatTile(
-                                      _formatCount(state.displayFollowersCount),
-                                      'Followers',
-                                      Z.secondarySoft,
-                                      Z.onSecondarySoft,
-                                      onTap: () => FollowListScreen.open(
-                                        context,
-                                        targetUid: user.uid,
-                                        title: user.displayName,
-                                        initialType: FollowListType.followers,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: ProfileStatTile(
-                                      _formatCount(state.displayFollowingCount),
-                                      'Following',
-                                      Z.tertiarySoft,
-                                      Z.onTertiarySoft,
-                                      onTap: () => FollowListScreen.open(
-                                        context,
-                                        targetUid: user.uid,
-                                        title: user.displayName,
-                                        initialType: FollowListType.following,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              if (!state.isOwnProfile) ...[
-                                const SizedBox(height: 14),
-                                Opacity(
-                                  opacity: state.isFollowActionLoading
-                                      ? 0.7
-                                      : 1,
-                                  child: ZButton(
-                                    label: state.isFollowing
-                                        ? 'Following'
-                                        : 'Follow',
-                                    icon: state.isFollowing
-                                        ? Icons.check_rounded
-                                        : Icons.person_add_alt_1_outlined,
-                                    tone: state.isFollowing
-                                        ? ZTone.plain
-                                        : ZTone.primary,
-                                    onTap: state.isFollowActionLoading
-                                        ? null
-                                        : () => context
-                                              .read<UserProfileBloc>()
-                                              .add(
-                                                const UserProfileFollowToggled(),
-                                              ),
-                                  ),
-                                ),
-                              ],
-                            ],
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
                   ),
                 ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 22),
-                  child: Column(
-                    children: [
-                      ProfileMetricRow(
-                        Icons.auto_awesome,
-                        ZTone.primary,
-                        'Published Moments',
-                        '${state.displayUploadsCount}',
-                      ),
-                      const ZDash(),
-                      ProfileTotalViewsRow(
-                        authorUid: user.uid,
-                        initialLabel: _formatCount(user.totalViews),
-                      ),
-                    ],
+              SliverToBoxAdapter(
+                child: ProfileStatsRow(
+                  uploads: '${state.displayUploadsCount}',
+                  followers: formatProfileCount(state.displayFollowersCount),
+                  following: formatProfileCount(state.displayFollowingCount),
+                  onFollowersTap: () => FollowListScreen.open(
+                    context,
+                    targetUid: user.uid,
+                    title: user.displayName,
+                    initialType: FollowListType.followers,
+                  ),
+                  onFollowingTap: () => FollowListScreen.open(
+                    context,
+                    targetUid: user.uid,
+                    title: user.displayName,
+                    initialType: FollowListType.following,
                   ),
                 ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(22, 20, 22, 10),
-                  child: Text('Moments', style: Z.display(22)),
+              ),
+              SliverToBoxAdapter(
+                child: ProfileAnalyticsCard(
+                  authorUid: user.uid,
+                  momentsLabel: '${state.displayUploadsCount}',
+                  totalViewsInitial: formatProfileCount(user.totalViews),
                 ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: state.moments.isEmpty
-                      ? Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 12,
-                          ),
-                          child: Text(
-                            'Hali momentlar joylanmagan.',
-                            style: Z.text(13, color: Z.ink2),
-                          ),
-                        )
-                      : GridView.count(
-                          crossAxisCount: 3,
-                          mainAxisSpacing: 12,
-                          crossAxisSpacing: 10,
-                          childAspectRatio: 0.66,
-                          shrinkWrap: true,
-                          physics: const NeverScrollableScrollPhysics(),
-                          children: [
-                            for (final m in state.moments)
-                              ZBlock(
-                                radius: 22,
-                                padding: const EdgeInsets.all(5),
-                                onTap: () => openMoment(m.post),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    ZMedia(
-                                      aspect: 1,
-                                      tone: m.tone,
-                                      icon: m.icon,
-                                      radius: 16,
-                                      child: m.imageUrl == null
-                                          ? null
-                                          : Stack(
-                                              fit: StackFit.expand,
-                                              children: [
-                                                Padding(
-                                                  padding: const EdgeInsets.all(
-                                                    2,
-                                                  ),
-                                                  child: ClipRRect(
-                                                    borderRadius:
-                                                        BorderRadius.circular(
-                                                          14,
-                                                        ),
-                                                    child: Image.network(
-                                                      m.imageUrl!,
-                                                      fit: BoxFit.cover,
-                                                      errorBuilder: (_, _, _) =>
-                                                          const SizedBox.shrink(),
-                                                    ),
-                                                  ),
-                                                ),
-                                                if (m.post.isPrivate)
-                                                  Positioned(
-                                                    top: 6,
-                                                    right: 6,
-                                                    child: Container(
-                                                      width: 24,
-                                                      height: 24,
-                                                      decoration: BoxDecoration(
-                                                        color: Z.ink,
-                                                        shape: BoxShape.circle,
-                                                        border: Border.all(
-                                                          color: Z.surface,
-                                                          width: 1.5,
-                                                        ),
-                                                      ),
-                                                      child: const Icon(
-                                                        Icons
-                                                            .lock_outline_rounded,
-                                                        size: 13,
-                                                        color: Z.onPrimary,
-                                                      ),
-                                                    ),
-                                                  ),
-                                              ],
-                                            ),
-                                    ),
-                                    Padding(
-                                      padding: const EdgeInsets.fromLTRB(
-                                        4,
-                                        8,
-                                        4,
-                                        0,
-                                      ),
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            m.title,
-                                            maxLines: 2,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: Z.display(13),
-                                          ),
-                                          const SizedBox(height: 2),
-                                          Text(
-                                            m.subtitle,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: Z.text(
-                                              10,
-                                              w: FontWeight.w600,
-                                              color: Z.ink2,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                          ],
-                        ),
+              ),
+              SliverToBoxAdapter(
+                child: ProfileMomentsHeader(count: state.moments.length),
+              ),
+              if (state.moments.isEmpty)
+                const SliverToBoxAdapter(child: ProfileEmptyMoments())
+              else
+                ProfileMomentsGrid(
+                  moments: state.moments,
+                  onOpen: (index) => _openMoment(state.moments[index].post),
                 ),
-                const SizedBox(height: 24),
-              ],
+              SliverToBoxAdapter(child: SizedBox(height: 28 + dockInset)),
             ],
           );
         },
