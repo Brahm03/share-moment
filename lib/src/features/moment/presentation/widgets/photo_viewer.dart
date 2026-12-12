@@ -50,7 +50,7 @@ class _PhotoViewerPage extends StatelessWidget {
         padding: EdgeInsets.all(60),
         child: ShimmerBox(width: 220, height: 220, radius: 24),
       ),
-      errorWidget: (_, _, _) => const Icon(
+      errorWidget: (_, _, _) => Icon(
         Icons.broken_image_outlined,
         size: 48,
         color: Z.ink3,

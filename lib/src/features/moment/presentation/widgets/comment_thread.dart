@@ -318,7 +318,7 @@ class _RepliesToggle extends StatelessWidget {
                 turns: expanded ? 0.5 : 0,
                 duration: const Duration(milliseconds: 240),
                 curve: Curves.easeOutCubic,
-                child: const Icon(
+                child: Icon(
                   Icons.keyboard_arrow_down_rounded,
                   size: 18,
                   color: Z.primary,
@@ -700,7 +700,7 @@ class _CommentMedia extends StatelessWidget {
                   errorWidget: (_, _, _) => SizedBox(
                     width: width,
                     height: height,
-                    child: const ColoredBox(
+                    child: ColoredBox(
                       color: Z.surface2,
                       child: Icon(Icons.broken_image_outlined, color: Z.ink3),
                     ),
@@ -870,7 +870,7 @@ class _EmptyComments extends StatelessWidget {
               color: Z.primarySoft,
               borderRadius: BorderRadius.circular(21),
             ),
-            child: const Icon(
+            child: Icon(
               Icons.forum_outlined,
               size: 27,
               color: Z.onPrimarySoft,

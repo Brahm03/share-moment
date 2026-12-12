@@ -7,6 +7,7 @@ import 'package:share_moment/src/core/service/user_firestore_service.dart';
 import 'package:share_moment/src/features/moment/model/moment_post.dart';
 import 'package:share_moment/src/features/moment/repository/moment_repository.dart';
 import 'package:share_moment/src/features/moment_view/presentation/screens/moment_post_detail_screen.dart';
+import 'package:share_moment/widgets/zest_shimmer.dart';
 import 'package:share_moment/widgets/zest_widgets.dart';
 
 class SuggestedProfileScreen extends StatefulWidget {
@@ -126,9 +127,9 @@ class _SuggestedProfileScreenState extends State<SuggestedProfileScreen> {
                   );
                 }
                 if (!snapshot.hasData) {
-                  return const Padding(
-                    padding: EdgeInsets.all(32),
-                    child: Center(child: CircularProgressIndicator()),
+                  return const ZGridSkeleton(
+                    items: 6,
+                    padding: EdgeInsets.fromLTRB(16, 8, 16, 16),
                   );
                 }
                 final posts = snapshot.data!;
@@ -191,18 +192,18 @@ class _ProfileAvatar extends StatelessWidget {
       height: size,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        border: Border.all(color: Z.ink, width: 2),
+        border: Border.all(color: Z.outline, width: 2),
       ),
       child: ClipOval(
         child: url.isEmpty
-            ? const ColoredBox(
+            ? ColoredBox(
                 color: Z.primarySoft,
                 child: Icon(Icons.person_outline, color: Z.onPrimarySoft),
               )
             : CachedNetworkImage(
                 imageUrl: url,
                 fit: BoxFit.cover,
-                errorWidget: (_, _, _) => const ColoredBox(
+                errorWidget: (_, _, _) => ColoredBox(
                   color: Z.primarySoft,
                   child: Icon(Icons.person_outline, color: Z.onPrimarySoft),
                 ),
@@ -250,7 +251,7 @@ class _MomentTile extends StatelessWidget {
             if (post.fileUrl.isNotEmpty)
               CachedNetworkImage(imageUrl: post.fileUrl, fit: BoxFit.cover)
             else
-              const ColoredBox(
+              ColoredBox(
                 color: Z.primarySoft,
                 child: Icon(Icons.photo_outlined, color: Z.onPrimarySoft),
               ),

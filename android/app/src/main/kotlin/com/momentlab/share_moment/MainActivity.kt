@@ -21,31 +21,42 @@ class MainActivity : FlutterActivity() {
                 val following = call.argument<Any>("following")?.toString() ?: "0"
                 val uploads = call.argument<Any>("uploads")?.toString() ?: "0"
                 val totalViews = call.argument<Any>("totalViews")?.toString() ?: "0"
+                val photoUrl = call.argument<String>("photoUrl") ?: ""
+                val bannerUrl = call.argument<String>("bannerUrl") ?: ""
+                val bannerColor = call.argument<String>("bannerColor") ?: ""
 
-                // Save data so the home screen widget can access it anytime
-                val prefs = getSharedPreferences("ProfileWidgetPrefs", Context.MODE_PRIVATE)
+                // Save data so the home screen widgets can access it anytime
+                val prefs = getSharedPreferences(ProfileWidgetHelper.PREFS_NAME, Context.MODE_PRIVATE)
                 prefs.edit().apply {
                     putString("displayname", displayname)
                     putString("followers", followers)
                     putString("following", following)
                     putString("uploads", uploads)
                     putString("totalViews", totalViews)
+                    putString("photoUrl", photoUrl)
+                    putString("bannerUrl", bannerUrl)
+                    putString("bannerColor", bannerColor)
                     apply()
                 }
 
-                // Tell Android to redraw all active instances of this widget
-                val intent = Intent(this, ProfileWidgetProvider::class.java).apply {
-                    action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
-                    val ids = AppWidgetManager.getInstance(application)
-                        .getAppWidgetIds(ComponentName(application, ProfileWidgetProvider::class.java))
-                    putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
-                }
-                sendBroadcast(intent)
+                // Tell Android to redraw all active instances of both widgets
+                refreshWidgets(ProfileWidgetProvider::class.java)
+                refreshWidgets(IosProfileWidgetProvider::class.java)
 
                 result.success("Widget updated for $displayname")
             } else {
                 result.notImplemented()
             }
         }
+    }
+
+    private fun refreshWidgets(providerClass: Class<*>) {
+        val intent = Intent(this, providerClass).apply {
+            action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
+            val ids = AppWidgetManager.getInstance(application)
+                .getAppWidgetIds(ComponentName(application, providerClass))
+            putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
+        }
+        sendBroadcast(intent)
     }
 }

@@ -5,11 +5,15 @@ import 'package:flutter/material.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
 
 /// Zest signature: an ink outline and a solid "lip" under the block.
-class ZBlock extends StatelessWidget {
+///
+/// Если задан [onTap], блок становится «нажимным»: при касании он мягко
+/// уменьшается, а его «лип» подгибается — как настоящая физическая кнопка
+/// (единый отклик на тап для кнопок, карточек и плиток всего приложения).
+class ZBlock extends StatefulWidget {
   const ZBlock({
     super.key,
     required this.child,
-    this.fill = Z.surface,
+    this.fill,
     this.radius = 28,
     this.padding = EdgeInsets.zero,
     this.lip = 4,
@@ -19,7 +23,9 @@ class ZBlock extends StatelessWidget {
   });
 
   final Widget child;
-  final Color fill;
+
+  /// Цвет заливки. `null` — токен [Z.surface] текущей темы.
+  final Color? fill;
   final double radius;
   final EdgeInsetsGeometry padding;
   final double lip;
@@ -28,31 +34,66 @@ class ZBlock extends StatelessWidget {
   final Gradient? gradient;
 
   @override
+  State<ZBlock> createState() => _ZBlockState();
+}
+
+class _ZBlockState extends State<ZBlock> {
+  /// Длительность отклика на нажатие — короткая, чтобы тап ощущался мгновенно.
+  static const Duration _pressDuration = Duration(milliseconds: 110);
+
+  bool _pressed = false;
+
+  void _setPressed(bool value) {
+    if (_pressed == value || !mounted) return;
+    setState(() => _pressed = value);
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final box = Container(
-      padding: padding,
+    final bool interactive = widget.onTap != null;
+    // При нажатии «лип» подгибается — блок будто вдавливается в поверхность.
+    final double lip = _pressed ? widget.lip * 0.3 : widget.lip;
+
+    final box = AnimatedContainer(
+      duration: _pressDuration,
+      curve: Curves.easeOut,
+      padding: widget.padding,
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        color: gradient == null ? fill : null,
-        gradient: gradient,
-        borderRadius: BorderRadius.circular(radius),
-        border: Border.all(color: Z.ink, width: border),
+        color: widget.gradient == null ? (widget.fill ?? Z.surface) : null,
+        gradient: widget.gradient,
+        borderRadius: BorderRadius.circular(widget.radius),
+        border: Border.all(color: Z.outline, width: widget.border),
         boxShadow: lip > 0
-            ? [BoxShadow(color: Z.ink, offset: Offset(0, lip), blurRadius: 0)]
+            ? [BoxShadow(color: Z.outline, offset: Offset(0, lip), blurRadius: 0)]
             : null,
       ),
-      child: child,
+      child: widget.child,
     );
-    if (onTap == null) return box;
+
+    if (!interactive) return box;
+
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: box,
+      onTapDown: (_) => _setPressed(true),
+      onTapUp: (_) => _setPressed(false),
+      onTapCancel: () => _setPressed(false),
+      onTap: widget.onTap,
+      child: AnimatedScale(
+        scale: _pressed ? 0.965 : 1,
+        duration: _pressDuration,
+        curve: Curves.easeOut,
+        child: box,
+      ),
     );
   }
 }
 
 /// A page body: scrollable column with the usual bottom breathing room.
+///
+/// Если экран находится внутри shell с плавающим доком [ZDock], снизу
+/// автоматически резервируется высота дока ([ZDockInset]), чтобы последний
+/// элемент не прятался за ним на устройстве любого размера.
 class ZPage extends StatelessWidget {
   const ZPage({
     super.key,
@@ -67,16 +108,32 @@ class ZPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final dockInset = ZDockInset.of(context);
     return SafeArea(
       bottom: false,
       child: ListView(
         controller: controller,
         physics: physics,
-        padding: const EdgeInsets.only(bottom: 28),
+        padding: EdgeInsets.only(bottom: 28 + dockInset),
         children: children,
       ),
     );
   }
+}
+
+/// Сообщает потомкам высоту плавающего дока [ZDock]. Экраны внутри shell
+/// читают её через [of], чтобы зарезервировать место снизу и не прятать
+/// контент за доком. Вне shell возвращает 0.
+class ZDockInset extends InheritedWidget {
+  const ZDockInset({super.key, required this.bottom, required super.child});
+
+  final double bottom;
+
+  static double of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<ZDockInset>()?.bottom ?? 0;
+
+  @override
+  bool updateShouldNotify(ZDockInset oldWidget) => oldWidget.bottom != bottom;
 }
 
 /// Pill button with outline and lip.
@@ -113,23 +170,38 @@ class ZButton extends StatelessWidget {
         height: small ? 34 : 52,
         child: Padding(
           padding: EdgeInsets.symmetric(horizontal: small ? 14 : 20),
-          child: Row(
-            mainAxisSize: block ? MainAxisSize.max : MainAxisSize.min,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              if (icon != null) ...[
-                Icon(icon, size: iconSize, color: on),
-                const SizedBox(width: 8),
-              ],
-              Text(
-                label,
-                style: Z.text(small ? 13 : 15, w: FontWeight.w700, color: on),
+          // Мягкая смена содержимого: при переключении «Follow ↔ Following»
+          // надпись и иконка не подменяются рывком, а кросс-фейдятся.
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 220),
+            switchInCurve: Curves.easeOut,
+            switchOutCurve: Curves.easeIn,
+            transitionBuilder: (child, animation) => FadeTransition(
+              opacity: animation,
+              child: ScaleTransition(
+                scale: Tween<double>(begin: 0.92, end: 1).animate(animation),
+                child: child,
               ),
-              if (trailingIcon != null) ...[
-                const SizedBox(width: 8),
-                Icon(trailingIcon, size: iconSize, color: on),
+            ),
+            child: Row(
+              key: ValueKey<String>('$label|${icon?.codePoint}|${tone.name}'),
+              mainAxisSize: block ? MainAxisSize.max : MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                if (icon != null) ...[
+                  Icon(icon, size: iconSize, color: on),
+                  const SizedBox(width: 8),
+                ],
+                Text(
+                  label,
+                  style: Z.text(small ? 13 : 15, w: FontWeight.w700, color: on),
+                ),
+                if (trailingIcon != null) ...[
+                  const SizedBox(width: 8),
+                  Icon(trailingIcon, size: iconSize, color: on),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),
@@ -179,13 +251,17 @@ class ZBadge extends StatelessWidget {
   const ZBadge(
     this.label, {
     super.key,
-    this.fill = Z.secondarySoft,
-    this.color = Z.onSecondarySoft,
+    this.fill,
+    this.color,
     this.size = 11,
   });
   final String label;
-  final Color fill;
-  final Color color;
+
+  /// Цвет заливки. `null` — токен [Z.secondarySoft].
+  final Color? fill;
+
+  /// Цвет текста. `null` — токен [Z.onSecondarySoft].
+  final Color? color;
   final double size;
 
   @override
@@ -193,13 +269,13 @@ class ZBadge extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
       decoration: BoxDecoration(
-        color: fill,
+        color: fill ?? Z.secondarySoft,
         borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: Z.ink, width: 1.5),
+        border: Border.all(color: Z.outline, width: 1.5),
       ),
       child: Text(
         label,
-        style: Z.text(size, w: FontWeight.w800, color: color),
+        style: Z.text(size, w: FontWeight.w800, color: color ?? Z.onSecondarySoft),
       ),
     );
   }
@@ -355,7 +431,7 @@ class _ZSelectFieldState extends State<ZSelectField> {
     if (_isPressed) {
       return widget.pressedBorderColor ?? Z.primary;
     }
-    return widget.borderColor ?? Z.ink;
+    return widget.borderColor ?? Z.outline;
   }
 
   @override
@@ -447,7 +523,7 @@ class ZSwitch extends StatelessWidget {
         decoration: BoxDecoration(
           color: value ? Z.primary : Z.primarySoft,
           borderRadius: BorderRadius.circular(999),
-          border: Border.all(color: Z.ink, width: 2),
+          border: Border.all(color: Z.outline, width: 2),
         ),
         child: Container(
           width: 22,
@@ -455,7 +531,7 @@ class ZSwitch extends StatelessWidget {
           decoration: BoxDecoration(
             color: Z.surface,
             shape: BoxShape.circle,
-            border: Border.all(color: Z.ink, width: 2),
+            border: Border.all(color: Z.outline, width: 2),
           ),
         ),
       ),
@@ -477,7 +553,7 @@ class ZAvatar extends StatelessWidget {
       decoration: BoxDecoration(
         color: Z.avatarFills[tone % Z.avatarFills.length],
         shape: BoxShape.circle,
-        border: Border.all(color: Z.ink, width: size < 32 ? 1.5 : 2),
+        border: Border.all(color: Z.outline, width: size < 32 ? 1.5 : 2),
       ),
       child: Icon(Icons.person_outline, size: size * 0.55, color: Z.artInk),
     );
@@ -509,7 +585,7 @@ class ZMedia extends StatelessWidget {
       decoration: BoxDecoration(
         gradient: Z.artGradient(tone),
         borderRadius: BorderRadius.circular(radius),
-        border: Border.all(color: Z.ink, width: 2),
+        border: Border.all(color: Z.outline, width: 2),
       ),
       child: Stack(
         alignment: Alignment.center,
@@ -524,41 +600,102 @@ class ZMedia extends StatelessWidget {
   }
 }
 
-/// Brand mark: primary blob with a sparkle.
-class ZMark extends StatelessWidget {
-  const ZMark({super.key, this.size = 40});
+/// Brand logo — фирменный знак Setlog, оформленный как sticker: скруглённая
+/// плитка с чернильной обводкой и «липом» в стиле zest.
+///
+/// Стиль знака ([ZLogoStyle]) берётся из [style], а если он не задан — из
+/// ближайшего [ZLogoStyleScope] (значение задаёт корень приложения из
+/// настроек). Смена стиля проигрывается мягким кросс-фейдом.
+class ZLogo extends StatelessWidget {
+  const ZLogo({
+    super.key,
+    this.size = 64,
+    this.rotation = 0,
+    this.lip = 4,
+    this.style,
+  });
+
+  /// Сторона квадратной плитки логотипа.
   final double size;
+
+  /// Небольшой наклон, чтобы знак «жил» как наклейка.
+  final double rotation;
+
+  /// Высота «липа» под плиткой.
+  final double lip;
+
+  /// Явный стиль знака. `null` — взять из [ZLogoStyleScope].
+  final ZLogoStyle? style;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: size,
-      height: size,
-      decoration: const BoxDecoration(
-        color: Z.primary,
-        borderRadius: BorderRadius.only(
-          topLeft: Radius.circular(999),
-          topRight: Radius.circular(999),
-          bottomLeft: Radius.circular(999),
-          bottomRight: Radius.circular(14),
+    final resolved = style ?? ZLogoStyleScope.of(context);
+    return Transform.rotate(
+      angle: rotation,
+      child: ZBlock(
+        radius: size * 0.26,
+        border: 2,
+        lip: lip,
+        fill: const Color(0xFFFBF7F2),
+        child: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 300),
+          switchInCurve: Curves.easeOut,
+          switchOutCurve: Curves.easeIn,
+          transitionBuilder: (child, animation) => FadeTransition(
+            opacity: animation,
+            child: ScaleTransition(
+              scale: Tween<double>(begin: 0.92, end: 1).animate(animation),
+              child: child,
+            ),
+          ),
+          child: Image.asset(
+            resolved.asset,
+            key: ValueKey<String>(resolved.asset),
+            width: size,
+            height: size,
+            fit: BoxFit.cover,
+            filterQuality: FilterQuality.high,
+          ),
         ),
       ),
-      child: Icon(Icons.auto_awesome, size: size * 0.5, color: Z.onPrimary),
     );
   }
 }
 
+/// Сообщает потомкам выбранный пользователем стиль логотипа, чтобы [ZLogo]
+/// менялся по всему приложению из одного места (без прямой зависимости от
+/// фичи настроек). Вне scope возвращает стиль по умолчанию.
+class ZLogoStyleScope extends InheritedWidget {
+  const ZLogoStyleScope({
+    super.key,
+    required this.style,
+    required super.child,
+  });
+
+  final ZLogoStyle style;
+
+  static ZLogoStyle of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<ZLogoStyleScope>()?.style ??
+      ZLogoStyle.glass;
+
+  @override
+  bool updateShouldNotify(ZLogoStyleScope oldWidget) =>
+      oldWidget.style != style;
+}
+
 /// Dashed hairline used between list rows.
 class ZDash extends StatelessWidget {
-  const ZDash({super.key, this.color = Z.line});
-  final Color color;
+  const ZDash({super.key, this.color});
+
+  /// Цвет штриха. `null` — токен [Z.line].
+  final Color? color;
 
   @override
   Widget build(BuildContext context) {
     return SizedBox(
       height: 1,
       width: double.infinity,
-      child: CustomPaint(painter: _DashPainter(color)),
+      child: CustomPaint(painter: _DashPainter(color ?? Z.line)),
     );
   }
 }
@@ -619,7 +756,7 @@ class ZHeader extends StatelessWidget {
                       decoration: BoxDecoration(
                         color: Z.secondary,
                         borderRadius: BorderRadius.circular(6),
-                        border: Border.all(color: Z.ink, width: 1.5),
+                        border: Border.all(color: Z.outline, width: 1.5),
                       ),
                     ),
                   ),
@@ -696,11 +833,11 @@ class ZSearch extends StatelessWidget {
           Container(
             width: 30,
             height: 30,
-            decoration: const BoxDecoration(
+            decoration: BoxDecoration(
               color: Z.primary,
               shape: BoxShape.circle,
             ),
-            child: const Icon(Icons.search, size: 17, color: Z.onPrimary),
+            child: Icon(Icons.search, size: 17, color: Z.onPrimary),
           ),
           const SizedBox(width: 10),
           Expanded(child: tappable ? IgnorePointer(child: field) : field),
@@ -732,7 +869,7 @@ class ZFab extends StatelessWidget {
       lip: 3,
       fill: Z.secondary,
       onTap: onTap,
-      child: const SizedBox(
+      child: SizedBox(
         width: 54,
         height: 54,
         child: Icon(Icons.add, size: 26, color: Z.onSecondary),
@@ -786,12 +923,17 @@ class ZDock extends StatelessWidget {
   /// Насколько кнопка «+» выступает над доком.
   static const double _composeLift = 26;
 
+  /// Полная высота дока вместе с выступающей кнопкой «+» (без учёта внешних
+  /// отступов и системного safe-area). Используется, чтобы зарезервировать
+  /// место под доком на экранах внутри shell.
+  static const double height = _barHeight + _barPadding * 2 + _composeLift;
+
   @override
   Widget build(BuildContext context) {
     return SizedBox(
       // Док выше своей таблетки, чтобы выступающая кнопка «+» оставалась
       // внутри границ и продолжала ловить нажатия.
-      height: _barHeight + _barPadding * 2 + _composeLift,
+      height: height,
       child: Stack(
         children: [
           Positioned(
@@ -1013,16 +1155,16 @@ class _ZDockComposeButtonState extends State<_ZDockComposeButton> {
             height: 56,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              gradient: const LinearGradient(
+              gradient: LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
                 colors: [Z.primary, Z.tertiary],
               ),
-              border: Border.all(color: Z.ink, width: 2),
+              border: Border.all(color: Z.outline, width: 2),
               boxShadow: [
-                const BoxShadow(
-                  color: Z.ink,
-                  offset: Offset(0, 3),
+                BoxShadow(
+                  color: Z.outline,
+                  offset: const Offset(0, 3),
                   blurRadius: 0,
                 ),
                 BoxShadow(
@@ -1032,7 +1174,7 @@ class _ZDockComposeButtonState extends State<_ZDockComposeButton> {
                 ),
               ],
             ),
-            child: const Icon(Icons.add_rounded, size: 30, color: Z.onPrimary),
+            child: Icon(Icons.add_rounded, size: 30, color: Z.onPrimary),
           ),
         ),
       ),
@@ -1060,7 +1202,7 @@ class ZIconTile extends StatelessWidget {
       decoration: BoxDecoration(
         color: Z.fill(tone),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Z.ink, width: 2),
+        border: Border.all(color: Z.outline, width: 2),
       ),
       child: Icon(icon, size: size * 0.5, color: Z.on(tone)),
     );
@@ -1076,11 +1218,11 @@ class ZChevron extends StatelessWidget {
     return Container(
       width: 28,
       height: 28,
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         color: Z.primarySoft,
         shape: BoxShape.circle,
       ),
-      child: const Icon(Icons.chevron_right, size: 17, color: Z.onPrimarySoft),
+      child: Icon(Icons.chevron_right, size: 17, color: Z.onPrimarySoft),
     );
   }
 }

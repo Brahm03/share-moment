@@ -1,7 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Setlog</string>
+    <string name="app_name">SetLog</string>
     <string name="facebook_app_id">1132343856086309</string>
     <string name="fb_login_protocol_scheme">fb1132343856086309</string>
     <string name="facebook_client_token">a86d1edd20b8587dbe8498a3cb1e2ea5</string>
+
+    <!-- Home screen profile widgets -->
+    <string name="widget_profile_label">SetLog Profile</string>
+    <string name="widget_profile_ios_label">SetLog Profile · iOS</string>
+    <string name="widget_avatar_desc">Profile photo</string>
+    <string name="widget_banner_desc">Profile cover</string>
+    <string name="widget_user_placeholder">SetLog User</string>
+    <string name="widget_views_placeholder">0 views</string>
+    <string name="widget_label_uploads">Uploads</string>
+    <string name="widget_label_followers">Followers</string>
+    <string name="widget_label_following">Following</string>
 </resources>

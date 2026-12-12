@@ -1,25 +1,44 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
 import 'package:share_moment/src/features/moment/repository/moment_repository.dart';
 import 'package:share_moment/src/features/profile/repository/profile_repository.dart';
 import 'package:share_moment/widgets/zest_widgets.dart';
 
 class ProfileBigAvatar extends StatelessWidget {
-  const ProfileBigAvatar({super.key, this.photoUrl});
+  const ProfileBigAvatar({
+    super.key,
+    this.photoUrl,
+    this.onTap,
+    this.size = 80,
+  });
   final String? photoUrl;
+
+  /// Если задан — по тапу открывается выбор источника фото (галерея/камера).
+  final VoidCallback? onTap;
+
+  /// Диаметр аватара. По умолчанию 80 — как на чужом профиле.
+  final double size;
 
   @override
   Widget build(BuildContext context) {
-    const fallback = Icon(Icons.person_outline, size: 44, color: Z.artInk);
+    final fallback = Icon(
+      Icons.person_outline,
+      size: size * 0.55,
+      color: Z.artInk,
+    );
+    final badge = size * 0.35;
 
-    return Container(
-      width: 80,
-      height: 80,
+    final avatar = Container(
+      width: size,
+      height: size,
       decoration: BoxDecoration(
         color: Z.avatarFills[1],
         shape: BoxShape.circle,
-        border: Border.all(color: Z.ink, width: 2.5),
+        border: Border.all(color: Z.outline, width: 2.5),
       ),
       child: ClipOval(
         child: photoUrl != null && photoUrl!.isNotEmpty
@@ -29,6 +48,37 @@ class ProfileBigAvatar extends StatelessWidget {
                 errorBuilder: (_, _, _) => fallback,
               )
             : fallback,
+      ),
+    );
+
+    if (onTap == null) return avatar;
+
+    return GestureDetector(
+      onTap: onTap,
+      behavior: HitTestBehavior.opaque,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          avatar,
+          Positioned(
+            right: -2,
+            bottom: -2,
+            child: Container(
+              width: badge,
+              height: badge,
+              decoration: BoxDecoration(
+                color: Z.primary,
+                shape: BoxShape.circle,
+                border: Border.all(color: Z.surface, width: 2.5),
+              ),
+              child: Icon(
+                Icons.photo_camera_rounded,
+                size: badge * 0.5,
+                color: Z.onPrimary,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -60,7 +110,7 @@ class ProfileUserAvatar extends StatelessWidget {
       decoration: BoxDecoration(
         color: Z.avatarFills[tone % Z.avatarFills.length],
         shape: BoxShape.circle,
-        border: Border.all(color: Z.ink, width: 2),
+        border: Border.all(color: Z.outline, width: 2),
       ),
       child: ClipOval(
         child: photoUrl != null && photoUrl!.isNotEmpty
@@ -137,7 +187,7 @@ class ProfileMetricRow extends StatelessWidget {
             decoration: BoxDecoration(
               color: Z.fill(tone),
               shape: BoxShape.circle,
-              border: Border.all(color: Z.ink, width: 2),
+              border: Border.all(color: Z.outline, width: 2),
             ),
             child: Icon(icon, size: 15, color: Z.on(tone)),
           ),
@@ -211,7 +261,7 @@ class ProfileLinkedRow extends StatelessWidget {
             decoration: BoxDecoration(
               gradient: Z.artGradient(tone * 2),
               borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: Z.ink, width: 2),
+              border: Border.all(color: Z.outline, width: 2),
             ),
             child: Icon(icon, size: 22, color: Z.artInk),
           ),
@@ -244,7 +294,7 @@ class ProfileActivityRow extends StatelessWidget {
           Container(
             width: 8,
             height: 8,
-            decoration: const BoxDecoration(
+            decoration: BoxDecoration(
               color: Z.primary,
               shape: BoxShape.circle,
             ),
@@ -376,7 +426,7 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
                   width: 42,
                   height: 5,
                   decoration: BoxDecoration(
-                    color: Z.ink,
+                    color: Z.outline,
                     borderRadius: BorderRadius.circular(99),
                   ),
                 ),
@@ -410,6 +460,1540 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Модальный лист выбора источника фото профиля в фирменном стиле Zest.
+///
+/// Возвращает выбранный [ImageSource] либо `null`, если пользователь закрыл лист.
+Future<ImageSource?> showAvatarSourceSheet(BuildContext context) {
+  return showModalBottomSheet<ImageSource>(
+    context: context,
+    backgroundColor: Colors.transparent,
+    builder: (ctx) => SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+        child: ZBlock(
+          radius: 26,
+          fill: Z.bg,
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 42,
+                  height: 5,
+                  decoration: BoxDecoration(
+                    color: Z.outline,
+                    borderRadius: BorderRadius.circular(99),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text('Фото профиля', style: Z.display(22)),
+              const SizedBox(height: 4),
+              Text(
+                'Выберите источник фотографии',
+                style: Z.text(12.5, w: FontWeight.w600, color: Z.ink2),
+              ),
+              const SizedBox(height: 16),
+              _AvatarSourceAction(
+                icon: Icons.photo_library_rounded,
+                label: 'Из галереи',
+                subtitle: 'Выбрать готовое фото',
+                onTap: () => Navigator.pop(ctx, ImageSource.gallery),
+              ),
+              const SizedBox(height: 10),
+              _AvatarSourceAction(
+                icon: Icons.photo_camera_rounded,
+                label: 'Из камеры',
+                subtitle: 'Сделать новое фото',
+                onTap: () => Navigator.pop(ctx, ImageSource.camera),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+class _AvatarSourceAction extends StatelessWidget {
+  const _AvatarSourceAction({
+    required this.icon,
+    required this.label,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+          decoration: BoxDecoration(
+            color: Z.primarySoft,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: Z.outline, width: 2),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: Z.primary,
+                  borderRadius: BorderRadius.circular(15),
+                  border: Border.all(color: Z.outline, width: 2),
+                ),
+                child: Icon(icon, color: Z.onPrimary, size: 22),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      label,
+                      style: Z.text(15, w: FontWeight.w800, color: Z.onPrimarySoft),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      style: Z.text(12, w: FontWeight.w600, color: Z.onPrimarySoft),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(Icons.chevron_right_rounded, color: Z.onPrimarySoft, size: 22),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Диаметр аватара профиля. Общий для шапки (нахлёст на баннер) и отступа
+/// контента под ней.
+const double kProfileAvatarSize = 88;
+
+/// Круглый бейдж кнопки действия поверх баннера (назад, поделиться, поиск…).
+class ProfileAppBarBadge extends StatelessWidget {
+  const ProfileAppBarBadge({
+    super.key,
+    required this.icon,
+    this.onTap,
+    this.tooltip,
+  });
+
+  final IconData icon;
+  final VoidCallback? onTap;
+  final String? tooltip;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(left: 7),
+      child: Semantics(
+        button: true,
+        label: tooltip,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              color: Z.surface.withValues(alpha: 0.92),
+              shape: BoxShape.circle,
+              border: Border.all(color: Z.outline, width: 1.8),
+              boxShadow: [
+                BoxShadow(
+                  color: Z.outline.withValues(alpha: 0.22),
+                  offset: const Offset(0, 2),
+                  blurRadius: 0,
+                ),
+              ],
+            ),
+            child: Icon(icon, size: 18, color: onTap == null ? Z.ink3 : Z.ink),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Фирменный цвет обложки по умолчанию. Показывается, когда пользователь не
+/// загрузил фото и не выбрал собственный цвет.
+const Color kDefaultBannerColor = Color(0xFF2966FF);
+
+/// Палитра предложенных цветов обложки. Вместо «полосок» пользователь выбирает
+/// сплошной цвет — обложка профиля и нативный виджет выглядят одинаково.
+const List<Color> kBannerPalette = <Color>[
+  Color(0xFF2966FF),
+  Color(0xFF1538FF),
+  Color(0xFF00AAB6),
+  Color(0xFF7A4DFF),
+  Color(0xFFE6457A),
+  Color(0xFFFF6B4A),
+  Color(0xFFFFB020),
+  Color(0xFF12B76A),
+  Color(0xFF162137),
+  Color(0xFF5C6675),
+  Color(0xFF8B5E3C),
+  Color(0xFF0B1220),
+];
+
+/// Сериализует цвет в строку `#RRGGBB` — так он хранится в Firestore и
+/// передаётся в нативный виджет.
+String bannerColorToHex(Color color) {
+  String channel(double value) =>
+      (value * 255).round().clamp(0, 255).toRadixString(16).padLeft(2, '0');
+  return '#${channel(color.r)}${channel(color.g)}${channel(color.b)}'
+      .toUpperCase();
+}
+
+/// Разбирает `#RRGGBB` (или `#AARRGGBB`) в [Color]. `null`, если строка пустая
+/// или некорректная.
+Color? bannerColorFromHex(String? hex) {
+  if (hex == null) return null;
+  var value = hex.trim();
+  if (value.startsWith('#')) value = value.substring(1);
+  if (value.length == 6) value = 'FF$value';
+  if (value.length != 8) return null;
+  final parsed = int.tryParse(value, radix: 16);
+  return parsed == null ? null : Color(parsed);
+}
+
+/// Содержимое баннера (обложки профиля): загруженное фото либо сплошной цвет.
+/// Если фото нет — показывается выбранный пользователем цвет, а без него —
+/// фирменный [kDefaultBannerColor]. Кнопка смены обложки видна только если
+/// задан [onChangeBanner] (то есть в собственном профиле).
+class ProfileCoverBanner extends StatelessWidget {
+  const ProfileCoverBanner({
+    super.key,
+    this.bannerUrl,
+    this.bannerColor,
+    this.onChangeBanner,
+  });
+
+  final String? bannerUrl;
+
+  /// Цвет обложки в формате `#RRGGBB` (используется, когда нет фото).
+  final String? bannerColor;
+  final VoidCallback? onChangeBanner;
+
+  @override
+  Widget build(BuildContext context) {
+    final hasBanner = bannerUrl != null && bannerUrl!.isNotEmpty;
+    final fill = bannerColorFromHex(bannerColor) ?? kDefaultBannerColor;
+
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        if (hasBanner)
+          Image.network(
+            bannerUrl!,
+            fit: BoxFit.cover,
+            errorBuilder: (_, error, _) {
+              debugPrint('Profile banner image failed: $error');
+              return _BannerColorFill(color: fill);
+            },
+          )
+        else
+          _BannerColorFill(color: fill),
+        // Верхний скрим — под кнопки действий и компактный заголовок.
+        const DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Color(0x73000000), Color(0x00000000)],
+              stops: [0.0, 0.55],
+            ),
+          ),
+        ),
+        // Нижнее растворение обложки в фон страницы — эффект как в TikTok:
+        // под фото информация профиля не начинается резко, а плавно
+        // «выбеливается» (в светлой теме) либо уходит в тёмный фон (в тёмной).
+        // Цвет берём из токена [Z.bg], поэтому растворение автоматически
+        // совпадает с подложкой экрана при любой теме — работает и в своём, и
+        // в чужом профиле.
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 0,
+          height: 112,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  Z.bg.withValues(alpha: 0.0),
+                  Z.bg.withValues(alpha: 0.55),
+                  Z.bg,
+                ],
+                stops: const [0.0, 0.58, 1.0],
+              ),
+            ),
+          ),
+        ),
+        if (onChangeBanner != null)
+          Positioned(
+            right: 14,
+            bottom: 14,
+            child: _BannerEditButton(onTap: onChangeBanner!),
+          ),
+      ],
+    );
+  }
+}
+
+/// Сплошная заливка обложки выбранным цветом — без «полосок».
+class _BannerColorFill extends StatelessWidget {
+  const _BannerColorFill({required this.color});
+
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => ColoredBox(color: color);
+}
+
+/// Небольшая кнопка смены обложки в углу баннера.
+class _BannerEditButton extends StatelessWidget {
+  const _BannerEditButton({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: 'Сменить обложку',
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Container(
+          width: 40,
+          height: 40,
+          decoration: BoxDecoration(
+            color: Colors.black.withValues(alpha: 0.38),
+            shape: BoxShape.circle,
+            border: Border.all(
+              color: Colors.white.withValues(alpha: 0.85),
+              width: 1.6,
+            ),
+          ),
+          child: const Icon(
+            Icons.photo_camera_rounded,
+            size: 19,
+            color: Colors.white,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Верхняя шапка профиля: растягивающийся баннер (Cover Image) с кнопками
+/// действий, который сворачивается в компактный закреплённый AppBar. Аватар
+/// живёт внутри шапки и наполовину перекрывает нижнюю границу баннера.
+///
+/// Один и тот же виджет используют собственный и чужой профили: отличается
+/// лишь набор [actions], наличие [leading] (кнопка назад) и то, доступна ли
+/// смена обложки/аватара.
+class ProfileSliverAppBar extends StatelessWidget {
+  const ProfileSliverAppBar({
+    super.key,
+    required this.displayName,
+    required this.collapsed,
+    required this.collapseProgress,
+    this.bannerUrl,
+    this.bannerColor,
+    this.photoUrl,
+    this.leading,
+    this.actions = const [],
+    this.onChangeBanner,
+    this.onAvatarTap,
+  });
+
+  final String displayName;
+  final ValueListenable<bool> collapsed;
+  final ValueListenable<double> collapseProgress;
+  final String? bannerUrl;
+  final String? bannerColor;
+  final String? photoUrl;
+  final Widget? leading;
+  final List<Widget> actions;
+  final VoidCallback? onChangeBanner;
+  final VoidCallback? onAvatarTap;
+
+  static const double _bannerHeight = 200;
+  static const double _expandedHeight = _bannerHeight + kProfileAvatarSize / 2;
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<bool>(
+      valueListenable: collapsed,
+      builder: (context, isCollapsed, _) {
+        return SliverAppBar(
+          pinned: true,
+          stretch: true,
+          expandedHeight: _expandedHeight,
+          elevation: 0,
+          scrolledUnderElevation: 0,
+          backgroundColor: isCollapsed ? Z.surface : Z.bg,
+          surfaceTintColor: Colors.transparent,
+          systemOverlayStyle: isCollapsed
+              ? SystemUiOverlayStyle.dark
+              : SystemUiOverlayStyle.light,
+          automaticallyImplyLeading: false,
+          leading: leading,
+          leadingWidth: leading == null ? null : 62,
+          titleSpacing: leading == null ? 18 : 4,
+          title: AnimatedOpacity(
+            opacity: isCollapsed ? 1 : 0,
+            duration: const Duration(milliseconds: 200),
+            child: Text(
+              displayName,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Z.display(19),
+            ),
+          ),
+          actions: actions,
+          flexibleSpace: Stack(
+            clipBehavior: Clip.none,
+            fit: StackFit.expand,
+            children: [
+              FlexibleSpaceBar(
+                collapseMode: CollapseMode.pin,
+                stretchModes: const [StretchMode.zoomBackground],
+                // Баннер занимает верхнюю часть шапки, оставляя полосу снизу
+                // под нижнюю половину аватара (эффект нахлёста).
+                background: Padding(
+                  padding: const EdgeInsets.only(
+                    bottom: kProfileAvatarSize / 2,
+                  ),
+                  child: ProfileCoverBanner(
+                    bannerUrl: bannerUrl,
+                    bannerColor: bannerColor,
+                    onChangeBanner: onChangeBanner,
+                  ),
+                ),
+              ),
+              // Плавный переход в компактный AppBar: при сворачивании поверх
+              // баннера проявляется однотонная подложка.
+              IgnorePointer(
+                ignoring: !isCollapsed,
+                child: AnimatedOpacity(
+                  opacity: isCollapsed ? 1 : 0,
+                  duration: const Duration(milliseconds: 220),
+                  child: ColoredBox(color: Z.surface),
+                ),
+              ),
+              // Аватар живёт внутри шапки, а не в следующем sliver: при
+              // сворачивании закреплённый AppBar рисуется поверх последующих
+              // sliver'ов и срезал бы верхнюю половину аватара. Половина
+              // аватара перекрывает нижнюю границу баннера, а при скролле
+              // вверх он плавно растворяется вместе с баннером.
+              Positioned(
+                left: 20,
+                bottom: 0,
+                child: ValueListenableBuilder<double>(
+                  valueListenable: collapseProgress,
+                  builder: (context, progress, _) {
+                    final opacity = (1 - progress * 1.8).clamp(0.0, 1.0);
+                    return IgnorePointer(
+                      ignoring: opacity < 0.05,
+                      child: Opacity(
+                        opacity: opacity,
+                        child: ProfileBigAvatar(
+                          size: kProfileAvatarSize,
+                          photoUrl: photoUrl,
+                          onTap: onAvatarTap,
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Имя, @username и Bio. Аватар с нахлёстом на баннер живёт в шапке
+/// ([ProfileSliverAppBar]), поэтому здесь только текстовая часть.
+class ProfileIdentityHeader extends StatelessWidget {
+  const ProfileIdentityHeader({
+    super.key,
+    required this.displayName,
+    required this.handle,
+    required this.bio,
+    this.onEditBio,
+    this.showBadge = true,
+  });
+
+  final String displayName;
+  final String handle;
+  final String bio;
+
+  /// Если задан — по тапу открывается редактирование профиля, а при пустом
+  /// описании показывается подсказка.
+  final VoidCallback? onEditBio;
+  final bool showBadge;
+
+  @override
+  Widget build(BuildContext context) {
+    final trimmedBio = bio.trim();
+    final hasBio = trimmedBio.isNotEmpty && trimmedBio != 'Setlog Creator';
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            displayName,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Z.display(26),
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              Flexible(
+                child: Text(
+                  handle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Z.text(13.5, w: FontWeight.w700, color: Z.ink2),
+                ),
+              ),
+              if (showBadge) ...[
+                const SizedBox(width: 8),
+                ZBadge(
+                  'Serlog',
+                  fill: Z.secondarySoft,
+                  color: Z.onSecondarySoft,
+                  size: 11,
+                ),
+              ],
+            ],
+          ),
+          if (hasBio || onEditBio != null) ...[
+            const SizedBox(height: 10),
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: onEditBio,
+              child: Text(
+                hasBio
+                    ? trimmedBio
+                    : 'Расскажите о себе. Нажмите, чтобы добавить описание.',
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                style: Z.text(
+                  13,
+                  w: hasBio ? FontWeight.w600 : FontWeight.w500,
+                  color: hasBio ? Z.ink2 : Z.ink3,
+                  height: 1.45,
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Три пастельные карточки счётчиков: Uploads / Followers / Following.
+class ProfileStatsRow extends StatelessWidget {
+  const ProfileStatsRow({
+    super.key,
+    required this.uploads,
+    required this.followers,
+    required this.following,
+    this.onFollowersTap,
+    this.onFollowingTap,
+  });
+
+  final String uploads;
+  final String followers;
+  final String following;
+  final VoidCallback? onFollowersTap;
+  final VoidCallback? onFollowingTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+      child: Row(
+        children: [
+          Expanded(
+            child: ProfileStatTile(
+              uploads,
+              'Uploads',
+              Z.primarySoft,
+              Z.onPrimarySoft,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: ProfileStatTile(
+              followers,
+              'Followers',
+              Z.secondarySoft,
+              Z.onSecondarySoft,
+              onTap: onFollowersTap,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: ProfileStatTile(
+              following,
+              'Following',
+              Z.tertiarySoft,
+              Z.onTertiarySoft,
+              onTap: onFollowingTap,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Компактная карточка аналитики: публикации, просмотры и (опционально)
+/// вовлечённость в одну аккуратную строку.
+class ProfileAnalyticsCard extends StatelessWidget {
+  const ProfileAnalyticsCard({
+    super.key,
+    required this.authorUid,
+    required this.momentsLabel,
+    required this.totalViewsInitial,
+    this.engagementLabel,
+  });
+
+  final String authorUid;
+  final String momentsLabel;
+  final String totalViewsInitial;
+
+  /// Показывается третьей метрикой только если задана.
+  final String? engagementLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+      child: ZBlock(
+        radius: 22,
+        lip: 3,
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 14),
+        child: Row(
+          children: [
+            Expanded(
+              child: _MiniMetric(
+                icon: Icons.auto_awesome,
+                tone: ZTone.primary,
+                value: momentsLabel,
+                label: 'Moments',
+              ),
+            ),
+            const _MetricDivider(),
+            Expanded(
+              child: StreamBuilder<int>(
+                stream: context
+                    .read<MomentRepository>()
+                    .authorTotalViewsStream(authorUid),
+                builder: (context, snapshot) {
+                  final label = snapshot.hasData
+                      ? formatProfileCount(snapshot.data!)
+                      : totalViewsInitial;
+                  return _MiniMetric(
+                    icon: Icons.visibility_outlined,
+                    tone: ZTone.secondary,
+                    value: label,
+                    label: 'Total Views',
+                  );
+                },
+              ),
+            ),
+            if (engagementLabel != null) ...[
+              const _MetricDivider(),
+              Expanded(
+                child: _MiniMetric(
+                  icon: Icons.show_chart,
+                  tone: ZTone.tertiary,
+                  value: engagementLabel!,
+                  label: 'Engagement',
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _MiniMetric extends StatelessWidget {
+  const _MiniMetric({
+    required this.icon,
+    required this.tone,
+    required this.value,
+    required this.label,
+  });
+
+  final IconData icon;
+  final ZTone tone;
+  final String value;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 30,
+          height: 30,
+          decoration: BoxDecoration(
+            color: Z.fill(tone),
+            shape: BoxShape.circle,
+            border: Border.all(color: Z.outline, width: 2),
+          ),
+          child: Icon(icon, size: 15, color: Z.on(tone)),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          value,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: Z.display(19),
+        ),
+        const SizedBox(height: 1),
+        Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          textAlign: TextAlign.center,
+          style: Z.text(10, w: FontWeight.w700, color: Z.ink2),
+        ),
+      ],
+    );
+  }
+}
+
+class _MetricDivider extends StatelessWidget {
+  const _MetricDivider();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 1.5,
+      height: 40,
+      decoration: BoxDecoration(
+        color: Z.line,
+        borderRadius: BorderRadius.circular(999),
+      ),
+    );
+  }
+}
+
+/// Заголовок секции «Moments» со счётчиком публикаций.
+class ProfileMomentsHeader extends StatelessWidget {
+  const ProfileMomentsHeader({super.key, required this.count});
+
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 22, 20, 12),
+      child: Row(
+        children: [
+          Text('Moments', style: Z.display(22)),
+          const SizedBox(width: 10),
+          ZBadge(
+            '$count',
+            fill: Z.primarySoft,
+            color: Z.onPrimarySoft,
+            size: 11,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Сетка публикаций профиля (sliver): чистая обводка вокруг фото и подписи
+/// поверх нижней части изображения на лёгком тёмном градиенте.
+class ProfileMomentsGrid extends StatelessWidget {
+  const ProfileMomentsGrid({
+    super.key,
+    required this.moments,
+    required this.onOpen,
+    this.onLongPress,
+  });
+
+  final List<ProfileMomentItem> moments;
+  final ValueChanged<int> onOpen;
+  final ValueChanged<ProfileMomentItem>? onLongPress;
+
+  @override
+  Widget build(BuildContext context) {
+    return SliverPadding(
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      sliver: SliverGrid(
+        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: 3,
+          mainAxisSpacing: 10,
+          crossAxisSpacing: 10,
+          childAspectRatio: 0.82,
+        ),
+        delegate: SliverChildBuilderDelegate((context, index) {
+          final moment = moments[index];
+          return ProfileMomentTile(
+            moment: moment,
+            onTap: () => onOpen(index),
+            onLongPress: (onLongPress == null || moment.id.isEmpty)
+                ? null
+                : () => onLongPress!(moment),
+          );
+        }, childCount: moments.length),
+      ),
+    );
+  }
+}
+
+class ProfileMomentTile extends StatelessWidget {
+  const ProfileMomentTile({
+    super.key,
+    required this.moment,
+    required this.onTap,
+    this.onLongPress,
+  });
+
+  final ProfileMomentItem moment;
+  final VoidCallback onTap;
+  final VoidCallback? onLongPress;
+
+  @override
+  Widget build(BuildContext context) {
+    final imageUrl = moment.imageUrl;
+
+    return GestureDetector(
+      onTap: onTap,
+      onLongPress: onLongPress,
+      child: Container(
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          color: Z.surface2,
+          borderRadius: BorderRadius.circular(16),
+        ),
+        foregroundDecoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: Z.outline, width: 2),
+        ),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            if (imageUrl != null)
+              Image.network(
+                imageUrl,
+                fit: BoxFit.cover,
+                errorBuilder: (_, error, _) {
+                  debugPrint(
+                    'Profile moment image failed: '
+                    'post=${moment.id}, error=$error',
+                  );
+                  return _MomentTileFallback(tone: moment.tone);
+                },
+              )
+            else
+              _MomentTileFallback(tone: moment.tone),
+            const Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              height: 56,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [Color(0x00000000), Color(0x99000000)],
+                  ),
+                ),
+              ),
+            ),
+            Positioned(
+              left: 8,
+              right: 8,
+              bottom: 6,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    moment.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Z.text(11.5, w: FontWeight.w800, color: Colors.white),
+                  ),
+                  if (moment.subtitle.isNotEmpty) ...[
+                    const SizedBox(height: 1),
+                    Text(
+                      moment.subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Z.text(
+                        9,
+                        w: FontWeight.w600,
+                        color: Colors.white70,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            if (moment.post.isPrivate)
+              Positioned(
+                top: 6,
+                right: 6,
+                child: Container(
+                  width: 22,
+                  height: 22,
+                  decoration: BoxDecoration(
+                    color: Z.inverse,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Z.surface, width: 1.5),
+                  ),
+                  child: Icon(
+                    Icons.lock_outline_rounded,
+                    size: 12,
+                    color: Z.onInverse,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _MomentTileFallback extends StatelessWidget {
+  const _MomentTileFallback({required this.tone});
+
+  final int tone;
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: BoxDecoration(gradient: Z.artGradient(tone)),
+      child: Center(
+        child: Icon(Icons.landscape_outlined, size: 30, color: Z.artInk),
+      ),
+    );
+  }
+}
+
+/// Пустое состояние секции моментов профиля.
+class ProfileEmptyMoments extends StatelessWidget {
+  const ProfileEmptyMoments({
+    super.key,
+    this.title = 'Здесь появятся ваши моменты',
+    this.subtitle = 'Опубликуйте первый момент кнопкой «+» внизу.',
+  });
+
+  final String title;
+  final String subtitle;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: ZBlock(
+        radius: 22,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+        child: Row(
+          children: [
+            const ZIconTile(icon: Icons.auto_awesome, tone: ZTone.primary),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: Z.text(13.5, w: FontWeight.w800)),
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    style: Z.text(12, w: FontWeight.w600, color: Z.ink2),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Форматирует счётчики профиля в компактный вид: 12.3K, 1.2M.
+String formatProfileCount(int count) {
+  if (count >= 1000000) return '${(count / 1000000).toStringAsFixed(1)}M';
+  if (count >= 1000) return '${(count / 1000).toStringAsFixed(1)}K';
+  return '$count';
+}
+
+/// Лист настройки обложки профиля: загрузка фото, выбор цвета из палитры и
+/// произвольный цвет. Единый источник данных — значение сохраняется в Firestore
+/// (`users/{uid}`) и попадает и в профиль, и в нативный виджет.
+///
+/// [onUploadPhoto] — открыть выбор фото; [onColorSelected] — выбран сплошной
+/// цвет (hex `#RRGGBB`); [onReset] — вернуть фирменный вид по умолчанию.
+Future<void> showBannerSheet(
+  BuildContext context, {
+  required String? bannerUrl,
+  required String? bannerColor,
+  required VoidCallback onUploadPhoto,
+  required ValueChanged<String> onColorSelected,
+  required VoidCallback onReset,
+}) {
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Colors.transparent,
+    builder: (ctx) => _BannerSheet(
+      bannerUrl: bannerUrl,
+      bannerColor: bannerColor,
+      onUploadPhoto: () {
+        Navigator.pop(ctx);
+        onUploadPhoto();
+      },
+      onColorSelected: (hex) {
+        Navigator.pop(ctx);
+        onColorSelected(hex);
+      },
+      onReset: () {
+        Navigator.pop(ctx);
+        onReset();
+      },
+    ),
+  );
+}
+
+class _BannerSheet extends StatelessWidget {
+  const _BannerSheet({
+    required this.bannerUrl,
+    required this.bannerColor,
+    required this.onUploadPhoto,
+    required this.onColorSelected,
+    required this.onReset,
+  });
+
+  final String? bannerUrl;
+  final String? bannerColor;
+  final VoidCallback onUploadPhoto;
+  final ValueChanged<String> onColorSelected;
+  final VoidCallback onReset;
+
+  @override
+  Widget build(BuildContext context) {
+    final hasPhoto = bannerUrl != null && bannerUrl!.isNotEmpty;
+    final selected = bannerColorFromHex(bannerColor);
+    final selectedHex = selected == null ? null : bannerColorToHex(selected);
+
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          12,
+          0,
+          12,
+          MediaQuery.of(context).viewInsets.bottom + 12,
+        ),
+        child: ZBlock(
+          radius: 26,
+          fill: Z.bg,
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.of(context).size.height * 0.8,
+            ),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 42,
+                      height: 5,
+                      decoration: BoxDecoration(
+                        color: Z.outline,
+                        borderRadius: BorderRadius.circular(99),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Text('Обложка профиля', style: Z.display(22)),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Фото или сплошной цвет — обложка появится и в виджете.',
+                    style: Z.text(12.5, w: FontWeight.w600, color: Z.ink2),
+                  ),
+                  const SizedBox(height: 16),
+                  _BannerPreview(
+                    bannerUrl: bannerUrl,
+                    color: selected ?? kDefaultBannerColor,
+                  ),
+                  const SizedBox(height: 16),
+                  _BannerSheetAction(
+                    icon: Icons.photo_library_rounded,
+                    label: hasPhoto ? 'Заменить фото' : 'Загрузить фото',
+                    onTap: onUploadPhoto,
+                  ),
+                  const SizedBox(height: 18),
+                  Text(
+                    'Сплошной цвет',
+                    style: Z.text(13, w: FontWeight.w800, color: Z.ink2),
+                  ),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 12,
+                    children: [
+                      for (final color in kBannerPalette)
+                        _BannerColorDot(
+                          color: color,
+                          selected: selectedHex == bannerColorToHex(color),
+                          onTap: () => onColorSelected(bannerColorToHex(color)),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  _BannerSheetAction(
+                    icon: Icons.colorize_rounded,
+                    label: 'Свой цвет…',
+                    onTap: () async {
+                      final picked = await _showBannerColorPicker(
+                        context,
+                        selected ?? kDefaultBannerColor,
+                      );
+                      if (picked != null) {
+                        onColorSelected(bannerColorToHex(picked));
+                      }
+                    },
+                  ),
+                  if (hasPhoto || selected != null) ...[
+                    const SizedBox(height: 10),
+                    _BannerSheetAction(
+                      icon: Icons.restart_alt_rounded,
+                      label: 'Сбросить обложку',
+                      onTap: onReset,
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Превью обложки: фото или сплошной цвет в скруглённой рамке.
+class _BannerPreview extends StatelessWidget {
+  const _BannerPreview({required this.bannerUrl, required this.color});
+
+  final String? bannerUrl;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final hasPhoto = bannerUrl != null && bannerUrl!.isNotEmpty;
+
+    return Container(
+      height: 116,
+      width: double.infinity,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: Z.outline, width: 2),
+      ),
+      child: hasPhoto
+          ? Image.network(
+              bannerUrl!,
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) => const SizedBox.expand(),
+            )
+          : null,
+    );
+  }
+}
+
+/// Кружок цвета в палитре с галочкой для выбранного.
+class _BannerColorDot extends StatelessWidget {
+  const _BannerColorDot({
+    required this.color,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final Color color;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Container(
+        width: 46,
+        height: 46,
+        decoration: BoxDecoration(
+          color: color,
+          shape: BoxShape.circle,
+          border: Border.all(
+            color: selected ? Z.ink : Z.outline,
+            width: selected ? 3 : 2,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: Z.outline,
+              offset: Offset(0, selected ? 3 : 2),
+              blurRadius: 0,
+            ),
+          ],
+        ),
+        child: selected
+            ? const Icon(Icons.check_rounded, size: 22, color: Colors.white)
+            : null,
+      ),
+    );
+  }
+}
+
+/// Кнопка-действие в листе обложки: иконка-плитка плюс подпись.
+class _BannerSheetAction extends StatelessWidget {
+  const _BannerSheetAction({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return ZBlock(
+      radius: 20,
+      lip: 3,
+      fill: Z.surface,
+      onTap: onTap,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      child: Row(
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: Z.primarySoft,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: Z.outline, width: 2),
+            ),
+            child: Icon(icon, size: 20, color: Z.onPrimarySoft),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              label,
+              style: Z.text(14.5, w: FontWeight.w800, color: Z.ink),
+            ),
+          ),
+          Icon(Icons.chevron_right_rounded, color: Z.ink2, size: 22),
+        ],
+      ),
+    );
+  }
+}
+
+Future<Color?> _showBannerColorPicker(BuildContext context, Color initial) {
+  return showDialog<Color>(
+    context: context,
+    builder: (_) => _BannerColorPickerDialog(initial: initial),
+  );
+}
+
+/// Диалог произвольного цвета: живое превью, три градиентных слайдера (оттенок,
+/// насыщенность, яркость) и поле HEX.
+class _BannerColorPickerDialog extends StatefulWidget {
+  const _BannerColorPickerDialog({required this.initial});
+
+  final Color initial;
+
+  @override
+  State<_BannerColorPickerDialog> createState() =>
+      _BannerColorPickerDialogState();
+}
+
+class _BannerColorPickerDialogState extends State<_BannerColorPickerDialog> {
+  late HSVColor _hsv = HSVColor.fromColor(widget.initial);
+  late final TextEditingController _hex = TextEditingController(
+    text: bannerColorToHex(widget.initial).substring(1),
+  );
+
+  @override
+  void dispose() {
+    _hex.dispose();
+    super.dispose();
+  }
+
+  void _setFromHsv(HSVColor value) {
+    setState(() {
+      _hsv = value;
+      _hex.text = bannerColorToHex(value.toColor()).substring(1);
+    });
+  }
+
+  void _setFromHex(String raw) {
+    final parsed = bannerColorFromHex(raw);
+    if (parsed == null) return;
+    setState(() => _hsv = HSVColor.fromColor(parsed));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final color = _hsv.toColor();
+
+    return Dialog(
+      backgroundColor: Colors.transparent,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+      child: ZBlock(
+        radius: 28,
+        fill: Z.bg,
+        padding: const EdgeInsets.fromLTRB(18, 18, 18, 18),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Свой цвет', style: Z.display(20)),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Container(
+                  width: 58,
+                  height: 58,
+                  decoration: BoxDecoration(
+                    color: color,
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: Z.outline, width: 2),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Container(
+                    height: 52,
+                    decoration: BoxDecoration(
+                      color: Z.surface,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: Z.outline, width: 2),
+                    ),
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    child: Row(
+                      children: [
+                        Text(
+                          '#',
+                          style: Z.text(15, w: FontWeight.w800, color: Z.ink2),
+                        ),
+                        const SizedBox(width: 2),
+                        Expanded(
+                          child: TextField(
+                            controller: _hex,
+                            maxLength: 6,
+                            textCapitalization: TextCapitalization.characters,
+                            style: Z.text(15, w: FontWeight.w800),
+                            decoration: const InputDecoration(
+                              counterText: '',
+                              isDense: true,
+                              border: InputBorder.none,
+                              hintText: 'RRGGBB',
+                            ),
+                            onChanged: _setFromHex,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            _GradientSlider(
+              value: _hsv.hue,
+              max: 360,
+              gradient: const LinearGradient(
+                colors: [
+                  Color(0xFFFF0000),
+                  Color(0xFFFFFF00),
+                  Color(0xFF00FF00),
+                  Color(0xFF00FFFF),
+                  Color(0xFF0000FF),
+                  Color(0xFFFF00FF),
+                  Color(0xFFFF0000),
+                ],
+              ),
+              onChanged: (v) => _setFromHsv(_hsv.withHue(v)),
+            ),
+            _GradientSlider(
+              value: _hsv.saturation,
+              max: 1,
+              gradient: LinearGradient(
+                colors: [
+                  HSVColor.fromAHSV(1, _hsv.hue, 0, _hsv.value).toColor(),
+                  HSVColor.fromAHSV(1, _hsv.hue, 1, _hsv.value).toColor(),
+                ],
+              ),
+              onChanged: (v) => _setFromHsv(_hsv.withSaturation(v)),
+            ),
+            _GradientSlider(
+              value: _hsv.value,
+              max: 1,
+              gradient: LinearGradient(
+                colors: [
+                  HSVColor.fromAHSV(1, _hsv.hue, _hsv.saturation, 0).toColor(),
+                  HSVColor.fromAHSV(1, _hsv.hue, _hsv.saturation, 1).toColor(),
+                ],
+              ),
+              onChanged: (v) => _setFromHsv(_hsv.withValue(v)),
+            ),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Expanded(
+                  child: ZButton(
+                    label: 'Отмена',
+                    tone: ZTone.soft,
+                    onTap: () => Navigator.pop(context),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: ZButton(
+                    label: 'Готово',
+                    tone: ZTone.primary,
+                    icon: Icons.check_rounded,
+                    onTap: () => Navigator.pop(context, color),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Слайдер с градиентной дорожкой и круглым белым бегунком.
+class _GradientSlider extends StatelessWidget {
+  const _GradientSlider({
+    required this.value,
+    required this.max,
+    required this.gradient,
+    required this.onChanged,
+  });
+
+  final double value;
+  final double max;
+  final Gradient gradient;
+  final ValueChanged<double> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return SliderTheme(
+      data: SliderThemeData(
+        trackHeight: 16,
+        trackShape: _GradientSliderTrackShape(gradient),
+        thumbShape: const RoundSliderThumbShape(
+          enabledThumbRadius: 11,
+          elevation: 2,
+        ),
+        overlayShape: SliderComponentShape.noOverlay,
+        thumbColor: Colors.white,
+        activeTrackColor: Colors.transparent,
+        inactiveTrackColor: Colors.transparent,
+        disabledActiveTrackColor: Colors.transparent,
+        disabledInactiveTrackColor: Colors.transparent,
+      ),
+      child: Slider(
+        value: value.clamp(0, max),
+        max: max,
+        onChanged: onChanged,
+      ),
+    );
+  }
+}
+
+/// Дорожка слайдера, залитая переданным градиентом.
+class _GradientSliderTrackShape extends RoundedRectSliderTrackShape {
+  const _GradientSliderTrackShape(this.gradient);
+
+  final Gradient gradient;
+
+  @override
+  void paint(
+    PaintingContext context,
+    Offset offset, {
+    required RenderBox parentBox,
+    required SliderThemeData sliderTheme,
+    required Animation<double> enableAnimation,
+    required TextDirection textDirection,
+    required Offset thumbCenter,
+    Offset? secondaryOffset,
+    bool isDiscrete = false,
+    bool isEnabled = false,
+    double additionalActiveTrackHeight = 2,
+  }) {
+    final rect = getPreferredRect(
+      parentBox: parentBox,
+      offset: offset,
+      sliderTheme: sliderTheme,
+      isEnabled: isEnabled,
+      isDiscrete: isDiscrete,
+    );
+    final paint = Paint()..shader = gradient.createShader(rect);
+    context.canvas.drawRRect(
+      RRect.fromRectAndRadius(rect, Radius.circular(rect.height / 2)),
+      paint,
     );
   }
 }

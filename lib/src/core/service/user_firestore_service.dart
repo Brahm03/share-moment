@@ -202,4 +202,49 @@ class UserFirestoreService {
 
     await _firestore.collection('users').doc(uid).update(updates);
   }
+
+  /// Сохраняет публичный URL аватара пользователя в `users/{uid}`.
+  Future<void> updatePhotoUrl({
+    required String uid,
+    required String photoUrl,
+  }) async {
+    await _firestore.collection('users').doc(uid).update({
+      'photoUrl': photoUrl,
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  /// Сохраняет публичный URL обложки (баннера) профиля в `users/{uid}`.
+  Future<void> updateBannerUrl({
+    required String uid,
+    required String bannerUrl,
+  }) async {
+    await _firestore.collection('users').doc(uid).update({
+      'bannerUrl': bannerUrl,
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  /// Сохраняет цвет обложки (`#RRGGBB`) в `users/{uid}` и сбрасывает фото
+  /// обложки, чтобы выбранный цвет сразу стал виден в профиле и в виджете.
+  Future<void> updateBannerColor({
+    required String uid,
+    required String bannerColor,
+  }) async {
+    await _firestore.collection('users').doc(uid).update({
+      'bannerColor': bannerColor,
+      'bannerUrl': null,
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  /// Полностью сбрасывает обложку: и фото, и цвет. Виджет вернётся к
+  /// фирменному цвету по умолчанию.
+  Future<void> clearBanner({required String uid}) async {
+    await _firestore.collection('users').doc(uid).update({
+      'bannerUrl': null,
+      'bannerColor': null,
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
+  }
 }

@@ -170,12 +170,7 @@ class PostActionsBar extends StatelessWidget {
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         _LikeAction(post: post, uid: uid),
-        _ActionButton(
-          icon: Icons.mode_comment_outlined,
-          count: post.commentsCount,
-          label: 'Комментарии',
-          onTap: onCommentsTap ?? () {},
-        ),
+        _CommentsAction(post: post, onTap: onCommentsTap),
         _ActionButton(
           icon: Icons.ios_share,
           count: post.sharesCount,
@@ -184,6 +179,67 @@ class PostActionsBar extends StatelessWidget {
         ),
         _ViewsCount(post: post),
       ],
+    );
+  }
+}
+
+/// Кнопка комментариев с живым счётчиком (`overall/{postId}/comments`).
+///
+/// Число берётся из потока, а не из статического [MomentPost.commentsCount],
+/// поэтому счётчик в ленте всегда совпадает с детальным экраном.
+class _CommentsAction extends StatefulWidget {
+  const _CommentsAction({required this.post, this.onTap});
+
+  final MomentPost post;
+  final VoidCallback? onTap;
+
+  @override
+  State<_CommentsAction> createState() => _CommentsActionState();
+}
+
+class _CommentsActionState extends State<_CommentsAction> {
+  StreamSubscription<int>? _subscription;
+  late int _count = widget.post.commentsCount;
+
+  @override
+  void initState() {
+    super.initState();
+    _subscribe();
+  }
+
+  @override
+  void didUpdateWidget(covariant _CommentsAction oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.post.id != widget.post.id) {
+      _count = widget.post.commentsCount;
+      _subscribe();
+    }
+  }
+
+  @override
+  void dispose() {
+    _subscription?.cancel();
+    super.dispose();
+  }
+
+  void _subscribe() {
+    _subscription?.cancel();
+    if (widget.post.id.isEmpty) return;
+    _subscription = context
+        .read<MomentRepository>()
+        .commentsCountStream(widget.post.id)
+        .listen((count) {
+          if (mounted && count != _count) setState(() => _count = count);
+        });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _ActionButton(
+      icon: Icons.mode_comment_outlined,
+      count: _count,
+      label: 'Комментарии',
+      onTap: widget.onTap ?? () {},
     );
   }
 }
@@ -248,7 +304,7 @@ class _ViewsCountState extends State<_ViewsCount> {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.visibility_outlined, size: 17, color: Z.ink3),
+          Icon(Icons.visibility_outlined, size: 17, color: Z.ink3),
           const SizedBox(width: 6),
           AnimatedSwitcher(
             duration: const Duration(milliseconds: 180),
@@ -582,7 +638,7 @@ class _ActionButtonState extends State<_ActionButton>
       decoration: BoxDecoration(
         color: widget.active ? Z.secondarySoft : Z.surface2,
         borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: Z.ink, width: 1.5),
+        border: Border.all(color: Z.outline, width: 1.5),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,

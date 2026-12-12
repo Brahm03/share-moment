@@ -8,6 +8,7 @@ import 'package:share_moment/src/features/profile/presentation/bloc/follow_list_
 import 'package:share_moment/src/features/profile/presentation/screens/user_profile_screen.dart';
 import 'package:share_moment/src/features/profile/presentation/widget/profile_widgets.dart';
 import 'package:share_moment/src/features/profile/repository/follow_repository.dart';
+import 'package:share_moment/widgets/zest_shimmer.dart';
 import 'package:share_moment/widgets/zest_widgets.dart';
 
 class FollowListScreen extends StatefulWidget {
@@ -136,7 +137,7 @@ class _FollowTabPill extends StatelessWidget {
             style: Z.text(
               14,
               w: FontWeight.w800,
-              color: selected ? Z.onPrimary : Z.ink2,
+              color: selected ? Z.onInverse : Z.ink2,
             ),
           ),
         ),
@@ -229,7 +230,7 @@ class _FollowListBodyState extends State<_FollowListBody> {
       builder: (context, state) {
         if (state.status == FollowListStatus.loading ||
             state.status == FollowListStatus.initial) {
-          return const Center(child: CircularProgressIndicator());
+          return const ZListSkeleton();
         }
 
         if (state.status == FollowListStatus.failure) {
@@ -292,8 +293,8 @@ class _FollowListBodyState extends State<_FollowListBody> {
             itemBuilder: (context, index) {
               if (index >= state.users.length) {
                 return const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 14),
-                  child: Center(child: CircularProgressIndicator()),
+                  padding: EdgeInsets.symmetric(vertical: 4),
+                  child: ZShimmer(child: ZUserRowSkeleton()),
                 );
               }
 

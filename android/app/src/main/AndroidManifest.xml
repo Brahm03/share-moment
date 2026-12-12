@@ -5,9 +5,10 @@
     <uses-permission android:name="android.permission.INTERNET" />
 
     <application
-        android:label="share_moment"
+        android:label="@string/app_name"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round">
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -54,9 +55,11 @@
                 <data android:scheme="@string/fb_login_protocol_scheme" />
             </intent-filter>
         </activity>
-                <receiver
+        <!-- Виджет №1 — нативный стиль -->
+        <receiver
             android:name=".ProfileWidgetProvider"
-            android:exported="true">
+            android:exported="true"
+            android:label="@string/widget_profile_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
@@ -65,6 +68,28 @@
                 android:resource="@xml/profile_widget_info" />
         </receiver>
 
+        <!-- Виджет №2 — стиль iOS -->
+        <receiver
+            android:name=".IosProfileWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_profile_ios_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/ios_profile_widget_info" />
+        </receiver>
+
+
+        <!-- Отключаем Impeller (Skia/OpenGLES-рендер). На Android-эмуляторах и
+             части устройств с GLES-бэкендом Impeller падает с SIGSEGV в
+             raster-потоке при возврате приложения из фона (например, после
+             съёмки фото во внешнем приложении камеры через image_picker).
+             См. flutter/flutter#197137, flutter/flutter#198024. -->
+        <meta-data
+            android:name="io.flutter.embedding.android.EnableImpeller"
+            android:value="false" />
 
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->

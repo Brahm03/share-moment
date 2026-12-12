@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:share_moment/src/core/consts/theme/zest.dart';
 
 enum VideoQuality {
   hd720('720p 30fps'),
@@ -14,6 +15,24 @@ enum VideoQuality {
       if (q.name == value) return q;
     }
     return VideoQuality.fhd60;
+  }
+}
+
+/// Выбор оформления приложения: как в системе, всегда светлое или всегда
+/// тёмное. Соответствие с [ThemeMode] задаётся на уровне UI (`main.dart`).
+enum AppThemeMode {
+  system('System'),
+  light('Light'),
+  dark('Dark');
+
+  const AppThemeMode(this.label);
+  final String label;
+
+  static AppThemeMode fromName(String? value) {
+    for (final m in AppThemeMode.values) {
+      if (m.name == value) return m;
+    }
+    return AppThemeMode.system;
   }
 }
 
@@ -50,15 +69,28 @@ class SettingsData {
     this.pushNotifications = true,
     this.autoSaveToCameraRoll = false,
     this.privateAccount = false,
+    this.glassDock = false,
+    this.themeMode = AppThemeMode.system,
     this.videoQuality = VideoQuality.fhd60,
     this.blockedUsers = const [],
+    this.logoStyle = ZLogoStyle.glass,
   });
 
   final bool pushNotifications;
   final bool autoSaveToCameraRoll;
   final bool privateAccount;
+
+  /// Стиль нижней навигации: `false` — фирменный Zest-док, `true` — стеклянный
+  /// (liquid glass).
+  final bool glassDock;
+
+  /// Оформление приложения: системное, светлое или тёмное.
+  final AppThemeMode themeMode;
   final VideoQuality videoQuality;
   final List<BlockedUser> blockedUsers;
+
+  /// Выбранный пользователем стиль фирменного логотипа.
+  final ZLogoStyle logoStyle;
 
   factory SettingsData.fromMap(Map<String, dynamic> map) {
     final rawBlocked = map['blockedUsers'] as List? ?? const [];
@@ -73,8 +105,11 @@ class SettingsData {
       pushNotifications: (map['pushNotifications'] as bool?) ?? true,
       autoSaveToCameraRoll: (map['autoSaveToCameraRoll'] as bool?) ?? false,
       privateAccount: (map['privateAccount'] as bool?) ?? false,
+      glassDock: (map['glassDock'] as bool?) ?? false,
+      themeMode: AppThemeMode.fromName(map['themeMode'] as String?),
       videoQuality: VideoQuality.fromName(map['videoQuality'] as String?),
       blockedUsers: blocked,
+      logoStyle: ZLogoStyle.fromName(map['logoStyle'] as String?),
     );
   }
 
@@ -83,8 +118,11 @@ class SettingsData {
       'pushNotifications': pushNotifications,
       'autoSaveToCameraRoll': autoSaveToCameraRoll,
       'privateAccount': privateAccount,
+      'glassDock': glassDock,
+      'themeMode': themeMode.name,
       'videoQuality': videoQuality.name,
       'blockedUsers': blockedUsers.map((u) => u.toMap()).toList(),
+      'logoStyle': logoStyle.name,
     };
   }
 
@@ -92,15 +130,21 @@ class SettingsData {
     bool? pushNotifications,
     bool? autoSaveToCameraRoll,
     bool? privateAccount,
+    bool? glassDock,
+    AppThemeMode? themeMode,
     VideoQuality? videoQuality,
     List<BlockedUser>? blockedUsers,
+    ZLogoStyle? logoStyle,
   }) {
     return SettingsData(
       pushNotifications: pushNotifications ?? this.pushNotifications,
       autoSaveToCameraRoll: autoSaveToCameraRoll ?? this.autoSaveToCameraRoll,
       privateAccount: privateAccount ?? this.privateAccount,
+      glassDock: glassDock ?? this.glassDock,
+      themeMode: themeMode ?? this.themeMode,
       videoQuality: videoQuality ?? this.videoQuality,
       blockedUsers: blockedUsers ?? this.blockedUsers,
+      logoStyle: logoStyle ?? this.logoStyle,
     );
   }
 }

@@ -111,7 +111,7 @@ class _WatermarkViewState extends State<_WatermarkView> {
         backgroundColor: Z.surface,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(24),
-          side: const BorderSide(color: Z.ink, width: 2),
+          side: BorderSide(color: Z.outline, width: 2),
         ),
         title: Text(
           'Нужен доступ к $label',
@@ -149,11 +149,11 @@ class _WatermarkViewState extends State<_WatermarkView> {
       ..showSnackBar(
         SnackBar(
           behavior: SnackBarBehavior.floating,
-          backgroundColor: Z.ink,
+          backgroundColor: Z.inverse,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
           content: Text(
             message,
-            style: Z.text(13, w: FontWeight.w600, color: Z.onPrimary),
+            style: Z.text(13, w: FontWeight.w600, color: Z.onInverse),
           ),
         ),
       );
@@ -238,12 +238,12 @@ class _WatermarkViewState extends State<_WatermarkView> {
                 ? Stack(
                     fit: StackFit.expand,
                     children: [
-                      Container(color: Z.ink),
+                      Container(color: Z.outline),
                       Image.memory(
                         state.result ?? state.source!,
                         fit: BoxFit.contain,
                         gaplessPlayback: true,
-                        errorBuilder: (_, _, _) => const Center(
+                        errorBuilder: (_, _, _) => Center(
                           child: Icon(
                             Icons.broken_image_outlined,
                             size: 34,
@@ -254,9 +254,9 @@ class _WatermarkViewState extends State<_WatermarkView> {
                       if (!state.hasResult) _overlay(state),
                       if (state.isProcessing)
                         Container(
-                          color: Z.ink.withValues(alpha: 0.35),
+                          color: Z.outline.withValues(alpha: 0.35),
                           alignment: Alignment.center,
-                          child: const CircularProgressIndicator(
+                          child: CircularProgressIndicator(
                             color: Z.primary,
                           ),
                         ),
@@ -266,9 +266,9 @@ class _WatermarkViewState extends State<_WatermarkView> {
           ),
           Container(
             padding: const EdgeInsets.all(12),
-            decoration: const BoxDecoration(
+            decoration: BoxDecoration(
               color: Z.surface,
-              border: Border(top: BorderSide(color: Z.ink, width: 2)),
+              border: Border(top: BorderSide(color: Z.outline, width: 2)),
             ),
             child: Row(
               children: [
@@ -496,12 +496,16 @@ class _WatermarkViewState extends State<_WatermarkView> {
             color: selected ? Z.primary : Z.surface,
             borderRadius: BorderRadius.circular(14),
             border: Border.all(
-              color: selected ? Z.ink : Z.line,
+              color: selected ? Z.outline : Z.line,
               width: selected ? 2 : 1.5,
             ),
             boxShadow: selected
-                ? const [
-                    BoxShadow(color: Z.ink, offset: Offset(0, 2), blurRadius: 0),
+                ? [
+                    BoxShadow(
+                      color: Z.outline,
+                      offset: Offset(0, 2),
+                      blurRadius: 0,
+                    ),
                   ]
                 : null,
           ),
@@ -528,10 +532,14 @@ class _WatermarkViewState extends State<_WatermarkView> {
         decoration: BoxDecoration(
           color: color,
           shape: BoxShape.circle,
-          border: Border.all(color: Z.ink, width: 2),
+          border: Border.all(color: Z.outline, width: 2),
           boxShadow: selected
-              ? const [
-                  BoxShadow(color: Z.ink, offset: Offset(0, 2), blurRadius: 0),
+              ? [
+                  BoxShadow(
+                    color: Z.outline,
+                    offset: Offset(0, 2),
+                    blurRadius: 0,
+                  ),
                 ]
               : null,
         ),
@@ -612,7 +620,7 @@ class _WatermarkViewState extends State<_WatermarkView> {
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       child: Row(
         children: [
-          const Icon(
+          Icon(
             Icons.check_circle_outline_rounded,
             size: 20,
             color: Z.onTertiarySoft,
@@ -637,7 +645,7 @@ class _WatermarkViewState extends State<_WatermarkView> {
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       child: Row(
         children: [
-          const Icon(Icons.error_outline_rounded, size: 20, color: Z.danger),
+          Icon(Icons.error_outline_rounded, size: 20, color: Z.danger),
           const SizedBox(width: 10),
           Expanded(
             child: Text(

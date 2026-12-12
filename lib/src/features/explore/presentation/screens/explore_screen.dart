@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
@@ -20,15 +21,16 @@ import '../../../profile/presentation/screens/user_profile_screen.dart';
 
 /// Экран исследования: показывает все публичные моменты в случайном порядке.
 ///
-/// Порядок перемешивается заново при каждом входе на вкладку (через
-/// [refreshSignal]) и по тапу на кнопку перемешивания. Поиск — тот же, что и в
-/// ленте: строка открывает полноэкранный поиск с вкладками (Все, Публикации,
-/// Люди, Хештеги, Музыка).
+/// Выдача загружается и перемешивается один раз и не меняется при переходе
+/// между вкладками. Перемешать её заново можно повторным тапом по вкладке
+/// «Explore» (через [refreshSignal]) или кнопкой перемешивания. Поиск — тот
+/// же, что и в ленте: строка открывает полноэкранный поиск с вкладками (Все,
+/// Публикации, Люди, Хештеги, Музыка).
 class ExploreScreen extends StatefulWidget {
   const ExploreScreen({super.key, this.refreshSignal});
 
-  /// Внешний сигнал (повторный тап/вход на вкладку «Explore») — заново
-  /// перемешивает ленту, чтобы каждый раз она выглядела по-новому.
+  /// Внешний сигнал (повторный тап по вкладке «Explore») — заново перемешивает
+  /// ленту и уводит её на самый верх.
   final Listenable? refreshSignal;
 
   @override
@@ -55,8 +57,16 @@ class _ExploreScreenState extends State<ExploreScreen> {
   final Set<String> _shownPostIds = <String>{};
 
   @override
+  void initState() {
+    super.initState();
+    // Повторный тап по вкладке «Explore» в навбаре — перемешиваем список
+    // заново и уводим его наверх. Обычный вход на вкладку сигнал не шлёт,
+    // поэтому выдача не трогается: она загружается один раз.
+    widget.refreshSignal?.addListener(_onExternalRefresh);
+  }
+
+  @override
   void didChangeDependencies() {
-    _onExternalRefresh();
     _subscribe();
     super.didChangeDependencies();
   }
@@ -113,20 +123,33 @@ class _ExploreScreenState extends State<ExploreScreen> {
   }
 
   /// Засчитывает просмотры постов, показанных в рекомендациях. Один пост
-  /// считается один раз за показ: при перезагрузке/повторном входе на вкладку
-  /// список показов сбрасывается, и посты получают новые просмотры.
+  /// считается один раз за показ: при обновлении вкладки список показов
+  /// сбрасывается, и посты получают новые просмотры.
   void _registerViews(List<MomentPost> posts) {
     if (posts.isEmpty) return;
     final repository = context.read<MomentRepository>();
+    final viewerUid = FirebaseAuth.instance.currentUser?.uid ?? '';
     for (final post in posts) {
       if (post.id.isEmpty || !_shownPostIds.add(post.id)) continue;
-      repository.registerView(postId: post.id);
+      repository.registerView(
+        postId: post.id,
+        viewerUid: viewerUid,
+        authorUid: post.userId,
+      );
     }
   }
 
   void _onExternalRefresh() {
     if (!mounted || _pool.isEmpty) return;
-    // Повторный вход на вкладку — посты показываются заново, считаем просмотры.
+    // Повторный тап по вкладке — список уезжает наверх и перемешивается
+    // заново, поэтому просмотры считаем заново.
+    if (_scroll.hasClients) {
+      _scroll.animateTo(
+        0,
+        duration: const Duration(milliseconds: 280),
+        curve: Curves.easeOutCubic,
+      );
+    }
     _shownPostIds.clear();
     setState(() {
       _pool = [..._pool]..shuffle(_random);
@@ -201,7 +224,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
             },
             child: Row(
               children: [
-                const Icon(Icons.refresh_rounded, color: Z.primary),
+                Icon(Icons.refresh_rounded, color: Z.primary),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
@@ -333,7 +356,7 @@ class _ShuffleButtonState extends State<_ShuffleButton>
                 parent: _controller,
                 curve: Curves.easeOutBack,
               ),
-              child: const Icon(Icons.shuffle_rounded, size: 19, color: Z.ink),
+              child: Icon(Icons.shuffle_rounded, size: 19, color: Z.ink),
             ),
           ),
         ),
@@ -375,7 +398,7 @@ class _ExploreCard extends StatelessWidget {
                         placeholder: (_, _) => const ShimmerBox(radius: 0),
                         errorWidget: (_, _, _) => Container(
                           color: Z.artGradient(0).colors.first,
-                          child: const Icon(
+                          child: Icon(
                             Icons.broken_image_outlined,
                             color: Z.artInk,
                             size: 34,
@@ -537,7 +560,7 @@ class _MusicBadge extends StatelessWidget {
 
   Widget _fallback() => DecoratedBox(
     decoration: BoxDecoration(gradient: Z.artGradient(3)),
-    child: const Center(
+    child: Center(
       child: Icon(Icons.music_note_rounded, size: 15, color: Z.artInk),
     ),
   );
@@ -565,7 +588,7 @@ class _TagRow extends StatelessWidget {
             decoration: BoxDecoration(
               color: Z.primarySoft,
               borderRadius: BorderRadius.circular(999),
-              border: Border.all(color: Z.ink, width: 1.4),
+              border: Border.all(color: Z.outline, width: 1.4),
             ),
             child: Text(
               '#$tag',
@@ -704,9 +727,9 @@ class _EmptyState extends StatelessWidget {
             decoration: BoxDecoration(
               color: Z.primarySoft,
               shape: BoxShape.circle,
-              border: Border.all(color: Z.ink, width: 2),
-              boxShadow: const [
-                BoxShadow(color: Z.ink, offset: Offset(0, 3), blurRadius: 0),
+              border: Border.all(color: Z.outline, width: 2),
+              boxShadow: [
+                BoxShadow(color: Z.outline, offset: Offset(0, 3), blurRadius: 0),
               ],
             ),
             child: Icon(icon, size: 34, color: Z.onPrimarySoft),
