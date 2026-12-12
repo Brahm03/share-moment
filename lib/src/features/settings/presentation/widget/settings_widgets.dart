@@ -5,13 +5,22 @@ import 'package:share_moment/src/features/settings/repository/setting_repository
 import 'package:share_moment/widgets/zest_widgets.dart';
 
 class SettingsGroup extends StatelessWidget {
-  const SettingsGroup({super.key, required this.rows});
+  const SettingsGroup({
+    super.key,
+    required this.rows,
+    this.padding = const EdgeInsets.symmetric(horizontal: 16),
+  });
   final List<Widget> rows;
+
+  /// Внешние отступы группы. По умолчанию 16 — как на отдельной странице
+  /// настроек; встроенная в профиль группа использует 22, чтобы совпасть с
+  /// остальными секциями страницы.
+  final EdgeInsetsGeometry padding;
 
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
+      padding: padding,
       child: ZBlock(
         radius: 28,
         child: Column(

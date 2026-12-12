@@ -10,10 +10,10 @@ import 'package:share_moment/src/features/settings/repository/setting_repository
 
 import '../../../../../widgets/glass_dock.dart';
 import '../../../../../widgets/zest_widgets.dart';
+import '../../../chat/presentation/screens/chat_screen.dart';
 import '../../../explore/presentation/screens/explore_screen.dart';
 import '../../../feed/presentation/screens/feed_screen.dart';
 import '../../../profile/presentation/screens/profile_screen.dart';
-import '../../../settings/presentation/screens/settings_screen.dart';
 import '../../../share_moment/presentation/screens/share_moment_screen.dart';
 
 /// Hosts the four dock tabs. Notifications, Moment View and Share Moment
@@ -54,8 +54,9 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
   /// поднять страницу на самый верх.
   final ValueNotifier<int> _profileRefresh = ValueNotifier<int>(0);
 
-  /// Сигнал для «Settings»: то же самое для экрана настроек.
-  final ValueNotifier<int> _settingsRefresh = ValueNotifier<int>(0);
+  /// Сигнал для «Chat»: повторный тап по вкладке — перечитать диалоги и
+  /// поднять список на самый верх.
+  final ValueNotifier<int> _chatRefresh = ValueNotifier<int>(0);
 
   /// Потоковая синхронизация профиля с home-screen виджетами.
   ProfileWidgetSync? _widgetSync;
@@ -92,7 +93,7 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
     _feedRefresh.dispose();
     _exploreRefresh.dispose();
     _profileRefresh.dispose();
-    _settingsRefresh.dispose();
+    _chatRefresh.dispose();
     super.dispose();
   }
 
@@ -123,7 +124,7 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
       case 2:
         _profileRefresh.value++;
       case 3:
-        _settingsRefresh.value++;
+        _chatRefresh.value++;
     }
   }
 
@@ -198,7 +199,7 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
     // нижний отступ + сам док + небольшой зазор. Контент таб-экранов
     // резервирует её, чтобы последний элемент не прятался за доком.
     final safeBottom = MediaQuery.paddingOf(context).bottom;
-    final dockInset = safeBottom + 10 + ZDock.height + 12;
+    final dockInset = safeBottom + 10 + 20 + 12;
 
     final content = ZDockInset(
       bottom: dockInset,
@@ -208,7 +209,7 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
           FeedScreen(refreshSignal: _feedRefresh),
           ExploreScreen(refreshSignal: _exploreRefresh),
           ProfileScreen(refreshSignal: _profileRefresh),
-          SettingsScreen(refreshSignal: _settingsRefresh),
+          ChatScreen(refreshSignal: _chatRefresh),
         ],
       ),
     );

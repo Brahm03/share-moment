@@ -18,6 +18,7 @@ import 'package:share_moment/src/features/profile/presentation/screens/follow_li
 import 'package:share_moment/src/features/profile/presentation/widget/profile_widgets.dart';
 import 'package:share_moment/src/features/profile/repository/follow_repository.dart';
 import 'package:share_moment/src/features/profile/repository/profile_repository.dart';
+import 'package:share_moment/src/features/settings/presentation/widget/settings_board.dart';
 import 'package:share_moment/src/features/share_moment/presentation/screens/share_moment_screen.dart';
 import 'package:share_moment/widgets/zest_widgets.dart';
 
@@ -401,6 +402,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   events: p.events,
                 ),
               ),
+            const SliverToBoxAdapter(child: SettingsBoard()),
             SliverToBoxAdapter(child: SizedBox(height: 28 + dockInset)),
           ],
         );

@@ -878,7 +878,7 @@ class ZFab extends StatelessWidget {
   }
 }
 
-/// Bottom dock: Feed / Explore / [compose] / Profile / Settings.
+/// Bottom dock: Feed / Explore / [compose] / Profile / Chat.
 class ZDock extends StatelessWidget {
   const ZDock({
     super.key,
@@ -901,7 +901,7 @@ class ZDock extends StatelessWidget {
     (Icons.movie_outlined, Icons.movie_rounded, 'Feed'),
     (Icons.explore_outlined, Icons.explore_rounded, 'Explore'),
     (Icons.person_outline, Icons.person_rounded, 'Profile'),
-    (Icons.settings_outlined, Icons.settings_rounded, 'Settings'),
+    (Icons.chat_bubble_outline, Icons.chat_bubble_rounded, 'Chat'),
   ];
 
   /// Центральный слот между «Explore» и «Profile» отдан кнопке «+».

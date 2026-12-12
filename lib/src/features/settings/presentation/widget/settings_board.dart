@@ -5,51 +5,21 @@ import 'package:share_moment/src/core/consts/theme/zest.dart';
 import 'package:share_moment/src/core/service/device_session_service.dart';
 import 'package:share_moment/src/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:share_moment/src/features/auth/presentation/extensions/auth_user_x.dart';
-import 'package:share_moment/src/features/notification/presentation/widgets/notification_bell_button.dart';
-import 'package:share_moment/src/features/profile/presentation/bloc/profile_bloc.dart';
 import 'package:share_moment/src/features/settings/presentation/bloc/settings_bloc.dart';
 import 'package:share_moment/src/features/settings/presentation/screens/active_devices_screen.dart';
 import 'package:share_moment/src/features/settings/presentation/widget/settings_widgets.dart';
 import 'package:share_moment/widgets/zest_widgets.dart';
 
-class SettingsScreen extends StatefulWidget {
-  const SettingsScreen({super.key, this.refreshSignal});
+/// Настройки аккаунта и приложения, встроенные прямо в страницу профиля.
+///
+/// Это те же группы, что раньше жили на отдельном экране настроек
+/// (уведомления, оформление, аккаунт, выход), теперь они идут одним скроллом
+/// под содержимым профиля, а вкладку настроек в доке занимает чат.
+class SettingsBoard extends StatelessWidget {
+  const SettingsBoard({super.key});
 
-  /// Внешний сигнал (повторный тап по вкладке «Settings»): обновить данные
-  /// настроек и прокрутить страницу вверх.
-  final Listenable? refreshSignal;
-
-  @override
-  State<SettingsScreen> createState() => _SettingsScreenState();
-}
-
-class _SettingsScreenState extends State<SettingsScreen> {
-  final ScrollController _scroll = ScrollController();
-
-  @override
-  void initState() {
-    super.initState();
-    widget.refreshSignal?.addListener(_onRefreshSignal);
-  }
-
-  @override
-  void dispose() {
-    widget.refreshSignal?.removeListener(_onRefreshSignal);
-    _scroll.dispose();
-    super.dispose();
-  }
-
-  void _onRefreshSignal() {
-    if (!mounted) return;
-    if (_scroll.hasClients) {
-      _scroll.animateTo(
-        0,
-        duration: const Duration(milliseconds: 280),
-        curve: Curves.easeOutCubic,
-      );
-    }
-    context.read<SettingsBloc>().add(const SettingsStarted());
-  }
+  /// Внешние отступы группы — те же 22, что у остальных секций профиля.
+  static const EdgeInsets _groupPadding = EdgeInsets.symmetric(horizontal: 22);
 
   Future<void> _confirmSignOut(BuildContext context, String handle) async {
     final confirmed = await showSignOutSheet(context, handle: handle);
@@ -65,12 +35,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ? (bloc.state as AuthAuthenticated).user
           : FirebaseAuth.instance.currentUser,
     );
-    final profileName = context.select<ProfileBloc, String?>(
-      (bloc) => bloc.state.data.displayName,
-    );
-    final displayName = (profileName != null && profileName.isNotEmpty)
-        ? profileName
-        : user.displayNameOrFallback;
     final uid = user?.uid ?? '';
     final deviceService = context.read<DeviceSessionService>();
 
@@ -79,57 +43,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
         final s = state.data;
         final bloc = context.read<SettingsBloc>();
 
-        return ZPage(
-          controller: _scroll,
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const ZHeader(
-              title: 'Settings',
-              large: true,
-              actions: [
-                ZIconButton(icon: Icons.search),
-                NotificationBellButton(),
-              ],
-            ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-              child: ZBlock(
-                radius: 28,
-                fill: Z.primary,
-                padding: const EdgeInsets.all(18),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      displayName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Z.display(30, color: Z.onPrimary),
-                    ),
-                    if (user?.email != null) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        user!.email!,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Z.text(
-                          12.5,
-                          w: FontWeight.w600,
-                          color: Z.onPrimary,
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: 10),
-                    ZBadge(
-                      user.handle,
-                      fill: Z.primarySoft,
-                      color: Z.onPrimarySoft,
-                      size: 12,
-                    ),
-                  ],
-                ),
-              ),
+              padding: const EdgeInsets.fromLTRB(22, 26, 22, 12),
+              child: Text('Settings', style: Z.display(22)),
             ),
             SettingsGroup(
+              padding: _groupPadding,
               rows: [
                 SettingsRow(
                   icon: Icons.notifications_none,
@@ -201,6 +123,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             const SizedBox(height: 16),
             SettingsGroup(
+              padding: _groupPadding,
               rows: [
                 SettingsRow(
                   icon: Icons.person_outline,
@@ -254,6 +177,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             const SizedBox(height: 16),
             SettingsGroup(
+              padding: _groupPadding,
               rows: [
                 SettingsRow(
                   icon: Icons.logout_rounded,
@@ -266,7 +190,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
               ],
             ),
-            const SizedBox(height: 60),
           ],
         );
       },

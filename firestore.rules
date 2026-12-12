@@ -60,6 +60,12 @@ service cloud.firestore {
         allow create, delete: if signedIn() && request.auth.uid == likeUid;
       }
 
+      // Просмотры: `overall/{postId}/views/{uid}` — каждый пишет только свой.
+      match /views/{viewUid} {
+        allow read: if signedIn();
+        allow create: if signedIn() && request.auth.uid == viewUid;
+      }
+
       // Комментарии: `overall/{postId}/comments/{commentId}`.
       // Поддерживают текст, GIF (`gif_url`), фото (`image_url`) и ответы в
       // ветке (`parent_id`). Отправка разрешена, если есть хоть какое-то
@@ -146,6 +152,64 @@ service cloud.firestore {
               && resource.data.actorUid == request.auth.uid
               && request.resource.data.actorUid == request.auth.uid
               && userId != request.auth.uid);
+      }
+    }
+
+    // Переписки: `conversations/{conversationId}` — читать и менять может
+    // только участник диалога. `conversationId` собирается из отсортированных
+    // uid собеседников, поэтому у обоих один документ на двоих.
+    match /conversations/{conversationId} {
+      function isParticipant() {
+        return request.auth.uid in resource.data.get('participants', []);
+      }
+
+      // Список чатов читается запросом
+      // `where('participants', arrayContains: uid)` — правило пропускает
+      // только те диалоги, где текущий пользователь есть среди участников.
+      // `resource == null` — это чтение ещё не созданного диалога: клиент
+      // сначала делает get(), чтобы понять, нужно ли создавать документ.
+      allow read: if signedIn() && (
+        resource == null
+        || request.auth.uid in resource.data.get('participants', [])
+      );
+
+      allow create: if signedIn()
+        && request.auth.uid in request.resource.data.participants
+        && request.resource.data.participants.size() >= 2
+        && request.resource.data.members is list
+        && request.resource.data.unreadCounts is map;
+
+      // Участник может обновлять «шапку» диалога и счётчики непрочитанного:
+      // в диалоге по-прежнему ровно двое участников и отправитель среди них.
+      //
+      // ВАЖНО: `diff().affectedKeys().hasOnly(...)` и `keys().hasOnly(...)`
+      // падают с evaluation error на merge-записях (`set(..., merge: true)`),
+      // а именно так пишут `sendMessage`/`markRead`. Поэтому проверяем
+      // итоговый документ напрямую, без diff/hasOnly.
+      allow update: if isParticipant()
+        && request.resource.data.participants is list
+        && request.resource.data.participants.size() == 2
+        && request.auth.uid in request.resource.data.participants
+        && request.resource.data.members is list
+        && request.resource.data.unreadCounts is map;
+
+      // Сообщения: `conversations/{conversationId}/messages/{messageId}` —
+      // доступны только участникам диалога.
+      match /messages/{messageId} {
+        function isMember(cid) {
+          return signedIn()
+            && request.auth.uid in get(
+                 /databases/$(database)/documents/conversations/$(cid)
+               ).data.get('participants', []);
+        }
+
+        allow read: if isMember(conversationId);
+
+        allow create: if isMember(conversationId)
+          && request.resource.data.senderUid == request.auth.uid
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.createdAt is timestamp;
       }
     }
   }

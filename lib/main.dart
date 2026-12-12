@@ -13,8 +13,10 @@ import 'package:share_moment/src/core/service/push_notification_service.dart';
 import 'package:share_moment/src/core/service/user_firestore_service.dart';
 import 'package:share_moment/src/core/utils/zest_snackbar.dart';
 import 'package:share_moment/src/features/auth/presentation/bloc/auth_bloc.dart';
+import 'package:share_moment/src/features/auth/presentation/screens/auth_gate.dart';
 import 'package:share_moment/src/features/auth/presentation/screens/splash_screen.dart';
 import 'package:share_moment/src/features/auth/repository/auth_repository.dart';
+import 'package:share_moment/src/features/chat/repository/chat_repository.dart';
 import 'package:share_moment/src/features/moment/repository/moment_repository.dart';
 import 'package:share_moment/src/features/notification/repository/notification_repository.dart';
 import 'package:share_moment/src/features/profile/presentation/bloc/profile_bloc.dart';
@@ -27,7 +29,7 @@ import 'package:share_moment/widgets/zest_widgets.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
-  FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
+   FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
   final pushNotificationService = PushNotificationService();
   await pushNotificationService.init();
   runApp(MainApp(pushNotificationService: pushNotificationService));
@@ -74,6 +76,9 @@ class _MainAppState extends State<MainApp> {
         ),
         RepositoryProvider<SettingsRepository>(
           create: (_) => SettingsRepositoryImpl(),
+        ),
+        RepositoryProvider<ChatRepository>(
+          create: (_) => ChatRepositoryImpl(),
         ),
         RepositoryProvider<ProfileRepository>(
           create: (context) => ProfileRepositoryImpl(
@@ -165,7 +170,7 @@ class _MainAppState extends State<MainApp> {
           child: MaterialApp(
             navigatorKey: _navigatorKey,
             debugShowCheckedModeBanner: false,
-            theme: Z.theme(),
+            theme: Z.lightTheme(),
             home: const AuthGate(),
           ),
         ),

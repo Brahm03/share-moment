@@ -5,7 +5,7 @@ import 'package:share_moment/src/core/consts/theme/zest.dart';
 /// Стеклянный (liquid glass) вариант нижней навигации — альтернатива
 /// классическому [ZDock] из `zest_widgets.dart`.
 ///
-/// Реализует ту же навигацию (Feed / Explore / Profile / Settings + кнопка «+»),
+/// Реализует ту же навигацию (Feed / Explore / Profile / Chat + кнопка «+»),
 /// но поверх [LiquidGlassScaffold]: панель и кнопка публикации — настоящие
 /// стеклянные линзы с преломлением фона.
 ///
@@ -63,9 +63,9 @@ class ZGlassDock extends StatelessWidget {
       label: 'Profile',
     ),
     LiquidGlassTabBarItem(
-      icon: Icons.settings_outlined,
-      selectedIcon: Icons.settings_rounded,
-      label: 'Settings',
+      icon: Icons.chat_bubble_outline,
+      selectedIcon: Icons.chat_bubble_rounded,
+      label: 'Chat',
     ),
   ];
 

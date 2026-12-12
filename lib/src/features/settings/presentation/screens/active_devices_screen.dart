@@ -11,9 +11,8 @@ class ActiveDevicesScreen extends StatefulWidget {
   const ActiveDevicesScreen({super.key});
 
   static Future<void> open(BuildContext context) {
-    return Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const ActiveDevicesScreen()),
-    );
+    return Navigator.of(context)
+        .push(MaterialPageRoute(builder: (_) => const ActiveDevicesScreen()));
   }
 
   @override
@@ -32,8 +31,7 @@ class _ActiveDevicesScreenState extends State<ActiveDevicesScreen> {
 
   Future<void> _loadCurrentDevice() async {
     try {
-      final meta =
-          await context.read<DeviceSessionService>().currentMetadata();
+      final meta = await context.read<DeviceSessionService>().currentMetadata();
       if (!mounted) return;
       setState(() => _currentDeviceId = meta.deviceId);
     } catch (_) {}
@@ -71,7 +69,7 @@ class _ActiveDevicesScreenState extends State<ActiveDevicesScreen> {
         backgroundColor: Z.surface,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(24),
-          side: const BorderSide(color: Z.ink, width: 2),
+          side: BorderSide(color: Z.ink, width: 2),
         ),
         title: Text(
           'Qurilmani chiqarib yuborish?',
@@ -104,14 +102,12 @@ class _ActiveDevicesScreenState extends State<ActiveDevicesScreen> {
     setState(() => _removingIds.add(session.deviceId));
 
     try {
-      await context
-          .read<DeviceSessionService>()
-          .revokeSession(uid, session.deviceId);
-      if (!mounted) return;
-      ZSnackBar.success(
-        context,
-        '${session.deviceName} hisobdan chiqarildi',
+      await context.read<DeviceSessionService>().revokeSession(
+        uid,
+        session.deviceId,
       );
+      if (!mounted) return;
+      ZSnackBar.success(context, '${session.deviceName} hisobdan chiqarildi');
     } catch (e) {
       if (!mounted) return;
       ZSnackBar.error(context, 'Sessiyani yakunlab bo‘lmadi: $e');
@@ -136,10 +132,7 @@ class _ActiveDevicesScreenState extends State<ActiveDevicesScreen> {
 
           return ZPage(
             children: [
-              const ZHeader(
-                title: 'Active Devices',
-                showBack: true,
-              ),
+              const ZHeader(title: 'Active Devices', showBack: true),
               if (snapshot.connectionState == ConnectionState.waiting &&
                   sessions.isEmpty)
                 const ZCardListSkeleton(rows: 3)
@@ -180,12 +173,13 @@ class _ActiveDevicesScreenState extends State<ActiveDevicesScreen> {
                           _DeviceRow(
                             session: sessions[i],
                             icon: _platformIcon(sessions[i].platform),
-                            lastActive:
-                                _formatLastActive(sessions[i].lastActiveAt),
-                            isCurrent:
-                                sessions[i].deviceId == _currentDeviceId,
-                            isRemoving:
-                                _removingIds.contains(sessions[i].deviceId),
+                            lastActive: _formatLastActive(
+                              sessions[i].lastActiveAt,
+                            ),
+                            isCurrent: sessions[i].deviceId == _currentDeviceId,
+                            isRemoving: _removingIds.contains(
+                              sessions[i].deviceId,
+                            ),
                             onRemove: () => _revokeSession(uid, sessions[i]),
                           ),
                         ],
