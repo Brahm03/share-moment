@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -17,6 +18,7 @@ class DeviceSession {
     required this.platform,
     required this.provider,
     this.lastActiveAt,
+    this.revoked = false,
   });
 
   final String deviceId;
@@ -27,6 +29,7 @@ class DeviceSession {
   final String platform;
   final String provider;
   final DateTime? lastActiveAt;
+  final bool revoked;
 
   factory DeviceSession.fromDoc(DocumentSnapshot doc) {
     final raw = doc.data();
@@ -42,6 +45,7 @@ class DeviceSession {
       platform: data['platform'] as String? ?? '',
       provider: data['provider'] as String? ?? 'Setlog',
       lastActiveAt: ts is Timestamp ? ts.toDate() : null,
+      revoked: data['revoked'] == true,
     );
   }
 }
@@ -53,16 +57,23 @@ class DeviceSessionService {
   final FirebaseFirestore _firestore;
   String? _registeredUid;
   DeviceMetadata? _cachedMeta;
+  StreamSubscription<DocumentSnapshot>? _sessionSub;
+  bool _revokedTriggered = false;
 
   Future<DeviceMetadata> currentMetadata() async {
     return _cachedMeta ??= await getDeviceMetadata();
   }
 
-  /// Akkauntga kirilganda sessiyani qayd etadi va yangi qurilma bo'lsa
-  /// `Security` bildirishnomasi yuboradi.
-  Future<void> registerLoginSession(User user) async {
+  /// Akkauntga kirilganda sessiyani qayd etadi, yangi qurilma bo'lsa `Security`
+  /// xabari yozadi va boshqa qurilmadan masofaviy chiqarib yuborilishni
+  /// real-time kuzatib turadi.
+  Future<void> registerAndMonitorSession(
+    User user, {
+    required VoidCallback onRevoked,
+  }) async {
     if (_registeredUid == user.uid) return;
     _registeredUid = user.uid;
+    _revokedTriggered = false;
 
     try {
       final meta = await currentMetadata();
@@ -81,46 +92,109 @@ class DeviceSessionService {
         await sessionRef.set({
           ...meta.toMap(),
           'provider': providerLabel,
+          'revoked': false,
           'firstLoginAt': FieldValue.serverTimestamp(),
           'lastActiveAt': FieldValue.serverTimestamp(),
         });
 
-        try {
-          final notifRef = _firestore
-              .collection('users')
-              .doc(user.uid)
-              .collection('notifications')
-              .doc('security_${meta.deviceId}');
-
-          await notifRef.set({
-            'type': NotificationType.security.name,
-            'actorUid': '',
-            'actorName': providerLabel,
-            'commentText':
-                'New login recognized from ${meta.deviceName} (${meta.countryCode})',
-            'isRead': false,
-            'createdAt': FieldValue.serverTimestamp(),
-          });
-        } catch (e) {
-          debugPrint('DeviceSessionService security notif error: $e');
-        }
+        await _sendSecurityNotification(
+          uid: user.uid,
+          meta: meta,
+          providerLabel: providerLabel,
+        );
       } else {
-        await sessionRef.update({
-          'deviceName': meta.deviceName,
-          'osVersion': meta.osVersion,
-          'countryCode': meta.countryCode,
-          'provider': providerLabel,
-          'lastActiveAt': FieldValue.serverTimestamp(),
-        });
+        final data = existing.data() ?? const <String, dynamic>{};
+        final isRevoked = data['revoked'] == true;
+
+        if (isRevoked) {
+          if (_isSignedInAfterRevoke(user, data['revokedAt'])) {
+            // Avval chiqarib yuborilgan, lekin foydalanuvchi qayta login qilgan
+            await sessionRef.set({
+              ...meta.toMap(),
+              'provider': providerLabel,
+              'revoked': false,
+              'revokedAt': FieldValue.delete(),
+              'lastActiveAt': FieldValue.serverTimestamp(),
+            }, SetOptions(merge: true));
+          } else {
+            // Qurilma oflayn paytida boshqa telefondan chiqarib yuborilgan
+            _triggerRevoked(onRevoked);
+            return;
+          }
+        } else {
+          // `revoked` maydoniga tegmaymiz — kesh eskirgan bo'lsa serverdagi
+          // `revoked: true` holatini bexosdan o'chirib yubormaslik uchun
+          await sessionRef.update({
+            'deviceName': meta.deviceName,
+            'osVersion': meta.osVersion,
+            'countryCode': meta.countryCode,
+            'provider': providerLabel,
+            'lastActiveAt': FieldValue.serverTimestamp(),
+          });
+        }
       }
+
+      if (_registeredUid != user.uid) return;
+
+      await _sessionSub?.cancel();
+      _sessionSub = sessionRef.snapshots().listen(
+        (snap) {
+          if (_registeredUid != user.uid || _revokedTriggered) return;
+          final data = snap.data();
+          if (data == null) return;
+          if (data['revoked'] == true &&
+              !_isSignedInAfterRevoke(user, data['revokedAt'])) {
+            _triggerRevoked(onRevoked);
+          }
+        },
+        onError: (_) {},
+      );
     } catch (e) {
       debugPrint('DeviceSessionService error: $e');
       _registeredUid = null;
     }
   }
 
+  /// Boshqa qurilmani masofadan hisobdan chiqarib yuboradi.
+  Future<void> revokeSession(String uid, String deviceId) async {
+    if (uid.isEmpty || deviceId.isEmpty) return;
+    await _firestore
+        .collection('users')
+        .doc(uid)
+        .collection('sessions')
+        .doc(deviceId)
+        .set({
+      'revoked': true,
+      'revokedAt': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
+  }
+
+  /// Joriy qurilma chiqayotganda (Sign Out) o'z sessiya hujjatini tozalaydi.
+  Future<void> deleteCurrentSession(String uid) async {
+    if (uid.isEmpty) return;
+    await stopMonitoring();
+    try {
+      final meta = await currentMetadata();
+      await _firestore
+          .collection('users')
+          .doc(uid)
+          .collection('sessions')
+          .doc(meta.deviceId)
+          .delete();
+    } catch (_) {
+      // Internet yo'q yoki hujjat topilmasa ham chiqishga to'sqinlik qilmasin
+    }
+  }
+
+  Future<void> stopMonitoring() async {
+    await _sessionSub?.cancel();
+    _sessionSub = null;
+  }
+
   void reset() {
     _registeredUid = null;
+    _revokedTriggered = false;
+    unawaited(stopMonitoring());
   }
 
   Stream<List<DeviceSession>> watchSessions(String uid) {
@@ -131,17 +205,53 @@ class DeviceSessionService {
         .collection('sessions')
         .orderBy('lastActiveAt', descending: true)
         .snapshots()
-        .map((snap) => snap.docs.map(DeviceSession.fromDoc).toList());
+        .map(
+          (snap) => snap.docs
+              .map(DeviceSession.fromDoc)
+              .where((session) => !session.revoked)
+              .toList(),
+        )
+        .handleError((_) {});
   }
 
-  Future<void> removeSession(String uid, String deviceId) async {
-    if (uid.isEmpty || deviceId.isEmpty) return;
-    await _firestore
-        .collection('users')
-        .doc(uid)
-        .collection('sessions')
-        .doc(deviceId)
-        .delete();
+  bool _isSignedInAfterRevoke(User user, Object? revokedTs) {
+    final lastSignIn = user.metadata.lastSignInTime;
+    final revokedAt = revokedTs is Timestamp ? revokedTs.toDate() : null;
+    if (lastSignIn == null || revokedAt == null) return false;
+    return lastSignIn.isAfter(revokedAt.add(const Duration(seconds: 5)));
+  }
+
+  void _triggerRevoked(VoidCallback onRevoked) {
+    if (_revokedTriggered) return;
+    _revokedTriggered = true;
+    unawaited(stopMonitoring());
+    onRevoked();
+  }
+
+  Future<void> _sendSecurityNotification({
+    required String uid,
+    required DeviceMetadata meta,
+    required String providerLabel,
+  }) async {
+    try {
+      final notifRef = _firestore
+          .collection('users')
+          .doc(uid)
+          .collection('notifications')
+          .doc('security_${meta.deviceId}');
+
+      await notifRef.set({
+        'type': NotificationType.security.name,
+        'actorUid': '',
+        'actorName': providerLabel,
+        'commentText':
+            'New login recognized from ${meta.deviceName} (${meta.countryCode})',
+        'isRead': false,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+    } catch (e) {
+      debugPrint('DeviceSessionService security notif error: $e');
+    }
   }
 
   Future<void> _attachCrashlyticsKeys(String uid, DeviceMetadata meta) async {

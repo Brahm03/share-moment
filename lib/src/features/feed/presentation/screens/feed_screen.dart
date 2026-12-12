@@ -10,12 +10,11 @@ import 'package:share_moment/src/features/feed/presentation/bloc/feed_bloc.dart'
 import 'package:share_moment/src/features/moment/model/moment_post.dart';
 import 'package:share_moment/src/features/moment/presentation/widgets/post_actions_bar.dart';
 import 'package:share_moment/src/features/moment/repository/moment_repository.dart';
-import 'package:share_moment/src/features/profile/presentation/screens/suggested_profile_screen.dart';
+import 'package:share_moment/src/features/notification/presentation/widgets/notification_bell_button.dart';
 import 'package:share_moment/src/features/profile/presentation/screens/user_profile_screen.dart';
 
 import '../../../../../widgets/zest_widgets.dart';
 import '../../../moment_view/presentation/screens/moment_post_detail_screen.dart';
-import '../../../notification/presentation/screens/notifications_screen.dart';
 import 'feed_search_screen.dart';
 
 class FeedScreen extends StatelessWidget {
@@ -44,12 +43,6 @@ class _FeedView extends StatefulWidget {
 
   final Listenable? refreshSignal;
 
-  static const _creators = <(String, String)>[
-    ('Maya Lin', '342 posts · 12.4k followers · Tokyo, Japan'),
-    ('Marcus Brody', '128 posts · 8.9k followers · London, UK'),
-    ('Elena Rostova', '215 posts · 15.1k followers · Berlin, Germany'),
-  ];
-
   @override
   State<_FeedView> createState() => _FeedViewState();
 }
@@ -62,12 +55,6 @@ class _FeedViewState extends State<_FeedView> {
 
   /// Посты, для которых просмотр уже засчитан в текущем показе ленты.
   final Set<String> _shownPostIds = <String>{};
-
-  static const _tabs = <(String, String)>[
-    ('Following', '310'),
-    ('Discover', '1.4k'),
-    ('Nearby', '45'),
-  ];
 
   @override
   void initState() {
@@ -182,14 +169,7 @@ class _FeedViewState extends State<_FeedView> {
                     icon: Icons.search,
                     onTap: () => FeedSearchScreen.open(context),
                   ),
-                  ZIconButton(
-                    icon: Icons.notifications_none,
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => const NotificationsScreen(),
-                      ),
-                    ),
-                  ),
+                  const NotificationBellButton(),
                 ],
               ),
               ZSearch(
@@ -690,8 +670,8 @@ class _MomentCard extends StatelessWidget {
                       post.authorName.trim().isNotEmpty
                           ? post.authorName.trim()
                           : post.userId.isEmpty
-                          ? 'Setlog'
-                          : post.userId,
+                              ? 'Setlog'
+                              : post.userId,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: Z.text(12, w: FontWeight.w700, color: Z.ink2),

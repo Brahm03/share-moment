@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+import 'package:share_moment/src/core/models/app_notification.dart';
 
 class NativeBridgeService {
   static const MethodChannel _channel = MethodChannel(
@@ -13,20 +14,58 @@ class NativeBridgeService {
     int totalViews,
   ) async {
     try {
-      // ! invokeMethod -> request jonatish native code ga
       final String result = await _channel.invokeMethod(
-        'getGreeting', // Method name expected by native code
+        'getGreeting',
         {
           'displayname': displayname,
-          "followers": followers,
-          "following": following,
-          "uploads" : uploads,
-          "totalViews" : 1000
+          'followers': followers,
+          'following': following,
+          'uploads': uploads,
+          'totalViews': totalViews,
         },
       );
       return result;
     } on PlatformException catch (e) {
       return "Failed to get native greeting: '${e.message}'.";
     }
+  }
+
+  static Future<void> updateNotificationsWidget(
+    List<AppNotification> notifications,
+  ) async {
+    try {
+      final unreadCount = notifications.where((n) => !n.isRead).length;
+      final topItems = notifications.take(3).map((n) {
+        final time = _formatShortTime(n.createdAt);
+        return {
+          'actorName': n.actorName,
+          'message': n.message,
+          'meta': time.isEmpty ? n.tag : '$time · ${n.tag}',
+          'isRead': n.isRead,
+        };
+      }).toList();
+
+      await _channel.invokeMethod('updateNotificationsWidget', {
+        'unreadCount': unreadCount,
+        'items': topItems,
+      });
+    } catch (_) {
+      // iOS yoki kanal tayyor bo'lmagan holatda ilova qulamasligi uchun
+    }
+  }
+
+  static String _formatShortTime(DateTime? dt) {
+    if (dt == null) return '';
+    final now = DateTime.now();
+    final isToday =
+        now.year == dt.year && now.month == dt.month && now.day == dt.day;
+    if (isToday) {
+      final hh = dt.hour.toString().padLeft(2, '0');
+      final mm = dt.minute.toString().padLeft(2, '0');
+      return '$hh:$mm';
+    }
+    final dd = dt.day.toString().padLeft(2, '0');
+    final mo = dt.month.toString().padLeft(2, '0');
+    return '$dd.$mo';
   }
 }

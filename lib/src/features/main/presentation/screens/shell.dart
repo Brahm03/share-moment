@@ -49,19 +49,30 @@ class _ShellState extends State<Shell> {
 
   @override
   Widget build(BuildContext context) {
+    // Системный отступ снизу (жестовая навигация / home indicator).
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
+
     return Scaffold(
       backgroundColor: Z.bg,
       body: Stack(
         fit: StackFit.expand,
         children: [
-          IndexedStack(
-            index: _index,
-            children: [
-              FeedScreen(refreshSignal: _feedRefresh),
-              ExploreScreen(refreshSignal: _exploreRefresh),
-              const ProfileScreen(),
-              const SettingsScreen(),
-            ],
+          // Резервируем место под плавающий док, чтобы контент вкладок
+          // (Profile / Settings в том числе) заканчивался над навигацией,
+          // а не уходил под неё. Внешний отступ дока — 10, плюс системный.
+          Padding(
+            padding: EdgeInsets.only(
+              bottom: bottomInset + 10 + ZDock.occupiedHeight,
+            ),
+            child: IndexedStack(
+              index: _index,
+              children: [
+                FeedScreen(refreshSignal: _feedRefresh),
+                ExploreScreen(refreshSignal: _exploreRefresh),
+                const ProfileScreen(),
+                const SettingsScreen(),
+              ],
+            ),
           ),
           Positioned(
             left: 0,

@@ -4,6 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:share_moment/src/core/models/app_notification.dart';
+import 'package:share_moment/src/core/utils/native_bridge_service.dart';
 
 @pragma('vm:entry-point')
 Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
@@ -92,7 +93,7 @@ class PushNotificationService {
   }
 
   Future<void> bindUser(String uid) async {
-    await unbindUser();
+    await unbindUser(clearWidget: uid.isEmpty);
     if (uid.isEmpty) return;
     _currentUid = uid;
 
@@ -117,6 +118,9 @@ class PushNotificationService {
         .limit(15)
         .snapshots()
         .listen((snap) {
+          final allItems = snap.docs.map(AppNotification.fromDoc).toList();
+          unawaited(NativeBridgeService.updateNotificationsWidget(allItems));
+
           if (!_initialSnapshotSkipped) {
             for (final doc in snap.docs) {
               _shownIds.add(doc.id);
@@ -142,7 +146,7 @@ class PushNotificationService {
         });
   }
 
-  Future<void> unbindUser() async {
+  Future<void> unbindUser({bool clearWidget = true}) async {
     _currentUid = null;
     await _tokenSub?.cancel();
     await _notifSub?.cancel();
@@ -150,6 +154,9 @@ class PushNotificationService {
     _notifSub = null;
     _shownIds.clear();
     _initialSnapshotSkipped = false;
+    if (clearWidget) {
+      unawaited(NativeBridgeService.updateNotificationsWidget(const []));
+    }
   }
 
   Future<void> _saveFcmToInbox(

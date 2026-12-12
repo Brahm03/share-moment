@@ -54,7 +54,8 @@
                 <data android:scheme="@string/fb_login_protocol_scheme" />
             </intent-filter>
         </activity>
-                <receiver
+
+        <receiver
             android:name=".ProfileWidgetProvider"
             android:exported="true">
             <intent-filter>
@@ -65,6 +66,17 @@
                 android:resource="@xml/profile_widget_info" />
         </receiver>
 
+        <receiver
+            android:name=".NotificationsWidgetProvider"
+            android:exported="true"
+            android:label="Setlog Notifications">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/notifications_widget_info" />
+        </receiver>
 
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
