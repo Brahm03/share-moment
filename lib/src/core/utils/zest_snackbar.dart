@@ -163,20 +163,32 @@ class _ZSnackContent extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final style = _styleFor(type);
+    final vk = Z.isVk;
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
-        color: style.fill,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Z.outline, width: 2),
-        boxShadow: [
-          BoxShadow(
-            color: Z.outline,
-            offset: Offset(0, 3),
-            blurRadius: 0,
-          ),
-        ],
+        color: vk ? Z.surface : style.fill,
+        borderRadius: BorderRadius.circular(vk ? 14 : 20),
+        border: Border.all(
+          color: vk ? Z.cardBorder : Z.outline,
+          width: vk ? 0.8 : 2,
+        ),
+        boxShadow: vk
+            ? [
+                BoxShadow(
+                  color: Z.glassShadow,
+                  offset: const Offset(0, 6),
+                  blurRadius: 20,
+                ),
+              ]
+            : [
+                BoxShadow(
+                  color: Z.outline,
+                  offset: const Offset(0, 3),
+                  blurRadius: 0,
+                ),
+              ],
       ),
       child: Row(
         children: [
@@ -185,8 +197,9 @@ class _ZSnackContent extends StatelessWidget {
             height: 34,
             decoration: BoxDecoration(
               color: style.badgeFill,
-              shape: BoxShape.circle,
-              border: Border.all(color: Z.outline, width: 1.5),
+              shape: vk ? BoxShape.rectangle : BoxShape.circle,
+              borderRadius: vk ? BorderRadius.circular(10) : null,
+              border: vk ? null : Border.all(color: Z.outline, width: 1.5),
             ),
             child: Icon(
               style.icon,
@@ -205,7 +218,11 @@ class _ZSnackContent extends StatelessWidget {
                     title!,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: Z.text(13.5, w: FontWeight.w800, color: style.textColor),
+                    style: Z.text(
+                      13.5,
+                      w: FontWeight.w800,
+                      color: vk ? Z.ink : style.textColor,
+                    ),
                   ),
                   const SizedBox(height: 2),
                 ],
@@ -215,8 +232,8 @@ class _ZSnackContent extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: Z.text(
                     13,
-                    w: FontWeight.w700,
-                    color: style.textColor,
+                    w: vk ? FontWeight.w600 : FontWeight.w700,
+                    color: vk ? Z.ink2 : style.textColor,
                     height: 1.3,
                   ),
                 ),
@@ -232,8 +249,8 @@ class _ZSnackContent extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                 decoration: BoxDecoration(
                   color: style.actionFill,
-                  borderRadius: BorderRadius.circular(999),
-                  border: Border.all(color: Z.outline, width: 1.5),
+                  borderRadius: BorderRadius.circular(vk ? 10 : 999),
+                  border: vk ? null : Border.all(color: Z.outline, width: 1.5),
                 ),
                 child: Text(
                   actionLabel!,

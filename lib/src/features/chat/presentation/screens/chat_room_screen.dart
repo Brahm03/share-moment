@@ -17,7 +17,10 @@ class ChatRoomScreen extends StatefulWidget {
 
   final ChatConversation conversation;
 
-  static Future<void> open(BuildContext context, ChatConversation conversation) {
+  static Future<void> open(
+    BuildContext context,
+    ChatConversation conversation,
+  ) {
     return Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => ChatRoomScreen(conversation: conversation),
@@ -42,22 +45,22 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     _myUid = FirebaseAuth.instance.currentUser?.uid ?? '';
     final repository = context.read<ChatRepository>();
 
-    _subscription = repository
-        .watchMessages(widget.conversation.id)
-        .listen((items) {
-          if (!mounted) return;
-          setState(() {
-            _messages
-              ..clear()
-              ..addAll(items);
-          });
-          if (items.isNotEmpty && items.last.senderUid != _myUid) {
-            repository.markRead(
-              conversationId: widget.conversation.id,
-              uid: _myUid,
-            );
-          }
-        });
+    _subscription = repository.watchMessages(widget.conversation.id).listen((
+      items,
+    ) {
+      if (!mounted) return;
+      setState(() {
+        _messages
+          ..clear()
+          ..addAll(items);
+      });
+      if (items.isNotEmpty && items.last.senderUid != _myUid) {
+        repository.markRead(
+          conversationId: widget.conversation.id,
+          uid: _myUid,
+        );
+      }
+    });
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -96,8 +99,10 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     final other = widget.conversation.otherThan(_myUid);
 
     return Scaffold(
-      backgroundColor: Z.bg,
-      body: SafeArea(
+      backgroundColor: Z.canvas,
+      // В скине VK верхняя системная зона не резервируется: контент идёт под
+      // статус-бар, а ZHeader сам добавляет отступ под него.
+      body: ZSafeArea(
         child: Column(
           children: [
             ZHeader(
@@ -162,39 +167,90 @@ class _MessageBubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bubble = ZBlock(
-      radius: 20,
-      lip: 3,
-      border: 2,
-      fill: isMine ? Z.primary : Z.surface,
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            message.text,
-            style: Z.text(
-              14.5,
-              w: FontWeight.w600,
-              color: isMine ? Z.onPrimary : Z.ink,
-              height: 1.35,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            formatMessageTime(message.createdAt),
-            style: Z.text(
-              10.5,
-              w: FontWeight.w700,
+    final bool vk = Z.skin == AppSkin.vk;
+
+    final Widget bubble = vk
+        ? Container(
+            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
+            decoration: BoxDecoration(
               color: isMine
-                  ? Z.onPrimary.withValues(alpha: 0.75)
-                  : Z.ink3,
+                  ? (Z.isDark ? Z.primary : const Color(0xFFCCE4FF))
+                  : Z.surface,
+              borderRadius: BorderRadius.only(
+                topLeft: const Radius.circular(16),
+                topRight: const Radius.circular(16),
+                bottomLeft: Radius.circular(isMine ? 16 : 5),
+                bottomRight: Radius.circular(isMine ? 5 : 16),
+              ),
+              border: Border.all(color: Z.cardBorder, width: 0.6),
+              boxShadow: [
+                BoxShadow(
+                  color: Z.glassShadow,
+                  blurRadius: 6,
+                  offset: const Offset(0, 1),
+                ),
+              ],
             ),
-          ),
-        ],
-      ),
-    );
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  message.text,
+                  style: Z.text(
+                    14.5,
+                    w: FontWeight.w500,
+                    color: isMine && Z.isDark ? Z.onPrimary : Z.ink,
+                    height: 1.35,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  formatMessageTime(message.createdAt),
+                  style: Z.text(
+                    10.5,
+                    w: FontWeight.w600,
+                    color: isMine && Z.isDark
+                        ? Z.onPrimary.withValues(alpha: 0.75)
+                        : Z.ink3,
+                  ),
+                ),
+              ],
+            ),
+          )
+        : ZBlock(
+            radius: 20,
+            lip: 3,
+            border: 2,
+            fill: isMine ? Z.primary : Z.surface,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  message.text,
+                  style: Z.text(
+                    14.5,
+                    w: FontWeight.w600,
+                    color: isMine ? Z.onPrimary : Z.ink,
+                    height: 1.35,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  formatMessageTime(message.createdAt),
+                  style: Z.text(
+                    10.5,
+                    w: FontWeight.w700,
+                    color: isMine
+                        ? Z.onPrimary.withValues(alpha: 0.75)
+                        : Z.ink3,
+                  ),
+                ),
+              ],
+            ),
+          );
 
     final constrained = ConstrainedBox(
       constraints: BoxConstraints(
@@ -266,9 +322,10 @@ class _Composer extends StatelessWidget {
           children: [
             Expanded(
               child: ZBlock(
-                radius: 24,
-                lip: 3,
-                padding: const EdgeInsets.symmetric(horizontal: 16),
+                radius: Z.radiusField,
+                lip: Z.isVk ? 0 : 3,
+                fill: Z.isVk ? Z.surface2 : null,
+                padding: const EdgeInsets.symmetric(horizontal: 14),
                 child: TextField(
                   controller: controller,
                   minLines: 1,
@@ -280,11 +337,7 @@ class _Composer extends StatelessWidget {
                     isDense: true,
                     border: InputBorder.none,
                     hintText: 'Message',
-                    hintStyle: Z.text(
-                      14.5,
-                      w: FontWeight.w600,
-                      color: Z.ink3,
-                    ),
+                    hintStyle: Z.text(14.5, w: FontWeight.w600, color: Z.ink3),
                     contentPadding: const EdgeInsets.symmetric(vertical: 14),
                   ),
                 ),

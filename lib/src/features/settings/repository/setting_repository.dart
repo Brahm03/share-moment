@@ -73,7 +73,8 @@ class SettingsData {
     this.themeMode = AppThemeMode.system,
     this.videoQuality = VideoQuality.fhd60,
     this.blockedUsers = const [],
-    this.logoStyle = ZLogoStyle.glass,
+    this.logoStyle = ZLogoStyle.classic,
+    this.appDesign = AppSkin.zest,
   });
 
   final bool pushNotifications;
@@ -91,6 +92,9 @@ class SettingsData {
 
   /// Выбранный пользователем стиль фирменного логотипа.
   final ZLogoStyle logoStyle;
+
+  /// Выбранное оформление (скин) приложения целиком.
+  final AppSkin appDesign;
 
   factory SettingsData.fromMap(Map<String, dynamic> map) {
     final rawBlocked = map['blockedUsers'] as List? ?? const [];
@@ -110,6 +114,7 @@ class SettingsData {
       videoQuality: VideoQuality.fromName(map['videoQuality'] as String?),
       blockedUsers: blocked,
       logoStyle: ZLogoStyle.fromName(map['logoStyle'] as String?),
+      appDesign: AppSkin.fromName(map['appDesign'] as String?),
     );
   }
 
@@ -123,6 +128,7 @@ class SettingsData {
       'videoQuality': videoQuality.name,
       'blockedUsers': blockedUsers.map((u) => u.toMap()).toList(),
       'logoStyle': logoStyle.name,
+      'appDesign': appDesign.name,
     };
   }
 
@@ -135,6 +141,7 @@ class SettingsData {
     VideoQuality? videoQuality,
     List<BlockedUser>? blockedUsers,
     ZLogoStyle? logoStyle,
+    AppSkin? appDesign,
   }) {
     return SettingsData(
       pushNotifications: pushNotifications ?? this.pushNotifications,
@@ -145,6 +152,7 @@ class SettingsData {
       videoQuality: videoQuality ?? this.videoQuality,
       blockedUsers: blockedUsers ?? this.blockedUsers,
       logoStyle: logoStyle ?? this.logoStyle,
+      appDesign: appDesign ?? this.appDesign,
     );
   }
 }

@@ -48,6 +48,11 @@ final class SettingsLogoStyleChanged extends SettingsEvent {
   final ZLogoStyle style;
 }
 
+final class SettingsAppDesignChanged extends SettingsEvent {
+  const SettingsAppDesignChanged(this.skin);
+  final AppSkin skin;
+}
+
 final class SettingsUserUnblocked extends SettingsEvent {
   const SettingsUserUnblocked(this.userId);
   final String userId;

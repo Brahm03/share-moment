@@ -49,6 +49,7 @@ class _LikeablePostMediaState extends State<LikeablePostMedia>
   }
 
   void _onDoubleTap() {
+    Z.hapticImpact();
     final position = _doubleTapPosition;
     _doubleTapPosition = null;
     if (position != null) _spawnHeart(position);
@@ -116,13 +117,13 @@ class _LikeablePostMediaState extends State<LikeablePostMedia>
                             child: const Icon(
                               Icons.favorite_rounded,
                               size: 76,
-                              color: Colors.white,
+                              color: Color(0xFFFF2D55),
                               shadows: [
                                 Shadow(
-                                  color: Color(0x99FF4D8D),
+                                  color: Color(0x99FF2D55),
                                   blurRadius: 24,
                                 ),
-                                Shadow(color: Colors.black38, blurRadius: 12),
+                                Shadow(color: Colors.black45, blurRadius: 12),
                               ],
                             ),
                           ),
@@ -163,6 +164,25 @@ class PostActionsBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final uid = FirebaseAuth.instance.currentUser?.uid;
+
+    if (Z.isVk) {
+      return Row(
+        children: [
+          _LikeAction(post: post, uid: uid),
+          const SizedBox(width: 8),
+          _CommentsAction(post: post, onTap: onCommentsTap),
+          const SizedBox(width: 8),
+          _ActionButton(
+            icon: Icons.reply_rounded,
+            count: post.sharesCount,
+            label: 'Поделиться',
+            onTap: () => sharePost(context, post),
+          ),
+          const Spacer(),
+          _ViewsCount(post: post),
+        ],
+      );
+    }
 
     return Wrap(
       spacing: 8,
@@ -293,6 +313,43 @@ class _ViewsCountState extends State<_ViewsCount> {
 
   @override
   Widget build(BuildContext context) {
+    final vk = Z.isVk;
+    final countText = AnimatedSwitcher(
+      duration: const Duration(milliseconds: 180),
+      switchInCurve: Curves.easeOutCubic,
+      switchOutCurve: Curves.easeInCubic,
+      transitionBuilder: (child, animation) => FadeTransition(
+        opacity: animation,
+        child: SlideTransition(
+          position: Tween<Offset>(
+            begin: const Offset(0, 0.18),
+            end: Offset.zero,
+          ).animate(animation),
+          child: child,
+        ),
+      ),
+      child: Text(
+        _formatCount(_count),
+        key: ValueKey(_count),
+        style: Z.text(
+          vk ? 12 : 12.5,
+          w: vk ? FontWeight.w600 : FontWeight.w800,
+          color: Z.ink3,
+        ),
+      ),
+    );
+
+    if (vk) {
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.visibility_outlined, size: 15, color: Z.ink3),
+          const SizedBox(width: 4),
+          countText,
+        ],
+      );
+    }
+
     return Container(
       height: 36,
       padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -306,26 +363,7 @@ class _ViewsCountState extends State<_ViewsCount> {
         children: [
           Icon(Icons.visibility_outlined, size: 17, color: Z.ink3),
           const SizedBox(width: 6),
-          AnimatedSwitcher(
-            duration: const Duration(milliseconds: 180),
-            switchInCurve: Curves.easeOutCubic,
-            switchOutCurve: Curves.easeInCubic,
-            transitionBuilder: (child, animation) => FadeTransition(
-              opacity: animation,
-              child: SlideTransition(
-                position: Tween<Offset>(
-                  begin: const Offset(0, 0.18),
-                  end: Offset.zero,
-                ).animate(animation),
-                child: child,
-              ),
-            ),
-            child: Text(
-              _formatCount(_count),
-              key: ValueKey(_count),
-              style: Z.text(12.5, w: FontWeight.w800, color: Z.ink3),
-            ),
-          ),
+          countText,
         ],
       ),
     );
@@ -622,23 +660,29 @@ class _ActionButtonState extends State<_ActionButton>
   }
 
   void _handleTap() {
-    if (widget.bounce) _bounce.forward(from: 0);
+    if (widget.bounce) {
+      Z.hapticImpact();
+      _bounce.forward(from: 0);
+    } else {
+      Z.hapticTap();
+    }
     widget.onTap();
   }
 
   @override
   Widget build(BuildContext context) {
+    final vk = Z.isVk;
     final color = widget.active ? Z.onSecondarySoft : Z.ink2;
 
     final button = AnimatedContainer(
-      duration: const Duration(milliseconds: 180),
-      curve: Curves.easeOut,
-      height: 36,
-      padding: const EdgeInsets.symmetric(horizontal: 12),
+      duration: Z.motionFast,
+      curve: Z.motionCurve,
+      height: vk ? 32 : 36,
+      padding: EdgeInsets.symmetric(horizontal: vk ? 11 : 12),
       decoration: BoxDecoration(
         color: widget.active ? Z.secondarySoft : Z.surface2,
         borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: Z.outline, width: 1.5),
+        border: vk ? null : Border.all(color: Z.outline, width: 1.5),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -652,11 +696,11 @@ class _ActionButtonState extends State<_ActionButton>
             child: Icon(
               widget.icon,
               key: ValueKey(widget.icon),
-              size: 17,
+              size: vk ? 16 : 17,
               color: color,
             ),
           ),
-          const SizedBox(width: 6),
+          const SizedBox(width: 5),
           AnimatedSwitcher(
             duration: const Duration(milliseconds: 180),
             switchInCurve: Curves.easeOutCubic,
@@ -674,7 +718,11 @@ class _ActionButtonState extends State<_ActionButton>
             child: Text(
               _formatCount(widget.count),
               key: ValueKey(widget.count),
-              style: Z.text(12.5, w: FontWeight.w800, color: color),
+              style: Z.text(
+                vk ? 12.5 : 12.5,
+                w: vk ? FontWeight.w700 : FontWeight.w800,
+                color: color,
+              ),
             ),
           ),
         ],

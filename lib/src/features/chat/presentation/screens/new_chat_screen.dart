@@ -93,8 +93,10 @@ class _NewChatScreenState extends State<NewChatScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Z.bg,
-      body: SafeArea(
+      backgroundColor: Z.canvas,
+      // В скине VK системная зона сверху не резервируется — ZHeader сам
+      // добавляет отступ под статус-бар.
+      body: ZSafeArea(
         child: Column(
           children: [
             const ZHeader(title: 'New message', showBack: true),
@@ -122,11 +124,7 @@ class _NewChatScreenState extends State<NewChatScreen> {
                     return Center(
                       child: Text(
                         'No people found',
-                        style: Z.text(
-                          14,
-                          w: FontWeight.w700,
-                          color: Z.ink2,
-                        ),
+                        style: Z.text(14, w: FontWeight.w700, color: Z.ink2),
                       ),
                     );
                   }

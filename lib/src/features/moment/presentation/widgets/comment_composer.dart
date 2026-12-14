@@ -15,7 +15,7 @@ import 'package:share_moment/src/features/moment/repository/moment_repository.da
 import 'package:share_moment/widgets/shimmer_box.dart';
 
 /// Строка ввода комментария с поддержкой текста, GIF (KLIPY) и фото
-/// (галерея + Appwrite Storage). Умеет отвечать в ветке ([replyTo]).
+/// (галерея + ImageKit Storage). Умеет отвечать в ветке ([replyTo]).
 class CommentComposer extends StatefulWidget {
   const CommentComposer({
     super.key,

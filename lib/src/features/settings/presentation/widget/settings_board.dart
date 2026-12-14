@@ -18,8 +18,10 @@ import 'package:share_moment/widgets/zest_widgets.dart';
 class SettingsBoard extends StatelessWidget {
   const SettingsBoard({super.key});
 
-  /// Внешние отступы группы — те же 22, что у остальных секций профиля.
-  static const EdgeInsets _groupPadding = EdgeInsets.symmetric(horizontal: 22);
+  /// Внешние отступы группы: в VK — 16 для ровной сетки со статистикой,
+  /// в Zest — 22.
+  static EdgeInsets get _groupPadding =>
+      EdgeInsets.symmetric(horizontal: Z.isVk ? 16 : 22);
 
   Future<void> _confirmSignOut(BuildContext context, String handle) async {
     final confirmed = await showSignOutSheet(context, handle: handle);
@@ -47,7 +49,12 @@ class SettingsBoard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(22, 26, 22, 12),
+              padding: EdgeInsets.fromLTRB(
+                Z.isVk ? 16 : 22,
+                24,
+                Z.isVk ? 16 : 22,
+                12,
+              ),
               child: Text('Settings', style: Z.display(22)),
             ),
             SettingsGroup(
@@ -117,6 +124,19 @@ class SettingsBoard extends StatelessWidget {
                     context,
                     current: s.logoStyle,
                     onSelected: (l) => bloc.add(SettingsLogoStyleChanged(l)),
+                  ),
+                ),
+                SettingsRow(
+                  icon: Icons.palette_outlined,
+                  tone: ZTone.primary,
+                  title: 'App Design',
+                  sub: 'Switch the whole app style',
+                  trailing: SettingsValue(s.appDesign.label),
+                  onTap: () => showAppDesignSheet(
+                    context,
+                    current: s.appDesign,
+                    onSelected: (skin) =>
+                        bloc.add(SettingsAppDesignChanged(skin)),
                   ),
                 ),
               ],

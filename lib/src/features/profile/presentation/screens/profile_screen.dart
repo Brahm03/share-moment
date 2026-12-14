@@ -122,7 +122,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  /// Выбирает фото (галерея/камера), загружает его в хранилище (Appwrite) и
+  /// Выбирает фото (галерея/камера), загружает его в хранилище (ImageKit) и
   /// сохраняет новый URL — аватара либо обложки — в Firestore.
   Future<void> _pickAndUpload({required bool isBanner}) async {
     final source = await showAvatarSourceSheet(context);
@@ -251,6 +251,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           uid: uid,
           postId: moment.id,
           fileUrl: moment.imageUrl,
+          fileId: moment.post.fileId,
         );
       } catch (e) {
         if (context.mounted) {
@@ -326,21 +327,23 @@ class _ProfileScreenState extends State<ProfileScreen> {
               onChangeBanner: _changeBanner,
               onAvatarTap: _changeAvatar,
               actions: [
-                const ProfileAppBarBadge(
+                ProfileAppBarBadge(
                   icon: Icons.search_rounded,
                   tooltip: 'Поиск',
                 ),
-                const NotificationBellButton(),
+                const SizedBox(width: 8),
+                NotificationBellButton(compact: true),
+                const SizedBox(width: 8),
                 ProfileAppBarBadge(
                   icon: Icons.edit_outlined,
                   tooltip: 'Редактировать',
                   onTap: openEditProfile,
                 ),
-                const ProfileAppBarBadge(
+                const SizedBox(width: 8),
+                ProfileAppBarBadge(
                   icon: Icons.ios_share_rounded,
                   tooltip: 'Поделиться',
                 ),
-                const SizedBox(width: 12),
               ],
             ),
             SliverToBoxAdapter(
@@ -496,6 +499,51 @@ class _MomentActionsSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (Z.isVk) {
+      return Container(
+        decoration: BoxDecoration(
+          color: Z.surface,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+          border: Border(top: BorderSide(color: Z.cardBorder, width: 0.8)),
+        ),
+        padding: EdgeInsets.fromLTRB(
+          16,
+          10,
+          16,
+          MediaQuery.paddingOf(context).bottom + 14,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 36,
+              height: 4,
+              margin: const EdgeInsets.only(bottom: 10),
+              decoration: BoxDecoration(
+                color: Z.ink3.withValues(alpha: 0.35),
+                borderRadius: BorderRadius.circular(999),
+              ),
+            ),
+            _SheetAction(
+              icon: Icons.edit_outlined,
+              label: 'Редактировать момент',
+              subtitle: 'Фото, описание, музыка, хештеги и приватность',
+              onTap: () => Navigator.pop(context, 'edit'),
+            ),
+            const SizedBox(height: 6),
+            _SheetAction(
+              icon: Icons.delete_outline_rounded,
+              label: 'Удалить момент',
+              subtitle: isPrivate
+                  ? 'Приватный момент исчезнет только из профиля'
+                  : 'Пост исчезнет из профиля и из общей ленты',
+              danger: true,
+              onTap: () => Navigator.pop(context, 'delete'),
+            ),
+          ],
+        ),
+      );
+    }
     return SafeArea(
       top: false,
       child: Padding(

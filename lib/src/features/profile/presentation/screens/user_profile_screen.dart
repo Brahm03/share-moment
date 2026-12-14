@@ -102,7 +102,7 @@ class _UserProfileViewState extends State<_UserProfileView> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Z.bg,
+      backgroundColor: Z.canvas,
       body: BlocConsumer<UserProfileBloc, UserProfileState>(
         listenWhen: (prev, curr) =>
             curr.actionError != null && curr.actionError != prev.actionError,
@@ -191,12 +191,11 @@ class _UserProfileViewState extends State<_UserProfileView> {
                     onTap: () => Navigator.of(context).maybePop(),
                   ),
                 ),
-                actions: const [
+                actions: [
                   ProfileAppBarBadge(
                     icon: Icons.ios_share_rounded,
                     tooltip: 'Поделиться',
                   ),
-                  SizedBox(width: 12),
                 ],
               ),
               SliverToBoxAdapter(
@@ -209,7 +208,12 @@ class _UserProfileViewState extends State<_UserProfileView> {
               if (!state.isOwnProfile)
                 SliverToBoxAdapter(
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+                    padding: EdgeInsets.fromLTRB(
+                      Z.isVk ? 16 : 20,
+                      14,
+                      Z.isVk ? 16 : 20,
+                      0,
+                    ),
                     child: Opacity(
                       opacity: state.isFollowActionLoading ? 0.7 : 1,
                       child: ZButton(

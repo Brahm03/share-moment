@@ -23,7 +23,7 @@ class MomentViewScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Z.bg,
+      backgroundColor: Z.canvas,
       body: ZPage(
         children: [
           ZHeader(
