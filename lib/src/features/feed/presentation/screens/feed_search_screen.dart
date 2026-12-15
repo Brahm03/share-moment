@@ -298,13 +298,23 @@ class _FeedSearchScreenState extends State<FeedSearchScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Z.bg,
-      body: SafeArea(
+      backgroundColor: Z.canvas,
+      // В скине VK системная зона сверху не резервируется: строка поиска сама
+      // получает отступ под статус-бар (см. padding ниже).
+      body: ZSafeArea(
         bottom: false,
         child: Column(
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(8, 8, 16, 2),
+              padding: EdgeInsets.fromLTRB(
+                8,
+                8 +
+                    (Z.skin == AppSkin.vk
+                        ? MediaQuery.paddingOf(context).top
+                        : 0),
+                16,
+                2,
+              ),
               child: Row(
                 children: [
                   ZIconButton(
@@ -850,11 +860,7 @@ class _PostResultCard extends StatelessWidget {
                 const SizedBox(height: 6),
                 Row(
                   children: [
-                    Icon(
-                      Icons.person_outline_rounded,
-                      size: 13,
-                      color: Z.ink3,
-                    ),
+                    Icon(Icons.person_outline_rounded, size: 13, color: Z.ink3),
                     const SizedBox(width: 4),
                     Expanded(
                       child: Text(
@@ -1016,10 +1022,7 @@ class _TrackTile extends StatelessWidget {
                 child: (music.coverUrl ?? '').isEmpty
                     ? DecoratedBox(
                         decoration: BoxDecoration(gradient: Z.artGradient(3)),
-                        child: Icon(
-                          Icons.music_note_rounded,
-                          color: Z.artInk,
-                        ),
+                        child: Icon(Icons.music_note_rounded, color: Z.artInk),
                       )
                     : CachedNetworkImage(
                         imageUrl: music.coverUrl!,
@@ -1131,7 +1134,11 @@ class _EmptySearchState extends StatelessWidget {
               shape: BoxShape.circle,
               border: Border.all(color: Z.outline, width: 2),
               boxShadow: [
-                BoxShadow(color: Z.outline, offset: Offset(0, 3), blurRadius: 0),
+                BoxShadow(
+                  color: Z.outline,
+                  offset: Offset(0, 3),
+                  blurRadius: 0,
+                ),
               ],
             ),
             child: Icon(icon, size: 34, color: Z.onPrimarySoft),

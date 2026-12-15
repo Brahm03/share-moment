@@ -23,7 +23,8 @@ import UIKit
     )
 
     channel.setMethodCallHandler { (call: FlutterMethodCall, result: @escaping FlutterResult) in
-      if call.method == "getGreeting" {
+      switch call.method {
+      case "getGreeting":
         if let args = call.arguments as? [String: Any],
            let name = args["name"] as? String {
           let systemVersion = UIDevice.current.systemVersion
@@ -31,11 +32,47 @@ import UIKit
         } else {
           result(FlutterError(code: "INVALID_ARGS", message: "Name argument missing", details: nil))
         }
-      } else {
+      case "setAppIcon":
+        let key = (call.arguments as? [String: Any])?["iconKey"] as? String ?? "classic"
+        AppDelegate.applyAppIcon(key: key, result: result)
+      default:
         result(FlutterMethodNotImplemented)
       }
     }
 
     self.nativeChannel = channel
+  }
+
+  /// Альтернативные иконки приложения (см. CFBundleAlternateIcons в Info.plist):
+  /// ключ стиля логотипа -> имя набора иконок в Assets.xcassets.
+  private static let alternateIcons: [String: String] = [
+    "classic": "AppIcon-Classic",
+    "papercraft": "AppIcon-Papercraft",
+    "dark_mode": "AppIcon-DarkMode",
+    "premium_gold": "AppIcon-PremiumGold",
+    "neon": "AppIcon-Neon",
+    "stealth": "AppIcon-Stealth",
+    "sunset": "AppIcon-Sunset",
+    "aqua_emerald": "AppIcon-AquaEmerald",
+    "vintage": "AppIcon-Vintage",
+  ]
+
+  /// Переключает иконку приложения на рабочем столе. iOS при первом
+  /// переключении показывает системный алерт — это поведение платформы.
+  static func applyAppIcon(key: String, result: @escaping FlutterResult) {
+    let name = alternateIcons[key] ?? "AppIcon-Classic"
+    DispatchQueue.main.async {
+      guard UIApplication.shared.supportsAlternateIcons else {
+        result(FlutterError(code: "UNSUPPORTED", message: "Alternate icons not supported", details: nil))
+        return
+      }
+      UIApplication.shared.setAlternateIconName(name) { error in
+        if let error = error {
+          result(FlutterError(code: "ICON_ERROR", message: error.localizedDescription, details: nil))
+        } else {
+          result(true)
+        }
+      }
+    }
   }
 }

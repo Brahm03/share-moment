@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:share_moment/src/features/moment/model/moment_music.dart';
 
 class UserModel {
   const UserModel({
@@ -17,6 +18,7 @@ class UserModel {
     this.providers = const [],
     this.createdAt,
     this.updatedAt,
+    this.statusMusic,
   });
 
   final String uid;
@@ -34,6 +36,9 @@ class UserModel {
   final List<String> providers;
   final DateTime? createdAt;
   final DateTime? updatedAt;
+
+  /// Трек-статус профиля: короткая музыка, видимая другим пользователям.
+  final MomentMusic? statusMusic;
 
   factory UserModel.fromFirestore(DocumentSnapshot doc) {
     final raw = doc.data();
@@ -55,6 +60,11 @@ class UserModel {
       providers: List<String>.from(data['providers'] as List? ?? const []),
       createdAt: (data['createdAt'] as Timestamp?)?.toDate(),
       updatedAt: (data['updatedAt'] as Timestamp?)?.toDate(),
+      statusMusic: (data['statusMusic'] is Map<String, dynamic>)
+          ? MomentMusic.fromJson(
+              Map<String, dynamic>.from(data['statusMusic'] as Map),
+            )
+          : null,
     );
   }
 
@@ -75,6 +85,7 @@ class UserModel {
       'providers': providers,
       'createdAt': FieldValue.serverTimestamp(),
       'updatedAt': FieldValue.serverTimestamp(),
+      'statusMusic': statusMusic?.toJson(),
       'settings': {
         'pushNotifications': true,
         'autoSaveToCameraRoll': false,

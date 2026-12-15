@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
+import 'package:share_moment/src/core/utils/native_bridge_service.dart';
 import 'package:share_moment/src/features/settings/repository/setting_repository.dart';
 
 part 'settings_event.dart';
@@ -35,8 +36,15 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
     on<SettingsVideoQualityChanged>(
       (e, emit) => _update(emit, state.data.copyWith(videoQuality: e.quality)),
     );
-    on<SettingsLogoStyleChanged>(
-      (e, emit) => _update(emit, state.data.copyWith(logoStyle: e.style)),
+    on<SettingsLogoStyleChanged>((e, emit) {
+      _syncAppIcon(e.style);
+      return _update(emit, state.data.copyWith(logoStyle: e.style));
+    });
+    on<SettingsAppDesignChanged>(
+      (e, emit) => _update(emit, state.data.copyWith(appDesign: e.skin)),
+    );
+    on<SettingsNavLabelModeChanged>(
+      (e, emit) => _update(emit, state.data.copyWith(navLabelMode: e.mode)),
     );
     on<SettingsUserUnblocked>(_onUnblock);
     on<_SettingsStreamUpdated>(_onStreamUpdated);
@@ -46,6 +54,10 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
   final SettingsRepository _repository;
   StreamSubscription<SettingsData>? _settingsSub;
   String? _activeUid;
+
+  /// Последний ключ иконки, отправленный в нативную часть, — чтобы не дёргать
+  /// платформу повторно на каждый апдейт настроек.
+  String? _appliedIconKey;
 
   Future<void> _onStarted(
     SettingsStarted event,
@@ -81,6 +93,7 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
     await _settingsSub?.cancel();
     _settingsSub = null;
     _activeUid = null;
+    _syncAppIcon(ZLogoStyle.classic);
     emit(const SettingsState());
   }
 
@@ -88,6 +101,7 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
     _SettingsStreamUpdated event,
     Emitter<SettingsState> emit,
   ) {
+    _syncAppIcon(event.data.logoStyle);
     emit(state.copyWith(status: SettingsStatus.loaded, data: event.data));
   }
 
@@ -128,6 +142,14 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
         ),
       );
     }
+  }
+
+  /// Держит иконку приложения на рабочем столе в соответствии с выбранным
+  /// стилем логотипа. Повторные вызовы для того же стиля пропускаются.
+  void _syncAppIcon(ZLogoStyle style) {
+    if (_appliedIconKey == style.iconKey) return;
+    _appliedIconKey = style.iconKey;
+    unawaited(NativeBridgeService.setAppIcon(style.iconKey));
   }
 
   @override

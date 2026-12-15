@@ -9,6 +9,7 @@ import 'package:share_moment/src/features/moment/repository/moment_repository.da
 import 'package:share_moment/src/features/moment_view/presentation/screens/moment_post_detail_screen.dart';
 import 'package:share_moment/src/features/profile/presentation/bloc/user_profile_bloc.dart';
 import 'package:share_moment/src/features/profile/presentation/screens/follow_list_screen.dart';
+import 'package:share_moment/src/features/profile/presentation/widget/profile_music_status.dart';
 import 'package:share_moment/src/features/profile/presentation/widget/profile_widgets.dart';
 import 'package:share_moment/src/features/profile/repository/follow_repository.dart';
 import 'package:share_moment/widgets/zest_shimmer.dart';
@@ -102,7 +103,7 @@ class _UserProfileViewState extends State<_UserProfileView> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Z.bg,
+      backgroundColor: Z.canvas,
       body: BlocConsumer<UserProfileBloc, UserProfileState>(
         listenWhen: (prev, curr) =>
             curr.actionError != null && curr.actionError != prev.actionError,
@@ -191,12 +192,16 @@ class _UserProfileViewState extends State<_UserProfileView> {
                     onTap: () => Navigator.of(context).maybePop(),
                   ),
                 ),
-                actions: const [
+                actions: [
                   ProfileAppBarBadge(
                     icon: Icons.ios_share_rounded,
                     tooltip: 'Поделиться',
+                    onTap: () => shareProfile(
+                      context,
+                      displayName: user.displayName,
+                      handle: user.handle,
+                    ),
                   ),
-                  SizedBox(width: 12),
                 ],
               ),
               SliverToBoxAdapter(
@@ -206,10 +211,22 @@ class _UserProfileViewState extends State<_UserProfileView> {
                   bio: user.bio,
                 ),
               ),
+              // Трек-статус профиля — только для чтения (чужой профиль).
+              SliverToBoxAdapter(
+                child: ProfileMusicStatus(
+                  music: user.statusMusic,
+                  editable: false,
+                ),
+              ),
               if (!state.isOwnProfile)
                 SliverToBoxAdapter(
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+                    padding: EdgeInsets.fromLTRB(
+                      Z.isVk ? 16 : 20,
+                      14,
+                      Z.isVk ? 16 : 20,
+                      0,
+                    ),
                     child: Opacity(
                       opacity: state.isFollowActionLoading ? 0.7 : 1,
                       child: ZButton(

@@ -8,22 +8,28 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
+import 'package:share_moment/src/core/models/user_model.dart';
 import 'package:share_moment/src/core/service/deezer_service.dart';
+import 'package:share_moment/src/core/service/user_firestore_service.dart';
+import 'package:share_moment/src/core/utils/zest_snackbar.dart';
 import 'package:share_moment/src/features/moment/model/moment_comment.dart';
 import 'package:share_moment/src/features/moment/model/moment_music.dart';
 import 'package:share_moment/src/features/moment/model/moment_post.dart';
 import 'package:share_moment/src/features/moment/presentation/widgets/comment_composer.dart';
 import 'package:share_moment/src/features/moment/presentation/widgets/comment_thread.dart';
+import 'package:share_moment/src/features/moment/presentation/widgets/photo_viewer.dart';
 import 'package:share_moment/src/features/moment/presentation/widgets/post_actions_bar.dart';
 import 'package:share_moment/src/features/moment/repository/moment_repository.dart';
 import 'package:share_moment/src/features/moment_view/presentation/widgets/music_lyrics_sheet.dart';
 import 'package:share_moment/src/features/profile/presentation/screens/user_profile_screen.dart';
+import 'package:share_moment/src/features/share_moment/presentation/screens/share_moment_screen.dart';
+import 'package:share_moment/widgets/music_wave.dart';
 
 import '../../../../../widgets/zest_widgets.dart';
 
-/// Полноэкранный просмотр постов в стиле Reels: медиа на весь экран поверх
-/// заблюренной подложки, вертикальные действия справа и свайп вверх/вниз
-/// для перехода между постами. Комментарии открываются в заблюренной панели.
+/// Полноэкранный просмотр постов в фирменном стиле Setlog (Reels):
+/// медиа на весь экран поверх заблюренной подложки, стеклянные кнопки справа,
+/// живой аватар и данные автора, музыкальная плашка и свайп вверх/вниз.
 class MomentPostDetailScreen extends StatefulWidget {
   const MomentPostDetailScreen({
     super.key,
@@ -42,9 +48,15 @@ class MomentPostDetailScreen extends StatefulWidget {
 
 class _MomentPostDetailScreenState extends State<MomentPostDetailScreen> {
   late final PageController _pager = PageController(
-    initialPage: widget.initialIndex,
+    initialPage: widget.initialIndex.clamp(
+      0,
+      widget.posts.isEmpty ? 0 : widget.posts.length - 1,
+    ),
   );
-  late int _index = widget.initialIndex;
+  late int _index = widget.initialIndex.clamp(
+    0,
+    widget.posts.isEmpty ? 0 : widget.posts.length - 1,
+  );
 
   @override
   void dispose() {
@@ -56,19 +68,32 @@ class _MomentPostDetailScreenState extends State<MomentPostDetailScreen> {
   Widget build(BuildContext context) {
     final posts = widget.posts;
     if (posts.isEmpty) {
-      return const Scaffold(
-        backgroundColor: Colors.black,
-        body: Center(
-          child: Text(
-            'Пост недоступен',
-            style: TextStyle(color: Colors.white70),
+      return Scaffold(
+        backgroundColor: const Color(0xFF0A0E17),
+        body: SafeArea(
+          child: Stack(
+            children: [
+              const Positioned(
+                left: 14,
+                top: 10,
+                child: _BackCircle(),
+              ),
+              Center(
+                child: Text(
+                  'Пост недоступен',
+                  style: Z.text(15, w: FontWeight.w700, color: Colors.white70),
+                ),
+              ),
+            ],
           ),
         ),
       );
     }
 
+    final currentPost = posts[_index];
+
     return Scaffold(
-      backgroundColor: Colors.black,
+      backgroundColor: const Color(0xFF070A10),
       resizeToAvoidBottomInset: false,
       body: Stack(
         fit: StackFit.expand,
@@ -84,11 +109,11 @@ class _MomentPostDetailScreenState extends State<MomentPostDetailScreen> {
               active: i == _index,
             ),
           ),
-          const Positioned(
+          Positioned(
             left: 0,
             right: 0,
             top: 0,
-            child: _TopBar(),
+            child: _TopBar(isPrivate: currentPost.isPrivate),
           ),
         ],
       ),
@@ -96,26 +121,45 @@ class _MomentPostDetailScreenState extends State<MomentPostDetailScreen> {
   }
 }
 
-/// Верхняя панель: только кнопка возврата, чтобы ничто не перекрывало кадр.
+class _BackCircle extends StatelessWidget {
+  const _BackCircle();
+
+  @override
+  Widget build(BuildContext context) {
+    return _GlassControl(
+      size: 40,
+      onTap: () => Navigator.of(context).maybePop(),
+      child: const Icon(
+        Icons.arrow_back_rounded,
+        color: Colors.white,
+        size: 20,
+      ),
+    );
+  }
+}
+
+/// Верхняя панель: кнопка возврата и индикатор приватности.
 class _TopBar extends StatelessWidget {
-  const _TopBar();
+  const _TopBar({required this.isPrivate});
+
+  final bool isPrivate;
 
   @override
   Widget build(BuildContext context) {
     return SafeArea(
       bottom: false,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(10, 8, 10, 0),
-        child: Align(
-          alignment: Alignment.centerLeft,
-          child: _GlassCircle(
-            onTap: () => Navigator.of(context).maybePop(),
-            child: const Icon(
-              Icons.arrow_back_rounded,
-              color: Colors.white,
-              size: 20,
-            ),
-          ),
+        padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
+        child: Row(
+          children: [
+            const _BackCircle(),
+            const Spacer(),
+            if (isPrivate)
+              _GlassBadge(
+                icon: Icons.lock_outline_rounded,
+                label: 'Private',
+              ),
+          ],
         ),
       ),
     );
@@ -158,26 +202,33 @@ class _PostStageState extends State<_PostStage> {
     return music != null && music.hasPreview;
   }
 
+  bool get _hasMusicMeta {
+    final music = widget.post.music;
+    return music != null && music.title.trim().isNotEmpty;
+  }
+
   @override
   void initState() {
     super.initState();
     _playerSub = _player.playerStateStream.listen(_onPlayerState);
-    _viewsSub = context
-        .read<MomentRepository>()
-        .viewsCountStream(widget.post.id)
-        .listen((count) {
-          if (mounted && count != _viewsCount) {
-            setState(() => _viewsCount = count);
-          }
-        });
-    _commentsSub = context
-        .read<MomentRepository>()
-        .commentsCountStream(widget.post.id)
-        .listen((count) {
-          if (mounted && count != _commentCount) {
-            setState(() => _commentCount = count);
-          }
-        });
+    if (widget.post.id.isNotEmpty) {
+      _viewsSub = context
+          .read<MomentRepository>()
+          .viewsCountStream(widget.post.id)
+          .listen((count) {
+            if (mounted && count != _viewsCount) {
+              setState(() => _viewsCount = count);
+            }
+          });
+      _commentsSub = context
+          .read<MomentRepository>()
+          .commentsCountStream(widget.post.id)
+          .listen((count) {
+            if (mounted && count != _commentCount) {
+              setState(() => _commentCount = count);
+            }
+          });
+    }
     if (widget.active) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _playMusic();
@@ -241,6 +292,12 @@ class _PostStageState extends State<_PostStage> {
       try {
         if (_loadedUrl != url) {
           await _player.setUrl(url);
+          final music = widget.post.music;
+          final start = music?.trimStart;
+          final end = music?.trimEnd;
+          if (start != null || end != null) {
+            await _player.setClip(start: start, end: end);
+          }
           await _player.setLoopMode(LoopMode.one);
           _loadedUrl = url;
         }
@@ -249,7 +306,6 @@ class _PostStageState extends State<_PostStage> {
         return;
       } catch (e) {
         debugPrint('Moment music failed: post=${widget.post.id}, error=$e');
-        // Токен мог истечь — сбрасываем и запрашиваем свежую ссылку.
         _activeUrl = null;
         _loadedUrl = null;
       }
@@ -274,8 +330,13 @@ class _PostStageState extends State<_PostStage> {
     }
   }
 
-  /// Касание по фото: пауза и знак по центру, повторное — продолжить.
+  /// Касание по фото: если открыто длинное описание — сворачиваем, иначе
+  /// переключаем паузу музыки.
   void _onMediaTap() {
+    if (_descExpanded) {
+      setState(() => _descExpanded = false);
+      return;
+    }
     if (!_hasMusic) return;
     if (_pausedByTap) {
       setState(() => _pausedByTap = false);
@@ -301,7 +362,7 @@ class _PostStageState extends State<_PostStage> {
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: Colors.transparent,
-      barrierColor: Colors.black.withValues(alpha: 0.35),
+      barrierColor: Colors.black.withValues(alpha: 0.42),
       builder: (_) => _CommentsSheet(
         post: widget.post,
         onCount: (count) {
@@ -313,10 +374,121 @@ class _PostStageState extends State<_PostStage> {
     });
   }
 
+  Future<void> _openOptions() async {
+    final post = widget.post;
+    final currentUid = FirebaseAuth.instance.currentUser?.uid;
+    final isOwner = currentUid != null && currentUid == post.userId;
+
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      barrierColor: Colors.black.withValues(alpha: 0.45),
+      builder: (ctx) => _PostOptionsSheet(
+        hasPhoto: post.fileUrl.isNotEmpty,
+        hasMusic: _hasMusicMeta,
+        hasAuthor: post.userId.trim().isNotEmpty,
+        isOwner: isOwner,
+      ),
+    );
+
+    if (!mounted || action == null) return;
+    switch (action) {
+      case 'author':
+        if (post.userId.trim().isNotEmpty) {
+          await UserProfileScreen.open(context, uid: post.userId);
+        }
+        break;
+      case 'photo':
+        if (post.fileUrl.isNotEmpty) {
+          await showPhotoViewer(context, url: post.fileUrl);
+        }
+        break;
+      case 'lyrics':
+        _openLyrics();
+        break;
+      case 'share':
+        await sharePost(context, post);
+        break;
+      case 'edit':
+        await _player.pause();
+        await Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => ShareMomentScreen(editing: post),
+          ),
+        );
+        if (mounted && widget.active && !_pausedByTap) _playMusic();
+        break;
+      case 'delete':
+        await _confirmDeletePost();
+        break;
+    }
+  }
+
+  Future<void> _confirmDeletePost() async {
+    final post = widget.post;
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null || post.id.isEmpty) return;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: Z.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(Z.isVk ? 18 : 24),
+          side: BorderSide(
+            color: Z.isVk ? Z.cardBorder : Z.outline,
+            width: Z.isVk ? 1 : 2,
+          ),
+        ),
+        title: Text('Удалить момент?', style: Z.text(16, w: FontWeight.w800)),
+        content: Text(
+          'Пост исчезнет из вашего профиля и из общей ленты.',
+          style: Z.text(13.5, color: Z.ink2, height: 1.4),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(
+              'Отмена',
+              style: Z.text(13.5, w: FontWeight.w700, color: Z.ink2),
+            ),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(
+              'Удалить',
+              style: Z.text(13.5, w: FontWeight.w800, color: Z.danger),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+    try {
+      await _stopMusic();
+      await context.read<MomentRepository>().deleteMomentPost(
+            uid: uid,
+            postId: post.id,
+            fileUrl: post.fileUrl,
+            fileId: post.fileId,
+          );
+      if (!mounted) return;
+      ZSnackBar.success(context, 'Момент удалён');
+      Navigator.of(context).maybePop();
+    } catch (e) {
+      if (!mounted) return;
+      ZSnackBar.error(context, 'Не удалось удалить: $e');
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final post = widget.post;
     final uid = FirebaseAuth.instance.currentUser?.uid;
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
+    final bottomBase = bottomInset + 18;
+    final actionsBottom = bottomBase + (_hasMusic ? 76 : 8);
 
     return Stack(
       fit: StackFit.expand,
@@ -336,34 +508,49 @@ class _PostStageState extends State<_PostStage> {
             ],
           ),
         ),
-        // Еле видный знак паузы по центру, когда музыка остановлена касанием.
+        // Стеклянный знак паузы/воспроизведения по центру.
         Positioned.fill(
           child: IgnorePointer(
             child: Center(
               child: AnimatedOpacity(
-                duration: const Duration(milliseconds: 240),
+                duration: const Duration(milliseconds: 220),
                 curve: Curves.easeOut,
                 opacity: _pausedByTap ? 1 : 0,
                 child: AnimatedScale(
                   duration: const Duration(milliseconds: 240),
                   curve: Curves.easeOutBack,
                   scale: _pausedByTap ? 1 : 0.7,
-                  child: Icon(
-                    Icons.play_arrow_rounded,
-                    size: 88,
-                    color: Colors.white.withValues(alpha: 0.3),
-                    shadows: const [
-                      Shadow(color: Color(0x66000000), blurRadius: 18),
-                    ],
+                  child: ClipOval(
+                    child: BackdropFilter(
+                      filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+                      child: Container(
+                        width: 72,
+                        height: 72,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.4),
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.25),
+                          ),
+                        ),
+                        child: const Icon(
+                          Icons.play_arrow_rounded,
+                          size: 42,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
                   ),
                 ),
               ),
             ),
           ),
         ),
+        // Вертикальная панель действий Setlog справа.
         Positioned(
-          right: 8,
-          bottom: 116,
+          right: 12,
+          bottom: actionsBottom,
           child: Column(
             children: [
               MomentLikeButton(
@@ -374,44 +561,51 @@ class _PostStageState extends State<_PostStage> {
                       ? Icons.favorite_rounded
                       : Icons.favorite_border_rounded,
                   color: liked ? const Color(0xFFFF2D55) : Colors.white,
+                  active: liked,
                   label: _countLabel(count),
                   onTap: toggle,
                 ),
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: 14),
               _VerticalAction(
                 icon: Icons.mode_comment_rounded,
                 label: _countLabel(_commentCount),
                 onTap: _openComments,
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: 14),
               _VerticalAction(
                 icon: Icons.reply_rounded,
                 flip: true,
                 label: _countLabel(post.sharesCount),
                 onTap: () => sharePost(context, post),
               ),
-              const SizedBox(height: 18),
-              _VerticalAction(icon: Icons.more_horiz_rounded, onTap: () {}),
+              const SizedBox(height: 14),
+              _VerticalAction(
+                icon: Icons.more_horiz_rounded,
+                onTap: _openOptions,
+              ),
             ],
           ),
         ),
+        // Нижняя информация об авторе, описании, тегах и треке.
         Positioned(
-          left: 12,
-          right: 74,
-          bottom: 20,
+          left: 14,
+          right: 78,
+          bottom: bottomBase,
           child: _BottomInfo(
             post: post,
             viewsCount: _viewsCount,
             expanded: _descExpanded,
+            musicPlaying: _musicPlaying,
             onToggle: () => setState(() => _descExpanded = !_descExpanded),
+            onMusicTap: _openLyrics,
           ),
         ),
-        // Альбом играющего трека — в правом нижнем углу экрана.
+        // Вращающаяся обложка трека в правом нижнем углу.
         if (_hasMusic)
           Positioned(
             right: 12,
-            bottom: 22,
+            bottom: bottomBase,
             child: _MusicAction(
               music: post.music!,
               playing: _musicPlaying,
@@ -431,14 +625,16 @@ class _BlurredBackdrop extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (url.isEmpty) return const ColoredBox(color: Color(0xFF0B1220));
-    return ImageFiltered(
-      imageFilter: ImageFilter.blur(sigmaX: 26, sigmaY: 26),
-      child: CachedNetworkImage(
-        imageUrl: url,
-        fit: BoxFit.cover,
-        placeholder: (_, _) => const ColoredBox(color: Color(0xFF0B1220)),
-        errorWidget: (_, _, _) => const ColoredBox(color: Color(0xFF0B1220)),
+    if (url.isEmpty) return const ColoredBox(color: Color(0xFF0A0E17));
+    return ClipRect(
+      child: ImageFiltered(
+        imageFilter: ImageFilter.blur(sigmaX: 28, sigmaY: 28),
+        child: CachedNetworkImage(
+          imageUrl: url,
+          fit: BoxFit.cover,
+          placeholder: (_, _) => const ColoredBox(color: Color(0xFF0A0E17)),
+          errorWidget: (_, _, _) => const ColoredBox(color: Color(0xFF0A0E17)),
+        ),
       ),
     );
   }
@@ -456,12 +652,13 @@ class _Scrim extends StatelessWidget {
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: [
-            Color(0x73000000),
-            Color(0x1A000000),
-            Color(0x05000000),
-            Color(0xCC000000),
+            Color(0x88000000),
+            Color(0x14000000),
+            Color(0x00000000),
+            Color(0x70000000),
+            Color(0xDE000000),
           ],
-          stops: [0.0, 0.3, 0.55, 1.0],
+          stops: [0.0, 0.24, 0.48, 0.74, 1.0],
         ),
       ),
     );
@@ -480,7 +677,30 @@ class _ForegroundImage extends StatelessWidget {
       child: CachedNetworkImage(
         imageUrl: post.fileUrl,
         fit: BoxFit.contain,
-        placeholder: (_, _) => const SizedBox.shrink(),
+        fadeInDuration: const Duration(milliseconds: 220),
+        placeholder: (_, _) => Center(
+          child: ClipOval(
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+              child: Container(
+                width: 48,
+                height: 48,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.35),
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.18),
+                  ),
+                ),
+                child: const CircularProgressIndicator(
+                  strokeWidth: 2.2,
+                  color: Colors.white70,
+                ),
+              ),
+            ),
+          ),
+        ),
         errorWidget: (_, _, error) {
           debugPrint(
             'Moment image failed: post=${post.id}, '
@@ -493,25 +713,114 @@ class _ForegroundImage extends StatelessWidget {
   }
 }
 
-/// Нижний блок: автор, дата и описание с раскрытием.
+/// Живой поток данных автора из Firestore: аватар, имя и ник.
+class _AuthorStream extends StatelessWidget {
+  const _AuthorStream({required this.uid, required this.builder});
+
+  final String uid;
+  final Widget Function(BuildContext context, UserModel? user) builder;
+
+  @override
+  Widget build(BuildContext context) {
+    final trimmed = uid.trim();
+    if (trimmed.isEmpty) {
+      return builder(context, null);
+    }
+    return StreamBuilder<UserModel?>(
+      stream: context.read<UserFirestoreService>().watchUser(trimmed),
+      builder: (context, snapshot) => builder(context, snapshot.data),
+    );
+  }
+}
+
+/// Аватар автора на Reels-экране с поддержкой реального фото и фолбэка.
+class _ReelsAvatar extends StatelessWidget {
+  const _ReelsAvatar({
+    required this.photoUrl,
+    required this.authorName,
+    this.size = 44,
+  });
+
+  final String? photoUrl;
+  final String authorName;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final vk = Z.isVk;
+    final url = photoUrl?.trim() ?? '';
+    final trimmedName = authorName.trim();
+    final initial =
+        trimmedName.isNotEmpty ? trimmedName.substring(0, 1).toUpperCase() : '';
+
+    final fallback = Container(
+      decoration: BoxDecoration(gradient: Z.artGradient(0)),
+      alignment: Alignment.center,
+      child: initial.isNotEmpty
+          ? Text(
+              initial,
+              style: Z.text(size * 0.38, w: FontWeight.w800, color: Z.artInk),
+            )
+          : Icon(Icons.person_rounded, size: size * 0.5, color: Z.artInk),
+    );
+
+    final content = url.isEmpty
+        ? fallback
+        : CachedNetworkImage(
+            imageUrl: url,
+            width: size,
+            height: size,
+            fit: BoxFit.cover,
+            placeholder: (_, _) => fallback,
+            errorWidget: (_, _, _) => fallback,
+          );
+
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: vk ? BoxShape.rectangle : BoxShape.circle,
+        borderRadius: vk ? BorderRadius.circular(size * 0.28) : null,
+        border: Border.all(
+          color: Colors.white.withValues(alpha: 0.9),
+          width: 1.8,
+        ),
+        boxShadow: const [
+          BoxShadow(color: Color(0x66000000), blurRadius: 12),
+        ],
+      ),
+      child: vk
+          ? ClipRRect(
+              borderRadius: BorderRadius.circular((size * 0.28) - 1.5),
+              child: content,
+            )
+          : ClipOval(child: content),
+    );
+  }
+}
+
+/// Нижний блок: живой автор с фото профиля, метаданные, описание, теги и музыка.
 class _BottomInfo extends StatelessWidget {
   const _BottomInfo({
     required this.post,
     required this.viewsCount,
     required this.expanded,
+    required this.musicPlaying,
     required this.onToggle,
+    required this.onMusicTap,
   });
 
   final MomentPost post;
   final int viewsCount;
   final bool expanded;
+  final bool musicPlaying;
   final VoidCallback onToggle;
+  final VoidCallback onMusicTap;
 
   @override
   Widget build(BuildContext context) {
-    final author = _authorOf(post);
     final description = post.description.trim();
-    final shadow = const [Shadow(color: Color(0x99000000), blurRadius: 10)];
+    const shadow = [Shadow(color: Color(0xB3000000), blurRadius: 10)];
     final date = post.uploadedTime == null
         ? null
         : DateFormat('dd.MM.yyyy · HH:mm').format(post.uploadedTime!.toLocal());
@@ -520,94 +829,122 @@ class _BottomInfo extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        // Автор: аватар с мягким градиентом, имя и тонкая строка метаданных —
-        // чистый оверлей в духе нативных iOS-«Reels».
-        GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: post.userId.trim().isEmpty
-              ? null
-              : () => UserProfileScreen.open(context, uid: post.userId),
-          child: Row(
-            children: [
-              Container(
-                width: 42,
-                height: 42,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  gradient: Z.artGradient(0),
-                  shape: BoxShape.circle,
-                  border: Border.all(color: Colors.white, width: 1.6),
-                  boxShadow: const [
-                    BoxShadow(color: Color(0x55000000), blurRadius: 12),
-                  ],
-                ),
-                child: Text(
-                  author.substring(0, 1).toUpperCase(),
-                  style: Z.text(16, w: FontWeight.w800, color: Z.artInk),
-                ),
-              ),
-              const SizedBox(width: 11),
-              Flexible(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      author,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Z
-                          .text(15, w: FontWeight.w700, color: Colors.white)
-                          .copyWith(shadows: shadow),
+        _AuthorStream(
+          uid: post.userId,
+          builder: (context, user) {
+            final displayName = (user?.displayName.trim().isNotEmpty ?? false)
+                ? user!.displayName.trim()
+                : _authorOf(post);
+            final handle = user?.handle.trim() ?? '';
+
+            return GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: post.userId.trim().isEmpty
+                  ? null
+                  : () => UserProfileScreen.open(context, uid: post.userId),
+              child: Row(
+                children: [
+                  _ReelsAvatar(
+                    photoUrl: user?.photoUrl,
+                    authorName: displayName,
+                    size: 44,
+                  ),
+                  const SizedBox(width: 11),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                displayName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Z
+                                    .text(
+                                      15.5,
+                                      w: FontWeight.w800,
+                                      color: Colors.white,
+                                    )
+                                    .copyWith(shadows: shadow),
+                              ),
+                            ),
+                            if (handle.isNotEmpty) ...[
+                              const SizedBox(width: 6),
+                              Flexible(
+                                child: Text(
+                                  handle,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Z
+                                      .text(
+                                        12,
+                                        w: FontWeight.w600,
+                                        color: Colors.white70,
+                                      )
+                                      .copyWith(shadows: shadow),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                        const SizedBox(height: 2),
+                        _MetaLine(viewsCount: viewsCount, date: date),
+                      ],
                     ),
-                    const SizedBox(height: 1),
-                    _MetaLine(viewsCount: viewsCount, date: date),
-                  ],
-                ),
+                  ),
+                ],
               ),
-            ],
-          ),
+            );
+          },
         ),
         if (description.isNotEmpty) ...[
           const SizedBox(height: 10),
-          Text(
-            description,
-            maxLines: expanded ? 10 : 2,
-            overflow: TextOverflow.ellipsis,
-            style: Z
-                .text(14, w: FontWeight.w500, color: Colors.white, height: 1.4)
-                .copyWith(shadows: shadow),
-          ),
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: onToggle,
-            child: Padding(
-              padding: const EdgeInsets.only(top: 4, bottom: 2),
-              child: Text(
-                expanded ? 'свернуть' : 'ещё',
-                style: Z.text(12.5, w: FontWeight.w700, color: Colors.white70),
-              ),
-            ),
+          _ExpandableDescription(
+            text: description,
+            expanded: expanded,
+            onToggle: onToggle,
           ),
         ],
         if (post.tags.isNotEmpty) ...[
           const SizedBox(height: 8),
           Wrap(
-            spacing: 8,
-            runSpacing: 4,
+            spacing: 6,
+            runSpacing: 6,
             children: [
               for (final tag in post.tags)
-                Text(
-                  '#$tag',
-                  style: Z
-                      .text(
-                        12.5,
-                        w: FontWeight.w700,
-                        color: const Color(0xFF9FC1FF),
-                      )
-                      .copyWith(shadows: shadow),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 9,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(Z.isVk ? 8 : 999),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.2),
+                    ),
+                  ),
+                  child: Text(
+                    '#$tag',
+                    style: Z.text(
+                      11.5,
+                      w: FontWeight.w700,
+                      color: Colors.white,
+                    ),
+                  ),
                 ),
             ],
+          ),
+        ],
+        if (post.music != null && post.music!.title.trim().isNotEmpty) ...[
+          const SizedBox(height: 10),
+          _MusicPill(
+            music: post.music!,
+            playing: musicPlaying,
+            onTap: onMusicTap,
           ),
         ],
       ],
@@ -615,8 +952,144 @@ class _BottomInfo extends StatelessWidget {
   }
 }
 
-/// Тонкая строка метаданных под именем автора: просмотры и дата через
-/// разделитель — минималистично, в духе iOS.
+/// Описание поста: кнопка «ещё / свернуть» появляется только при реальном
+/// переполнении 2 строк.
+class _ExpandableDescription extends StatelessWidget {
+  const _ExpandableDescription({
+    required this.text,
+    required this.expanded,
+    required this.onToggle,
+  });
+
+  final String text;
+  final bool expanded;
+  final VoidCallback onToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = Z
+        .text(14, w: FontWeight.w500, color: Colors.white, height: 1.4)
+        .copyWith(
+          shadows: const [Shadow(color: Color(0xB3000000), blurRadius: 10)],
+        );
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final painter = TextPainter(
+          text: TextSpan(text: text, style: style),
+          maxLines: 2,
+          textDirection: Directionality.of(context),
+        )..layout(maxWidth: constraints.maxWidth);
+        final overflows = painter.didExceedMaxLines;
+
+        return GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: overflows ? onToggle : null,
+          child: AnimatedSize(
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOutCubic,
+            alignment: Alignment.topLeft,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  text,
+                  maxLines: expanded ? 12 : 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: style,
+                ),
+                if (overflows)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(
+                      expanded ? 'свернуть' : 'ещё',
+                      style: Z.text(
+                        12.5,
+                        w: FontWeight.w700,
+                        color: Colors.white70,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Фирменная стеклянная плашка играющего трека над/рядом с описанием.
+class _MusicPill extends StatelessWidget {
+  const _MusicPill({
+    required this.music,
+    required this.playing,
+    required this.onTap,
+  });
+
+  final MomentMusic music;
+  final bool playing;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final label = music.artist.trim().isNotEmpty
+        ? '${music.artist.trim()} · ${music.title.trim()}'
+        : music.title.trim();
+
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(Z.isVk ? 11 : 999),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: BoxDecoration(
+              color: Colors.black.withValues(alpha: 0.36),
+              borderRadius: BorderRadius.circular(Z.isVk ? 11 : 999),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                MusicWave(
+                  size: 14,
+                  bars: 3,
+                  color: Colors.white,
+                  animate: playing,
+                ),
+                const SizedBox(width: 7),
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Z.text(
+                      12,
+                      w: FontWeight.w700,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 4),
+                const Icon(
+                  Icons.chevron_right_rounded,
+                  size: 16,
+                  color: Colors.white70,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Тонкая строка метаданных под именем автора: просмотры и дата.
 class _MetaLine extends StatelessWidget {
   const _MetaLine({required this.viewsCount, this.date});
 
@@ -660,7 +1133,6 @@ class _MetaLine extends StatelessWidget {
 }
 
 /// Кнопка музыки в правом нижнем углу: крутящаяся обложка-пластинка.
-/// Тап открывает текст песни в стиле Spotify.
 class _MusicAction extends StatefulWidget {
   const _MusicAction({
     required this.music,
@@ -735,6 +1207,7 @@ class _MusicActionState extends State<_MusicAction>
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () {
+        Z.hapticTap();
         _bounce.forward(from: 0);
         widget.onTap();
       },
@@ -743,15 +1216,15 @@ class _MusicActionState extends State<_MusicAction>
         builder: (context, child) =>
             Transform.scale(scale: _scale.value, child: child),
         child: Container(
-          width: 52,
-          height: 52,
+          width: 50,
+          height: 50,
           padding: const EdgeInsets.all(2.5),
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: Colors.black.withValues(alpha: 0.32),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.3)),
+            color: Colors.black.withValues(alpha: 0.36),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.35)),
             boxShadow: const [
-              BoxShadow(color: Color(0x40000000), blurRadius: 14),
+              BoxShadow(color: Color(0x55000000), blurRadius: 14),
             ],
           ),
           child: Stack(
@@ -775,19 +1248,18 @@ class _MusicActionState extends State<_MusicAction>
                   ),
                 ),
               ),
-              // Статичная нота по центру — подсказка, что тап открывает текст.
               Container(
-                width: 20,
-                height: 20,
+                width: 19,
+                height: 19,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.7),
+                  color: Colors.black.withValues(alpha: 0.72),
                   shape: BoxShape.circle,
                   border: Border.all(color: Colors.white24),
                 ),
                 child: const Icon(
                   Icons.music_note_rounded,
-                  size: 12,
+                  size: 11,
                   color: Colors.white,
                 ),
               ),
@@ -799,7 +1271,6 @@ class _MusicActionState extends State<_MusicAction>
   }
 }
 
-/// Заглушка обложки: нота на градиенте.
 class _CoverNote extends StatelessWidget {
   const _CoverNote();
 
@@ -811,13 +1282,14 @@ class _CoverNote extends StatelessWidget {
   }
 }
 
-/// Вертикальная кнопка действия с пружинистым отскоком при нажатии.
+/// Вертикальная стеклянная кнопка действия с пружинистым отскоком.
 class _VerticalAction extends StatefulWidget {
   const _VerticalAction({
     required this.icon,
     required this.onTap,
     this.label,
     this.color = Colors.white,
+    this.active = false,
     this.flip = false,
   });
 
@@ -825,6 +1297,7 @@ class _VerticalAction extends StatefulWidget {
   final VoidCallback onTap;
   final String? label;
   final Color color;
+  final bool active;
   final bool flip;
 
   @override
@@ -841,13 +1314,13 @@ class _VerticalActionState extends State<_VerticalAction>
     TweenSequenceItem(
       tween: Tween<double>(
         begin: 1,
-        end: 1.26,
+        end: 1.24,
       ).chain(CurveTween(curve: Curves.easeOutBack)),
       weight: 40,
     ),
     TweenSequenceItem(
       tween: Tween<double>(
-        begin: 1.26,
+        begin: 1.24,
         end: 1,
       ).chain(CurveTween(curve: Curves.easeOutCubic)),
       weight: 60,
@@ -864,14 +1337,14 @@ class _VerticalActionState extends State<_VerticalAction>
   Widget build(BuildContext context) {
     final icon = Icon(
       widget.icon,
-      size: 32,
+      size: 24,
       color: widget.color,
-      shadows: const [Shadow(color: Color(0x66000000), blurRadius: 12)],
     );
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () {
+        Z.hapticImpact();
         _bounce.forward(from: 0);
         widget.onTap();
       },
@@ -882,17 +1355,26 @@ class _VerticalActionState extends State<_VerticalAction>
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            widget.flip ? Transform.flip(flipX: true, child: icon) : icon,
+            _GlassControl(
+              size: 46,
+              tint: widget.active
+                  ? const Color(0x3DFF2D55)
+                  : Colors.black.withValues(alpha: 0.34),
+              borderColor: widget.active
+                  ? const Color(0x99FF2D55)
+                  : Colors.white.withValues(alpha: 0.22),
+              child: widget.flip ? Transform.flip(flipX: true, child: icon) : icon,
+            ),
             if (widget.label != null)
               Padding(
-                padding: const EdgeInsets.only(top: 4),
+                padding: const EdgeInsets.only(top: 5),
                 child: Text(
                   widget.label!,
                   style: Z
-                      .text(12.5, w: FontWeight.w800, color: Colors.white)
+                      .text(12, w: FontWeight.w800, color: Colors.white)
                       .copyWith(
                         shadows: const [
-                          Shadow(color: Color(0x99000000), blurRadius: 8),
+                          Shadow(color: Color(0xB3000000), blurRadius: 8),
                         ],
                       ),
                 ),
@@ -904,31 +1386,232 @@ class _VerticalActionState extends State<_VerticalAction>
   }
 }
 
-/// Полупрозрачный стеклянный круг под иконку.
-class _GlassCircle extends StatelessWidget {
-  const _GlassCircle({required this.child, this.onTap});
+/// Полупрозрачная стеклянная кнопка: сквиркл в Lumen, круг в Zest.
+class _GlassControl extends StatelessWidget {
+  const _GlassControl({
+    required this.child,
+    this.size = 44,
+    this.onTap,
+    this.tint,
+    this.borderColor,
+  });
 
   final Widget child;
+  final double size;
   final VoidCallback? onTap;
+  final Color? tint;
+  final Color? borderColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final vk = Z.isVk;
+    final radius = vk ? BorderRadius.circular(size * 0.32) : BorderRadius.circular(999);
+
+    final inner = ClipRRect(
+      borderRadius: radius,
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+        child: Container(
+          width: size,
+          height: size,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: tint ?? Colors.black.withValues(alpha: 0.34),
+            borderRadius: radius,
+            border: Border.all(
+              color: borderColor ?? Colors.white.withValues(alpha: 0.22),
+            ),
+          ),
+          child: child,
+        ),
+      ),
+    );
+
+    if (onTap == null) return inner;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: inner,
+    );
+  }
+}
+
+/// Компактный стеклянный бейдж для верхней панели.
+class _GlassBadge extends StatelessWidget {
+  const _GlassBadge({required this.label, this.icon});
+
+  final String label;
+  final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final radius = BorderRadius.circular(Z.isVk ? 10 : 999);
+    return ClipRRect(
+      borderRadius: radius,
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          decoration: BoxDecoration(
+            color: Colors.black.withValues(alpha: 0.34),
+            borderRadius: radius,
+            border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (icon != null) ...[
+                Icon(icon, size: 13, color: Colors.white),
+                const SizedBox(width: 4),
+              ],
+              Text(
+                label,
+                style: Z.text(12, w: FontWeight.w700, color: Colors.white),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Панель дополнительных действий поста (профиль, фото, текст, шаринг,
+/// редактирование/удаление для владельца).
+class _PostOptionsSheet extends StatelessWidget {
+  const _PostOptionsSheet({
+    required this.hasPhoto,
+    required this.hasMusic,
+    required this.hasAuthor,
+    required this.isOwner,
+  });
+
+  final bool hasPhoto;
+  final bool hasMusic;
+  final bool hasAuthor;
+  final bool isOwner;
+
+  @override
+  Widget build(BuildContext context) {
+    final bottom = MediaQuery.paddingOf(context).bottom;
+    final vk = Z.isVk;
+
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(14, 0, 14, bottom > 0 ? 8 : 14),
+        child: ZBlock(
+          radius: vk ? 22 : 28,
+          lip: vk ? 0 : 4,
+          fill: Z.surface,
+          padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: Z.ink3.withValues(alpha: 0.35),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+              ),
+              const SizedBox(height: 12),
+              if (hasAuthor)
+                _OptionTile(
+                  icon: Icons.person_outline_rounded,
+                  tone: ZTone.primary,
+                  label: 'Профиль автора',
+                  onTap: () => Navigator.pop(context, 'author'),
+                ),
+              if (hasPhoto)
+                _OptionTile(
+                  icon: Icons.fullscreen_rounded,
+                  tone: ZTone.tertiary,
+                  label: 'Открыть фото на весь экран',
+                  onTap: () => Navigator.pop(context, 'photo'),
+                ),
+              if (hasMusic)
+                _OptionTile(
+                  icon: Icons.lyrics_outlined,
+                  tone: ZTone.secondary,
+                  label: 'Текст песни',
+                  onTap: () => Navigator.pop(context, 'lyrics'),
+                ),
+              _OptionTile(
+                icon: Icons.ios_share_rounded,
+                tone: ZTone.soft,
+                label: 'Поделиться моментом',
+                onTap: () => Navigator.pop(context, 'share'),
+              ),
+              if (isOwner) ...[
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 4),
+                  child: ZDash(),
+                ),
+                _OptionTile(
+                  icon: Icons.edit_outlined,
+                  tone: ZTone.primary,
+                  label: 'Редактировать момент',
+                  onTap: () => Navigator.pop(context, 'edit'),
+                ),
+                _OptionTile(
+                  icon: Icons.delete_outline_rounded,
+                  tone: ZTone.secondary,
+                  label: 'Удалить момент',
+                  danger: true,
+                  onTap: () => Navigator.pop(context, 'delete'),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _OptionTile extends StatelessWidget {
+  const _OptionTile({
+    required this.icon,
+    required this.tone,
+    required this.label,
+    required this.onTap,
+    this.danger = false,
+  });
+
+  final IconData icon;
+  final ZTone tone;
+  final String label;
+  final VoidCallback onTap;
+  final bool danger;
 
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
-      onTap: onTap,
-      child: ClipOval(
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
-          child: Container(
-            width: 40,
-            height: 40,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: Colors.black.withValues(alpha: 0.3),
-              shape: BoxShape.circle,
-              border: Border.all(color: Colors.white.withValues(alpha: 0.22)),
+      behavior: HitTestBehavior.opaque,
+      onTap: () {
+        Z.hapticTap();
+        onTap();
+      },
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+        child: Row(
+          children: [
+            ZIconTile(icon: icon, tone: tone),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                label,
+                style: Z.text(
+                  14.5,
+                  w: FontWeight.w700,
+                  color: danger ? Z.danger : Z.ink,
+                ),
+              ),
             ),
-            child: child,
-          ),
+            const ZChevron(),
+          ],
         ),
       ),
     );
@@ -1043,8 +1726,11 @@ class _CommentsSheetState extends State<_CommentsSheet> {
       builder: (ctx) => AlertDialog(
         backgroundColor: Z.surface,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(24),
-          side: BorderSide(color: Z.outline, width: 2),
+          borderRadius: BorderRadius.circular(Z.isVk ? 18 : 24),
+          side: BorderSide(
+            color: Z.isVk ? Z.cardBorder : Z.outline,
+            width: Z.isVk ? 1 : 2,
+          ),
         ),
         title: Text(
           'Удалить комментарий?',
@@ -1075,20 +1761,13 @@ class _CommentsSheetState extends State<_CommentsSheet> {
     if (confirmed != true || !mounted) return;
     try {
       await context.read<MomentRepository>().deleteComment(
-        postId: widget.post.id,
-        commentId: comment.id,
-        uid: uid,
-      );
+            postId: widget.post.id,
+            commentId: comment.id,
+            uid: uid,
+          );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: Text('Не удалось удалить: $e'),
-            backgroundColor: Z.danger,
-          ),
-        );
+      ZSnackBar.error(context, 'Не удалось удалить: $e');
     }
   }
 
@@ -1113,114 +1792,58 @@ class _CommentsSheetState extends State<_CommentsSheet> {
     final uid = FirebaseAuth.instance.currentUser?.uid;
     final insets = MediaQuery.viewInsetsOf(context).bottom;
     final screen = MediaQuery.sizeOf(context).height;
-    final height = (screen * 0.8 - insets).clamp(240.0, screen);
-    final author = _authorOf(widget.post);
+    final height = (screen * 0.78 - insets).clamp(260.0, screen);
+    final vk = Z.isVk;
+    final radius = Radius.circular(vk ? 22 : 28);
 
     return Padding(
       padding: EdgeInsets.only(bottom: insets),
       child: ClipRRect(
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+        borderRadius: BorderRadius.vertical(top: radius),
         child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 30, sigmaY: 30),
+          filter: ImageFilter.blur(sigmaX: 28, sigmaY: 28),
           child: Container(
             height: height,
             decoration: BoxDecoration(
-              color: Z.surface.withValues(alpha: 0.94),
-              borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(28),
-              ),
+              color: Z.surface.withValues(alpha: 0.95),
+              borderRadius: BorderRadius.vertical(top: radius),
               border: Border(
                 top: BorderSide(
-                  color: Z.outline.withValues(alpha: 0.9),
-                  width: 1.4,
+                  color: vk ? Z.cardBorder : Z.outline,
+                  width: vk ? 1 : 2,
                 ),
               ),
             ),
             child: Column(
               children: [
-                const SizedBox(height: 8),
+                const SizedBox(height: 10),
                 Container(
-                  width: 44,
+                  width: 42,
                   height: 4,
                   decoration: BoxDecoration(
-                    color: Z.outline.withValues(alpha: 0.18),
+                    color: Z.ink3.withValues(alpha: 0.35),
                     borderRadius: BorderRadius.circular(999),
                   ),
                 ),
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(10, 14, 10, 10),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: GestureDetector(
-                              behavior: HitTestBehavior.opaque,
-                              onTap: widget.post.userId.trim().isEmpty
-                                  ? null
-                                  : () => UserProfileScreen.open(
-                                      context,
-                                      uid: widget.post.userId,
-                                    ),
-                              child: Row(
-                                children: [
-                                  const ZAvatar(size: 42, tone: 1),
-                                  const SizedBox(width: 10),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          author,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: Z.display(19),
-                                        ),
-                                        if (widget.post.uploadedTime != null)
-                                          Text(
-                                            DateFormat('dd.MM.yyyy HH:mm')
-                                                .format(
-                                                  widget.post.uploadedTime!
-                                                      .toLocal(),
-                                                ),
-                                            style: Z.text(
-                                              12,
-                                              w: FontWeight.w600,
-                                              color: Z.ink2,
-                                            ),
-                                          ),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                          const ZIconButton(
-                            icon: Icons.more_horiz,
-                            size: 36,
-                            iconSize: 19,
-                          ),
-                        ],
-                      ),
-                      if (widget.post.description.trim().isNotEmpty) ...[
-                        const SizedBox(height: 14),
-                        Text(
-                          widget.post.description.trim(),
-                          maxLines: 3,
-                          overflow: TextOverflow.ellipsis,
-                          style: Z.text(15, w: FontWeight.w600, height: 1.4),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 10, 8, 6),
+                  padding: const EdgeInsets.fromLTRB(16, 12, 12, 10),
                   child: Row(
                     children: [
+                      GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: widget.post.userId.trim().isEmpty
+                            ? null
+                            : () => UserProfileScreen.open(
+                                context,
+                                uid: widget.post.userId,
+                              ),
+                        child: ZUserAvatar(
+                          uid: widget.post.userId,
+                          size: 34,
+                          tone: 1,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
                       Text('Комментарии', style: Z.display(20)),
                       const SizedBox(width: 8),
                       AnimatedSwitcher(
@@ -1346,19 +1969,35 @@ class _ImageUnavailable extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      color: Z.primarySoft,
-      alignment: Alignment.center,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.broken_image_outlined, size: 40, color: Z.ink2),
-          const SizedBox(height: 8),
-          Text(
-            'Фото недоступно',
-            style: Z.text(13, w: FontWeight.w700, color: Z.ink2),
+    return Center(
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(Z.isVk ? 18 : 24),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+            decoration: BoxDecoration(
+              color: Colors.black.withValues(alpha: 0.45),
+              borderRadius: BorderRadius.circular(Z.isVk ? 18 : 24),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(
+                  Icons.broken_image_outlined,
+                  size: 38,
+                  color: Colors.white70,
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'Фото недоступно',
+                  style: Z.text(13.5, w: FontWeight.w700, color: Colors.white70),
+                ),
+              ],
+            ),
           ),
-        ],
+        ),
       ),
     );
   }
@@ -1367,7 +2006,6 @@ class _ImageUnavailable extends StatelessWidget {
 String _authorOf(MomentPost post) {
   final name = post.authorName.trim();
   if (name.isNotEmpty) return name;
-  if (post.userId.isNotEmpty) return post.userId;
   return 'Автор';
 }
 

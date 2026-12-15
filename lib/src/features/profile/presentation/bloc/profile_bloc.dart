@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:share_moment/src/features/moment/model/moment_music.dart';
 import 'package:share_moment/src/features/moment/model/moment_post.dart';
 import 'package:share_moment/src/features/moment/repository/moment_repository.dart';
 import 'package:share_moment/src/features/profile/repository/profile_repository.dart';
@@ -23,6 +24,7 @@ class ProfileBloc extends Bloc<ProfileEvent, ProfileState> {
     on<ProfileBannerUpdated>(_onBannerUpdated);
     on<ProfileBannerColorUpdated>(_onBannerColorUpdated);
     on<ProfileBannerCleared>(_onBannerCleared);
+    on<ProfileStatusMusicUpdated>(_onStatusMusicUpdated);
     on<_ProfileStreamUpdated>(_onStreamUpdated);
     on<_ProfileMomentsUpdated>(_onMomentsUpdated);
     on<_ProfileStreamFailed>(_onStreamFailed);
@@ -209,6 +211,25 @@ class ProfileBloc extends Bloc<ProfileEvent, ProfileState> {
         state.copyWith(
           status: ProfileStatus.failure,
           errorMessage: 'Не удалось сбросить обложку: $e',
+        ),
+      );
+    }
+  }
+
+  /// Сохраняет трек-статус профиля. Поток профиля (watchUser) сам подтянет
+  /// новое значение, поэтому локально состояние не трогаем.
+  Future<void> _onStatusMusicUpdated(
+    ProfileStatusMusicUpdated event,
+    Emitter<ProfileState> emit,
+  ) async {
+    emit(state.copyWith(status: ProfileStatus.updating));
+    try {
+      await _repository.updateStatusMusic(event.music);
+    } catch (e) {
+      emit(
+        state.copyWith(
+          status: ProfileStatus.failure,
+          errorMessage: 'Не удалось сохранить музыку статуса: $e',
         ),
       );
     }

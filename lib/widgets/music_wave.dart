@@ -36,6 +36,16 @@ class _MusicWaveState extends State<MusicWave>
   }
 
   @override
+  void didUpdateWidget(covariant MusicWave oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.animate && !_controller.isAnimating) {
+      _controller.repeat();
+    } else if (!widget.animate && _controller.isAnimating) {
+      _controller.stop();
+    }
+  }
+
+  @override
   void dispose() {
     _controller.dispose();
     super.dispose();

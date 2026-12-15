@@ -9,12 +9,20 @@ import 'package:share_moment/src/features/notification/repository/notification_r
 import 'package:share_moment/widgets/zest_widgets.dart';
 
 class NotificationBellButton extends StatelessWidget {
-  const NotificationBellButton({super.key, this.onTap});
+  const NotificationBellButton({
+    super.key,
+    this.onTap,
+    this.compact = false,
+  });
 
   final VoidCallback? onTap;
 
+  /// Компактный режим (36×36, стиль [ProfileAppBarBadge]) для шапки профиля.
+  final bool compact;
+
   @override
   Widget build(BuildContext context) {
+    Theme.of(context);
     final uid = context.select<AuthBloc, String>(
       (bloc) => bloc.state is AuthAuthenticated
           ? (bloc.state as AuthAuthenticated).user.uid
@@ -32,11 +40,50 @@ class NotificationBellButton extends StatelessWidget {
       );
     }
 
-    if (uid.isEmpty) {
-      return ZIconButton(
-        icon: Icons.notifications_none,
-        onTap: handleTap,
+    Widget buildButton() {
+      if (!compact) {
+        return ZIconButton(
+          icon: Icons.notifications_none,
+          onTap: handleTap,
+        );
+      }
+      final vk = Z.isVk;
+      return GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () {
+          Z.hapticTap();
+          handleTap();
+        },
+        child: Container(
+          width: 36,
+          height: 36,
+          decoration: BoxDecoration(
+            color: vk
+                ? Z.surface2.withValues(alpha: 0.92)
+                : Z.surface.withValues(alpha: 0.94),
+            shape: vk ? BoxShape.rectangle : BoxShape.circle,
+            borderRadius: vk ? BorderRadius.circular(11) : null,
+            border: Border.all(
+              color: vk ? Z.glassBorder : Z.outline,
+              width: vk ? 0.9 : 1.8,
+            ),
+            boxShadow: vk
+                ? null
+                : [
+                    BoxShadow(
+                      color: Z.outline.withValues(alpha: 0.22),
+                      offset: const Offset(0, 2),
+                      blurRadius: 0,
+                    ),
+                  ],
+          ),
+          child: Icon(Icons.notifications_none, size: 18, color: Z.ink),
+        ),
       );
+    }
+
+    if (uid.isEmpty) {
+      return buildButton();
     }
 
     return StreamBuilder<List<AppNotification>>(
@@ -49,10 +96,7 @@ class NotificationBellButton extends StatelessWidget {
         return Stack(
           clipBehavior: Clip.none,
           children: [
-            ZIconButton(
-              icon: Icons.notifications_none,
-              onTap: handleTap,
-            ),
+            buildButton(),
             if (unreadCount > 0)
               Positioned(
                 top: -4,
@@ -68,9 +112,11 @@ class NotificationBellButton extends StatelessWidget {
                       vertical: 2,
                     ),
                     decoration: BoxDecoration(
-                      color: Z.danger,
+                      color: Z.isVk ? Z.secondary : Z.danger,
                       borderRadius: BorderRadius.circular(999),
-                      border: Border.all(color: Z.outline, width: 1.5),
+                      border: Z.isVk
+                          ? Border.all(color: Z.surface, width: 1.5)
+                          : Border.all(color: Z.outline, width: 1.5),
                     ),
                     alignment: Alignment.center,
                     child: Text(

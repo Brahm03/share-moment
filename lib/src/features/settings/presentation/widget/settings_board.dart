@@ -10,16 +10,19 @@ import 'package:share_moment/src/features/settings/presentation/screens/active_d
 import 'package:share_moment/src/features/settings/presentation/widget/settings_widgets.dart';
 import 'package:share_moment/widgets/zest_widgets.dart';
 
-/// Настройки аккаунта и приложения, встроенные прямо в страницу профиля.
+/// Настройки аккаунта и приложения.
 ///
 /// Это те же группы, что раньше жили на отдельном экране настроек
-/// (уведомления, оформление, аккаунт, выход), теперь они идут одним скроллом
-/// под содержимым профиля, а вкладку настроек в доке занимает чат.
+/// (уведомления, оформление, аккаунт, выход). Показывается на собственном
+/// экране настроек — в страницу профиля встроен только вход в него,
+/// чтобы настройки не сливались с содержимым профиля.
 class SettingsBoard extends StatelessWidget {
   const SettingsBoard({super.key});
 
-  /// Внешние отступы группы — те же 22, что у остальных секций профиля.
-  static const EdgeInsets _groupPadding = EdgeInsets.symmetric(horizontal: 22);
+  /// Внешние отступы группы: в VK — 16 для ровной сетки со статистикой,
+  /// в Zest — 22.
+  static EdgeInsets get _groupPadding =>
+      EdgeInsets.symmetric(horizontal: Z.isVk ? 16 : 22);
 
   Future<void> _confirmSignOut(BuildContext context, String handle) async {
     final confirmed = await showSignOutSheet(context, handle: handle);
@@ -46,10 +49,6 @@ class SettingsBoard extends StatelessWidget {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(22, 26, 22, 12),
-              child: Text('Settings', style: Z.display(22)),
-            ),
             SettingsGroup(
               padding: _groupPadding,
               rows: [
@@ -96,6 +95,19 @@ class SettingsBoard extends StatelessWidget {
                   ),
                 ),
                 SettingsRow(
+                  icon: Icons.view_agenda_outlined,
+                  tone: ZTone.secondary,
+                  title: 'Bottom Navigation',
+                  sub: 'Show tab names under the icons or icons only',
+                  trailing: SettingsValue(s.navLabelMode.label),
+                  onTap: () => showNavLabelModeSheet(
+                    context,
+                    current: s.navLabelMode,
+                    onSelected: (m) =>
+                        bloc.add(SettingsNavLabelModeChanged(m)),
+                  ),
+                ),
+                SettingsRow(
                   icon: Icons.dark_mode_outlined,
                   tone: ZTone.tertiary,
                   title: 'Appearance',
@@ -117,6 +129,19 @@ class SettingsBoard extends StatelessWidget {
                     context,
                     current: s.logoStyle,
                     onSelected: (l) => bloc.add(SettingsLogoStyleChanged(l)),
+                  ),
+                ),
+                SettingsRow(
+                  icon: Icons.palette_outlined,
+                  tone: ZTone.primary,
+                  title: 'App Design',
+                  sub: 'Switch the whole app style',
+                  trailing: SettingsValue(s.appDesign.label),
+                  onTap: () => showAppDesignSheet(
+                    context,
+                    current: s.appDesign,
+                    onSelected: (skin) =>
+                        bloc.add(SettingsAppDesignChanged(skin)),
                   ),
                 ),
               ],

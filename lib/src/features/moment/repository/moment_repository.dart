@@ -4,7 +4,7 @@ import 'dart:typed_data';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:share_moment/src/core/models/app_notification.dart';
-import 'package:share_moment/src/core/service/appwrite_storage_service.dart';
+import 'package:share_moment/src/core/service/imagekit_storage_service.dart';
 import 'package:share_moment/src/features/moment/model/moment_comment.dart';
 import 'package:share_moment/src/features/moment/model/moment_music.dart';
 import 'package:share_moment/src/features/moment/model/moment_post.dart';
@@ -40,6 +40,7 @@ abstract interface class MomentRepository {
     required String uid,
     required String authorName,
     required String fileUrl,
+    required String fileId,
     required String description,
     MomentVisibility visibility = MomentVisibility.public,
     MomentMusic? music,
@@ -62,6 +63,7 @@ abstract interface class MomentRepository {
     required String uid,
     required String postId,
     String? fileUrl,
+    String? fileId,
   });
 
   Stream<bool> isPostLiked({required String postId, required String uid});
@@ -155,23 +157,24 @@ abstract interface class MomentRepository {
     required String postId,
     required String authorName,
     required String fileUrl,
+    required String fileId,
     required String description,
     MomentVisibility visibility = MomentVisibility.public,
     MomentMusic? music,
     List<String> tags = const [],
   });
 
-  /// Удаляет файл из хранилища по его публичному URL (если он наш).
-  Future<void> deletePhotoByUrl(String fileUrl);
+  /// Удаляет файл из хранилища по его fileId (ImageKit).
+  Future<void> deletePhoto(String fileId);
 }
 
 class MomentRepositoryImpl implements MomentRepository {
   MomentRepositoryImpl({
     FirebaseFirestore? firestore,
-    AppwriteStorageService? storageService,
+    ImageKitStorageService? storageService,
     NotificationRepository? notificationRepository,
   })  : _firestore = firestore ?? FirebaseFirestore.instance,
-        _storage = storageService ?? AppwriteStorageService(),
+        _storage = storageService ?? ImageKitStorageService(),
         _notifications = notificationRepository ?? NotificationRepository();
 
   static const String _overall = 'overall';
@@ -184,7 +187,7 @@ class MomentRepositoryImpl implements MomentRepository {
   static const String _timeField = 'uploaded_time';
 
   final FirebaseFirestore _firestore;
-  final AppwriteStorageService _storage;
+  final ImageKitStorageService _storage;
   final NotificationRepository _notifications;
 
   @override
@@ -210,6 +213,7 @@ class MomentRepositoryImpl implements MomentRepository {
     required String uid,
     required String authorName,
     required String fileUrl,
+    required String fileId,
     required String description,
     MomentVisibility visibility = MomentVisibility.public,
     MomentMusic? music,
@@ -225,6 +229,7 @@ class MomentRepositoryImpl implements MomentRepository {
     final post = MomentPost(
       id: postId,
       fileUrl: fileUrl,
+      fileId: fileId,
       description: description,
       userId: uid,
       authorName: authorName,
@@ -391,6 +396,7 @@ class MomentRepositoryImpl implements MomentRepository {
     required String uid,
     required String postId,
     String? fileUrl,
+    String? fileId,
   }) async {
     final WriteBatch batch = _firestore.batch();
     batch.delete(_firestore.collection(_overall).doc(postId));
@@ -399,13 +405,8 @@ class MomentRepositoryImpl implements MomentRepository {
     );
     await batch.commit();
 
-    if (fileUrl != null && fileUrl.isNotEmpty) {
-      final fileId = _storage.fileIdFromUrl(fileUrl);
-      if (fileId != null) {
-        try {
-          await _storage.delete(fileId);
-        } catch (_) {}
-      }
+    if (fileId != null && fileId.isNotEmpty) {
+      await _storage.delete(fileId);
     }
   }
 
@@ -787,6 +788,7 @@ class MomentRepositoryImpl implements MomentRepository {
     required String postId,
     required String authorName,
     required String fileUrl,
+    required String fileId,
     required String description,
     MomentVisibility visibility = MomentVisibility.public,
     MomentMusic? music,
@@ -804,6 +806,7 @@ class MomentRepositoryImpl implements MomentRepository {
 
     final content = <String, dynamic>{
       'file_url': fileUrl,
+      'file_id': fileId,
       'description': description,
       'visibility': visibility.value,
       if (authorName.trim().isNotEmpty)
@@ -848,15 +851,8 @@ class MomentRepositoryImpl implements MomentRepository {
   }
 
   @override
-  Future<void> deletePhotoByUrl(String fileUrl) async {
-    if (fileUrl.isEmpty) return;
-    final fileId = _storage.fileIdFromUrl(fileUrl);
-    if (fileId == null) return;
-    try {
-      await _storage.delete(fileId);
-    } catch (_) {
-      // Файл мог быть удалён ранее — метаданные уже синхронизированы.
-    }
+  Future<void> deletePhoto(String fileId) async {
+    await _storage.delete(fileId);
   }
 
   /// Имя и аватар автора из его документа `users/{uid}` (для комментария).

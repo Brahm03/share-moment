@@ -169,12 +169,13 @@ class ZFeedSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final vk = Z.isVk;
     return Column(
       children: [
         for (int i = 0; i < cards; i++)
-          const Padding(
-            padding: EdgeInsets.fromLTRB(16, 0, 16, 12),
-            child: _ZMomentCardSkeleton(),
+          Padding(
+            padding: EdgeInsets.only(bottom: vk ? 8 : 10),
+            child: const _ZMomentCardSkeleton(),
           ),
       ],
     );
@@ -186,14 +187,27 @@ class _ZMomentCardSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ZBlock(
-      radius: 24,
-      padding: const EdgeInsets.all(10),
+    final vk = Z.isVk;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      decoration: BoxDecoration(
+        color: Z.surface,
+        border: vk
+            ? Border(
+                top: BorderSide(color: Z.cardBorder, width: 0.7),
+                bottom: BorderSide(color: Z.cardBorder, width: 0.7),
+              )
+            : Border(
+                top: BorderSide(color: Z.outline, width: 1.5),
+                bottom: BorderSide(color: Z.outline, width: 2.5),
+              ),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           ClipRRect(
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: BorderRadius.circular(vk ? 14 : 18),
             child: const AspectRatio(
               aspectRatio: 4 / 5,
               child: ZSkeleton(
@@ -204,10 +218,7 @@ class _ZMomentCardSkeleton extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 10),
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 4),
-            child: ZSkeleton(width: 200, height: 12, radius: 6),
-          ),
+          const ZSkeleton(width: 200, height: 12, radius: 6),
           const SizedBox(height: 10),
           const Row(
             children: [
