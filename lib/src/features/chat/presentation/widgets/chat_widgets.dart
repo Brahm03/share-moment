@@ -1,3 +1,4 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -6,9 +7,10 @@ import 'package:share_moment/src/core/consts/theme/zest.dart';
 import 'package:share_moment/src/features/auth/presentation/extensions/auth_user_x.dart';
 import 'package:share_moment/src/features/chat/model/chat_conversation.dart';
 import 'package:share_moment/src/features/profile/presentation/bloc/profile_bloc.dart';
+import 'package:share_moment/widgets/shimmer_box.dart';
 
-/// Круглый аватар собеседника: фото из профиля, а если его нет — мягкая
-/// пастельная заливка со «силуэтом», как у остальных аватаров приложения.
+/// Круглый аватар собеседника с кэшированием: фото из профиля, а если его нет —
+/// мягкая пастельная заливка со «силуэтом», как у остальных аватаров приложения.
 class ChatAvatar extends StatelessWidget {
   const ChatAvatar({super.key, this.photoUrl, this.size = 48, this.tone = 0});
 
@@ -23,21 +25,26 @@ class ChatAvatar extends StatelessWidget {
       size: size * 0.55,
       color: Z.artInk,
     );
+    final url = photoUrl?.trim() ?? '';
 
     return Container(
       width: size,
       height: size,
       decoration: BoxDecoration(
-        color: Z.avatarFills[tone % Z.avatarFills.length],
+        color: Z.avatarFills[tone.abs() % Z.avatarFills.length],
         shape: BoxShape.circle,
         border: Border.all(color: Z.outline, width: 2),
       ),
       child: ClipOval(
-        child: photoUrl != null && photoUrl!.isNotEmpty
-            ? Image.network(
-                photoUrl!,
+        child: url.isNotEmpty
+            ? CachedNetworkImage(
+                imageUrl: url,
+                width: size,
+                height: size,
                 fit: BoxFit.cover,
-                errorBuilder: (_, _, _) => fallback,
+                placeholder: (_, _) =>
+                    ShimmerBox(width: size, height: size, radius: size / 2),
+                errorWidget: (_, _, _) => fallback,
               )
             : fallback,
       ),
@@ -45,22 +52,27 @@ class ChatAvatar extends StatelessWidget {
   }
 }
 
-/// Собирает «меня» как участника переписки из текущего пользователя и
-/// профиля, чтобы имя и аватар в чате совпадали с тем, что видит собеседник.
+/// Собирает «меня» как участника переписки с приоритетом актуального профиля
+/// из [ProfileBloc] (включая обновлённый аватар из Firestore).
 ChatMember currentChatMember(BuildContext context) {
   final user = FirebaseAuth.instance.currentUser;
-  var name = user?.displayName ?? '';
-  if (name.trim().isEmpty) {
-    final profileName = context.read<ProfileBloc>().state.data.displayName;
-    if (profileName.trim().isNotEmpty) name = profileName;
-  }
-  if (name.trim().isEmpty) name = user.displayNameOrFallback;
+  final profile = context.read<ProfileBloc>().state.data;
+
+  final name = profile.displayName.trim().isNotEmpty
+      ? profile.displayName.trim()
+      : user.displayNameOrFallback;
+  final handle =
+      profile.handle.trim().isNotEmpty && profile.handle != '@setlog'
+      ? profile.handle.trim()
+      : user.handle;
+  final profilePhoto = profile.photoUrl?.trim() ?? '';
+  final photoUrl = profilePhoto.isNotEmpty ? profilePhoto : user?.photoURL;
 
   return ChatMember(
-    uid: user?.uid ?? '',
+    uid: user?.uid ?? profile.uid,
     displayName: name,
-    handle: user.handle,
-    photoUrl: user?.photoURL,
+    handle: handle,
+    photoUrl: photoUrl,
   );
 }
 
@@ -93,3 +105,24 @@ String formatChatTime(DateTime? time) {
 /// Время под «пузырём» сообщения: `HH:mm`.
 String formatMessageTime(DateTime? time) =>
     time == null ? '' : DateFormat('HH:mm').format(time.toLocal());
+
+/// Проверяет, относятся ли две даты к одному календарному дню.
+bool isSameCalendarDay(DateTime? a, DateTime? b) {
+  if (a == null || b == null) return true;
+  final localA = a.toLocal();
+  final localB = b.toLocal();
+  return localA.year == localB.year &&
+      localA.month == localB.month &&
+      localA.day == localB.day;
+}
+
+/// Подпись разделителя дат внутри переписки: `Today`, `Yesterday`, `13 Dec`.
+String formatChatDateDivider(DateTime time) {
+  final now = DateTime.now();
+  final local = time.toLocal();
+  if (isSameCalendarDay(local, now)) return 'Today';
+  final yesterday = now.subtract(const Duration(days: 1));
+  if (isSameCalendarDay(local, yesterday)) return 'Yesterday';
+  if (local.year == now.year) return DateFormat('d MMM').format(local);
+  return DateFormat('d MMM yyyy').format(local);
+}

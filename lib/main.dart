@@ -14,8 +14,8 @@ import 'package:share_moment/src/core/service/user_firestore_service.dart';
 import 'package:share_moment/src/core/utils/zest_snackbar.dart';
 import 'package:share_moment/src/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:share_moment/src/features/auth/presentation/screens/auth_gate.dart';
-import 'package:share_moment/src/features/auth/presentation/screens/splash_screen.dart';
 import 'package:share_moment/src/features/auth/repository/auth_repository.dart';
+import 'package:share_moment/src/features/chat/presentation/screens/chat_room_screen.dart';
 import 'package:share_moment/src/features/chat/repository/chat_repository.dart';
 import 'package:share_moment/src/features/moment/repository/moment_repository.dart';
 import 'package:share_moment/src/features/notification/repository/notification_repository.dart';
@@ -24,12 +24,11 @@ import 'package:share_moment/src/features/profile/repository/follow_repository.d
 import 'package:share_moment/src/features/profile/repository/profile_repository.dart';
 import 'package:share_moment/src/features/settings/presentation/bloc/settings_bloc.dart';
 import 'package:share_moment/src/features/settings/repository/setting_repository.dart';
-import 'package:share_moment/widgets/zest_widgets.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
-   FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
+  FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
   final pushNotificationService = PushNotificationService();
   await pushNotificationService.init();
   runApp(MainApp(pushNotificationService: pushNotificationService));
@@ -47,6 +46,24 @@ class MainApp extends StatefulWidget {
 class _MainAppState extends State<MainApp> {
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
   bool _revokedSignOutPending = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.pushNotificationService.onOpenChat = (conversation) {
+      _navigatorKey.currentState?.push(
+        MaterialPageRoute<void>(
+          builder: (_) => ChatRoomScreen(conversation: conversation),
+        ),
+      );
+    };
+  }
+
+  @override
+  void dispose() {
+    widget.pushNotificationService.onOpenChat = null;
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -120,53 +137,70 @@ class _MainAppState extends State<MainApp> {
             )..add(const ProfileStarted()),
           ),
         ],
-        child: BlocListener<AuthBloc, AuthState>(
-          listener: (context, state) {
-            if (state is AuthAuthenticated) {
-              final authBloc = context.read<AuthBloc>();
-              pushNotificationService.bindUser(state.user.uid);
-              unawaited(
-                context.read<DeviceSessionService>().registerAndMonitorSession(
-                  state.user,
-                  onRevoked: () {
-                    _revokedSignOutPending = true;
-                    if (!authBloc.isClosed) {
-                      authBloc.add(const AuthSignOutRequested());
-                    }
-                  },
-                ),
-              );
-              context.read<ProfileBloc>().add(
-                ProfileStarted(uid: state.user.uid, user: state.user),
-              );
-              context.read<SettingsBloc>().add(
-                SettingsStarted(user: state.user),
-              );
-            } else if (state is AuthLoading) {
-              pushNotificationService.unbindUser();
-              unawaited(context.read<DeviceSessionService>().stopMonitoring());
-            } else if (state is AuthUnauthenticated) {
-              pushNotificationService.unbindUser();
-              context.read<DeviceSessionService>().reset();
-              context.read<ProfileBloc>().add(const ProfileCleared());
-              context.read<SettingsBloc>().add(const SettingsCleared());
+        child: MultiBlocListener(
+          listeners: [
+            BlocListener<SettingsBloc, SettingsState>(
+              listenWhen: (prev, curr) =>
+                  prev.data.pushNotifications != curr.data.pushNotifications,
+              listener: (_, state) {
+                pushNotificationService.setEnabled(
+                  state.data.pushNotifications,
+                );
+              },
+            ),
+            BlocListener<AuthBloc, AuthState>(
+              listener: (context, state) {
+                if (state is AuthAuthenticated) {
+                  final authBloc = context.read<AuthBloc>();
+                  pushNotificationService.bindUser(state.user.uid);
+                  unawaited(
+                    context.read<DeviceSessionService>().registerAndMonitorSession(
+                      state.user,
+                      onRevoked: () {
+                        _revokedSignOutPending = true;
+                        if (!authBloc.isClosed) {
+                          authBloc.add(const AuthSignOutRequested());
+                        }
+                      },
+                    ),
+                  );
+                  context.read<ProfileBloc>().add(
+                    ProfileStarted(uid: state.user.uid, user: state.user),
+                  );
+                  context.read<SettingsBloc>().add(
+                    SettingsStarted(user: state.user),
+                  );
+                } else if (state is AuthLoading) {
+                  pushNotificationService.unbindUser();
+                  unawaited(
+                    context.read<DeviceSessionService>().stopMonitoring(),
+                  );
+                } else if (state is AuthUnauthenticated) {
+                  pushNotificationService.unbindUser();
+                  context.read<DeviceSessionService>().reset();
+                  context.read<ProfileBloc>().add(const ProfileCleared());
+                  context.read<SettingsBloc>().add(const SettingsCleared());
 
-              _navigatorKey.currentState?.popUntil((route) => route.isFirst);
-              if (_revokedSignOutPending) {
-                _revokedSignOutPending = false;
-                WidgetsBinding.instance.addPostFrameCallback((_) {
-                  final navCtx = _navigatorKey.currentContext;
-                  if (navCtx != null && navCtx.mounted) {
-                    ZSnackBar.warning(
-                      navCtx,
-                      'Bu qurilmadagi sessiya boshqa qurilmadan yakunlandi.',
-                      title: 'Sessiya yakunlandi',
-                    );
+                  _navigatorKey.currentState?.popUntil(
+                    (route) => route.isFirst,
+                  );
+                  if (_revokedSignOutPending) {
+                    _revokedSignOutPending = false;
+                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                      final navCtx = _navigatorKey.currentContext;
+                      if (navCtx != null && navCtx.mounted) {
+                        ZSnackBar.warning(
+                          navCtx,
+                          'Bu qurilmadagi sessiya boshqa qurilmadan yakunlandi.',
+                          title: 'Sessiya yakunlandi',
+                        );
+                      }
+                    });
                   }
-                });
-              }
-            }
-          },
+                }
+              },
+            ),
+          ],
           child: MaterialApp(
             navigatorKey: _navigatorKey,
             debugShowCheckedModeBanner: false,

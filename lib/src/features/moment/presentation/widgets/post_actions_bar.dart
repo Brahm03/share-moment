@@ -5,9 +5,9 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
+import 'package:share_moment/src/features/chat/presentation/widgets/share_post_sheet.dart';
 import 'package:share_moment/src/features/moment/model/moment_post.dart';
 import 'package:share_moment/src/features/moment/repository/moment_repository.dart';
-import 'package:share_plus/share_plus.dart';
 
 /// Медиа поста с поддержкой двойного тапа (лайк + пружинистая анимация сердца).
 ///
@@ -701,33 +701,9 @@ class _ActionButtonState extends State<_ActionButton>
   }
 }
 
-/// Системный шаринг описания и ссылки на файл + инкремент `sharesCount`.
-Future<void> sharePost(BuildContext context, MomentPost post) async {
-  final repository = context.read<MomentRepository>();
-  final parts = <String>[
-    if (post.description.trim().isNotEmpty) post.description.trim(),
-    if (post.fileUrl.isNotEmpty) post.fileUrl,
-  ];
-  final text = parts.isEmpty ? 'Момент из Setlog' : parts.join('\n\n');
-
-  try {
-    final result = await SharePlus.instance.share(
-      ShareParams(text: text, subject: 'Момент из Setlog'),
-    );
-    if (result.status == ShareResultStatus.success) {
-      await repository.registerShare(post.id);
-    }
-  } catch (e) {
-    if (!context.mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text('Не удалось поделиться: $e'),
-          backgroundColor: Z.danger,
-        ),
-      );
-  }
+/// Открывает шторку шаринга: отправка в чат Setlog или во внешние приложения.
+Future<void> sharePost(BuildContext context, MomentPost post) {
+  return showSharePostSheet(context, post);
 }
 
 String _formatCount(int value) {
