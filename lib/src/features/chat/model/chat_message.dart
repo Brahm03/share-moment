@@ -6,6 +6,7 @@ class SharedMomentPost {
   const SharedMomentPost({
     required this.postId,
     required this.fileUrl,
+    this.fileId = '',
     this.description = '',
     this.authorUid = '',
     this.authorName = '',
@@ -13,6 +14,7 @@ class SharedMomentPost {
 
   final String postId;
   final String fileUrl;
+  final String fileId;
   final String description;
   final String authorUid;
   final String authorName;
@@ -20,6 +22,7 @@ class SharedMomentPost {
   factory SharedMomentPost.fromMomentPost(MomentPost post) => SharedMomentPost(
     postId: post.id,
     fileUrl: post.fileUrl,
+    fileId: post.fileId,
     description: post.description.trim(),
     authorUid: post.userId,
     authorName: post.authorName.trim().isNotEmpty
@@ -30,6 +33,7 @@ class SharedMomentPost {
   MomentPost toMomentPost() => MomentPost(
     id: postId,
     fileUrl: fileUrl,
+    fileId: fileId,
     description: description,
     userId: authorUid,
     authorName: authorName,
@@ -39,6 +43,7 @@ class SharedMomentPost {
       SharedMomentPost(
         postId: (map['postId'] as String?) ?? '',
         fileUrl: (map['fileUrl'] as String?) ?? '',
+        fileId: (map['fileId'] as String?) ?? '',
         description: (map['description'] as String?) ?? '',
         authorUid: (map['authorUid'] as String?) ?? '',
         authorName: (map['authorName'] as String?) ?? 'Setlog',
@@ -47,6 +52,7 @@ class SharedMomentPost {
   Map<String, dynamic> toMap() => {
     'postId': postId,
     'fileUrl': fileUrl,
+    'fileId': fileId,
     'description': description,
     'authorUid': authorUid,
     'authorName': authorName,
@@ -107,6 +113,7 @@ class ChatMessage {
     required this.senderUid,
     required this.text,
     this.imageUrl,
+    this.imageFileId,
     this.gifUrl,
     this.sharedPost,
     this.replyTo,
@@ -117,6 +124,10 @@ class ChatMessage {
   final String senderUid;
   final String text;
   final String? imageUrl;
+
+  /// Идентификатор фото в ImageKit (нужен для удаления из хранилища).
+  final String? imageFileId;
+
   final String? gifUrl;
   final SharedMomentPost? sharedPost;
   final ChatReply? replyTo;
@@ -173,6 +184,7 @@ class ChatMessage {
       senderUid: (data['senderUid'] as String?) ?? '',
       text: (data['text'] as String?) ?? '',
       imageUrl: _readNonEmpty(data['imageUrl']),
+      imageFileId: _readNonEmpty(data['imageFileId']),
       gifUrl: _readNonEmpty(data['gifUrl']),
       sharedPost: shared != null && shared.postId.isNotEmpty ? shared : null,
       replyTo: reply,

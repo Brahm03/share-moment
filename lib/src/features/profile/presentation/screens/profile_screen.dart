@@ -3,9 +3,11 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
+import 'package:share_moment/src/core/utils/ad_service.dart';
 import 'package:share_moment/src/core/utils/zest_snackbar.dart';
 import 'package:share_moment/src/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:share_moment/src/features/auth/presentation/extensions/auth_user_x.dart';
@@ -53,10 +55,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
   /// Управляет плавным исчезновением аватара при скролле вверх.
   final ValueNotifier<double> _collapseProgress = ValueNotifier<double>(0);
 
+  BannerAd? _bannerAd;
+
   @override
   void initState() {
     super.initState();
     widget.refreshSignal?.addListener(_onRefreshSignal);
+
+    AdService.instance.showBannerAd(
+      300,
+      onAdLoaded: (ad) {
+        _bannerAd = ad as BannerAd;
+        setState(() {});
+      },
+    );
     _scroll.addListener(_onScroll);
   }
 
@@ -362,6 +374,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ),
             ),
             SliverToBoxAdapter(
+              child: _bannerAd != null
+                  ? SizedBox(
+                      height: _bannerAd?.size.height.toDouble() ?? 0,
+                      width: _bannerAd?.size.width.toDouble() ?? 0,
+                      child: AdWidget(ad: _bannerAd!),
+                    )
+                  : null,
+            ),
+            SliverToBoxAdapter(
               child: ProfileStatsRow(
                 uploads: '${p.uploads}',
                 followers: p.followers,
@@ -405,10 +426,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
             else
               ProfileMomentsGrid(
                 moments: p.moments,
-                onOpen: (index) => openMoment(
-                  p.moments.map((e) => e.post).toList(),
-                  index,
-                ),
+                onOpen: (index) =>
+                    openMoment(p.moments.map((e) => e.post).toList(), index),
                 onLongPress: showMomentActions,
               ),
             SliverToBoxAdapter(

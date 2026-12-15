@@ -28,6 +28,7 @@ abstract interface class ChatRepository {
     required ChatMember other,
     String text = '',
     String? imageUrl,
+    String? imageFileId,
     String? gifUrl,
     SharedMomentPost? sharedPost,
     ChatReply? replyTo,
@@ -145,12 +146,14 @@ class ChatRepositoryImpl implements ChatRepository {
     required ChatMember other,
     String text = '',
     String? imageUrl,
+    String? imageFileId,
     String? gifUrl,
     SharedMomentPost? sharedPost,
     ChatReply? replyTo,
   }) async {
     final trimmed = text.trim();
     final image = (imageUrl ?? '').trim();
+    final imageId = (imageFileId ?? '').trim();
     final gif = (gifUrl ?? '').trim();
     final hasPost = sharedPost != null && sharedPost.postId.isNotEmpty;
 
@@ -176,6 +179,7 @@ class ChatRepositoryImpl implements ChatRepository {
       'senderUid': me.uid,
       'text': trimmed,
       if (image.isNotEmpty) 'imageUrl': image,
+      if (image.isNotEmpty && imageId.isNotEmpty) 'imageFileId': imageId,
       if (gif.isNotEmpty) 'gifUrl': gif,
       if (hasPost) 'sharedPost': sharedPost.toMap(),
       if (replyTo != null) 'replyTo': replyTo.toMap(),

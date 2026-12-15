@@ -70,6 +70,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   GifItem? _gif;
   Uint8List? _imageBytes;
   String? _uploadedImageUrl;
+  String? _uploadedImageId;
   bool _uploading = false;
   bool _sending = false;
 
@@ -179,6 +180,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       _gif = gif;
       _imageBytes = null;
       _uploadedImageUrl = null;
+      _uploadedImageId = null;
       _uploading = false;
     });
   }
@@ -203,6 +205,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         _uploading = true;
         _imageBytes = bytes;
         _uploadedImageUrl = null;
+        _uploadedImageId = null;
         _gif = null;
       });
 
@@ -214,6 +217,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       if (!mounted) return;
       setState(() {
         _uploadedImageUrl = stored.url;
+        _uploadedImageId = stored.id;
         _uploading = false;
       });
     } on PlatformException catch (e) {
@@ -222,6 +226,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         _uploading = false;
         _imageBytes = null;
         _uploadedImageUrl = null;
+        _uploadedImageId = null;
       });
       ZSnackBar.error(context, 'Could not pick photo: ${e.message ?? e.code}');
     } catch (e) {
@@ -230,21 +235,23 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         _uploading = false;
         _imageBytes = null;
         _uploadedImageUrl = null;
+        _uploadedImageId = null;
       });
       ZSnackBar.error(context, 'Upload failed: $e');
     }
   }
 
   void _clearAttachment() {
-    final orphanUrl = _uploadedImageUrl;
+    final orphanId = _uploadedImageId;
     setState(() {
       _gif = null;
       _imageBytes = null;
       _uploadedImageUrl = null;
+      _uploadedImageId = null;
       _uploading = false;
     });
-    if (orphanUrl != null && orphanUrl.isNotEmpty) {
-      unawaited(context.read<MomentRepository>().deletePhotoByUrl(orphanUrl));
+    if (orphanId != null && orphanId.isNotEmpty) {
+      unawaited(context.read<MomentRepository>().deleteUploadedFile(orphanId));
     }
   }
 
@@ -263,6 +270,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
 
     final text = _input.text.trim();
     final imageUrl = _uploadedImageUrl;
+    final imageId = _uploadedImageId;
     final gifUrl = _gif?.url;
     final me = currentChatMember(context);
     final other = _conversation.otherThan(me.uid);
@@ -278,6 +286,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         other: other,
         text: text,
         imageUrl: imageUrl,
+        imageFileId: imageId,
         gifUrl: gifUrl,
         replyTo: reply,
       );
@@ -288,6 +297,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         _gif = null;
         _imageBytes = null;
         _uploadedImageUrl = null;
+        _uploadedImageId = null;
       });
     } catch (e) {
       if (mounted) ZSnackBar.error(context, 'Could not send: $e');
@@ -325,10 +335,13 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         conversationId: _conversation.id,
         messageId: message.id,
       );
-      if (message.hasImage && mounted) {
-        unawaited(
-          context.read<MomentRepository>().deletePhotoByUrl(message.imageUrl!),
-        );
+      if (mounted) {
+        final fileId = message.imageFileId;
+        if (fileId != null && fileId.isNotEmpty) {
+          unawaited(
+            context.read<MomentRepository>().deleteUploadedFile(fileId),
+          );
+        }
       }
     } catch (e) {
       if (mounted) ZSnackBar.error(context, 'Could not delete: $e');

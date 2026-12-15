@@ -24,6 +24,7 @@ import 'package:share_moment/src/features/profile/repository/follow_repository.d
 import 'package:share_moment/src/features/profile/repository/profile_repository.dart';
 import 'package:share_moment/src/features/settings/presentation/bloc/settings_bloc.dart';
 import 'package:share_moment/src/features/settings/repository/setting_repository.dart';
+import 'package:share_moment/widgets/zest_widgets.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -154,15 +155,17 @@ class _MainAppState extends State<MainApp> {
                   final authBloc = context.read<AuthBloc>();
                   pushNotificationService.bindUser(state.user.uid);
                   unawaited(
-                    context.read<DeviceSessionService>().registerAndMonitorSession(
-                      state.user,
-                      onRevoked: () {
-                        _revokedSignOutPending = true;
-                        if (!authBloc.isClosed) {
-                          authBloc.add(const AuthSignOutRequested());
-                        }
-                      },
-                    ),
+                    context
+                        .read<DeviceSessionService>()
+                        .registerAndMonitorSession(
+                          state.user,
+                          onRevoked: () {
+                            _revokedSignOutPending = true;
+                            if (!authBloc.isClosed) {
+                              authBloc.add(const AuthSignOutRequested());
+                            }
+                          },
+                        ),
                   );
                   context.read<ProfileBloc>().add(
                     ProfileStarted(uid: state.user.uid, user: state.user),
@@ -197,10 +200,10 @@ class _MainAppState extends State<MainApp> {
                       }
                     });
                   }
-                });
-              }
-            }
-          },
+                }
+              },
+            ),
+          ],
           child: BlocBuilder<SettingsBloc, SettingsState>(
             builder: (context, settingsState) {
               final mode = settingsState.data.themeMode;
@@ -211,25 +214,25 @@ class _MainAppState extends State<MainApp> {
               Z.skin = settingsState.data.appDesign;
 
               return ZLogoStyleScope(
-    style: settingsState.data.logoStyle,
-    child: MaterialApp(
-      navigatorKey: _navigatorKey,
-      debugShowCheckedModeBanner: false,
-      theme: Z.lightTheme(),
-      darkTheme: Z.darkTheme(),
-      themeMode: _themeModeFor(mode),
-      themeAnimationDuration: const Duration(milliseconds: 260),
-      themeAnimationCurve: Curves.easeOutCubic,
-      // Общий фон под всем приложением: плавно анимируется при смене скина и темы.
-      builder: (context, child) => AnimatedContainer(
-        duration: const Duration(milliseconds: 260),
-        curve: Curves.easeOutCubic,
-        decoration: BoxDecoration(gradient: Z.ambientGradient),
-        child: child ?? const SizedBox.shrink(),
-      ),
-      home: const AuthGate(),
-    ),
-  );
+                style: settingsState.data.logoStyle,
+                child: MaterialApp(
+                  navigatorKey: _navigatorKey,
+                  debugShowCheckedModeBanner: false,
+                  theme: Z.lightTheme(),
+                  darkTheme: Z.darkTheme(),
+                  themeMode: _themeModeFor(mode),
+                  themeAnimationDuration: const Duration(milliseconds: 260),
+                  themeAnimationCurve: Curves.easeOutCubic,
+                  // Общий фон под всем приложением: плавно анимируется при смене скина и темы.
+                  builder: (context, child) => AnimatedContainer(
+                    duration: const Duration(milliseconds: 260),
+                    curve: Curves.easeOutCubic,
+                    decoration: BoxDecoration(gradient: Z.ambientGradient),
+                    child: child ?? const SizedBox.shrink(),
+                  ),
+                  home: const AuthGate(),
+                ),
+              );
             },
           ),
         ),
