@@ -52,6 +52,13 @@ final class ProfileBannerCleared extends ProfileEvent {
   const ProfileBannerCleared();
 }
 
+/// Пользователь выбрал трек-статус профиля. `null` — убрать музыку.
+final class ProfileStatusMusicUpdated extends ProfileEvent {
+  const ProfileStatusMusicUpdated(this.music);
+
+  final MomentMusic? music;
+}
+
 final class _ProfileStreamUpdated extends ProfileEvent {
   const _ProfileStreamUpdated(this.data);
   final ProfileData data;

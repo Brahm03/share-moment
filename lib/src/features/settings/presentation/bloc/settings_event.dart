@@ -53,6 +53,11 @@ final class SettingsAppDesignChanged extends SettingsEvent {
   final AppSkin skin;
 }
 
+final class SettingsNavLabelModeChanged extends SettingsEvent {
+  const SettingsNavLabelModeChanged(this.mode);
+  final NavLabelMode mode;
+}
+
 final class SettingsUserUnblocked extends SettingsEvent {
   const SettingsUserUnblocked(this.userId);
   final String userId;

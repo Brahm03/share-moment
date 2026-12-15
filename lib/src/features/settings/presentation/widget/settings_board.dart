@@ -10,11 +10,12 @@ import 'package:share_moment/src/features/settings/presentation/screens/active_d
 import 'package:share_moment/src/features/settings/presentation/widget/settings_widgets.dart';
 import 'package:share_moment/widgets/zest_widgets.dart';
 
-/// Настройки аккаунта и приложения, встроенные прямо в страницу профиля.
+/// Настройки аккаунта и приложения.
 ///
 /// Это те же группы, что раньше жили на отдельном экране настроек
-/// (уведомления, оформление, аккаунт, выход), теперь они идут одним скроллом
-/// под содержимым профиля, а вкладку настроек в доке занимает чат.
+/// (уведомления, оформление, аккаунт, выход). Показывается на собственном
+/// экране настроек — в страницу профиля встроен только вход в него,
+/// чтобы настройки не сливались с содержимым профиля.
 class SettingsBoard extends StatelessWidget {
   const SettingsBoard({super.key});
 
@@ -48,15 +49,6 @@ class SettingsBoard extends StatelessWidget {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Padding(
-              padding: EdgeInsets.fromLTRB(
-                Z.isVk ? 16 : 22,
-                24,
-                Z.isVk ? 16 : 22,
-                12,
-              ),
-              child: Text('Settings', style: Z.display(22)),
-            ),
             SettingsGroup(
               padding: _groupPadding,
               rows: [
@@ -100,6 +92,19 @@ class SettingsBoard extends StatelessWidget {
                   trailing: ZSwitch(
                     value: s.glassDock,
                     onChanged: (v) => bloc.add(SettingsGlassDockToggled(v)),
+                  ),
+                ),
+                SettingsRow(
+                  icon: Icons.view_agenda_outlined,
+                  tone: ZTone.secondary,
+                  title: 'Bottom Navigation',
+                  sub: 'Show tab names under the icons or icons only',
+                  trailing: SettingsValue(s.navLabelMode.label),
+                  onTap: () => showNavLabelModeSheet(
+                    context,
+                    current: s.navLabelMode,
+                    onSelected: (m) =>
+                        bloc.add(SettingsNavLabelModeChanged(m)),
                   ),
                 ),
                 SettingsRow(

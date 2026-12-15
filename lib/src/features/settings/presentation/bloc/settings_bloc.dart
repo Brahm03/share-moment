@@ -43,6 +43,9 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
     on<SettingsAppDesignChanged>(
       (e, emit) => _update(emit, state.data.copyWith(appDesign: e.skin)),
     );
+    on<SettingsNavLabelModeChanged>(
+      (e, emit) => _update(emit, state.data.copyWith(navLabelMode: e.mode)),
+    );
     on<SettingsUserUnblocked>(_onUnblock);
     on<_SettingsStreamUpdated>(_onStreamUpdated);
     on<_SettingsStreamFailed>(_onStreamFailed);

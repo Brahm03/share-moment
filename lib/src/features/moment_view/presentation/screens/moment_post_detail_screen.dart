@@ -113,11 +113,7 @@ class _MomentPostDetailScreenState extends State<MomentPostDetailScreen> {
             left: 0,
             right: 0,
             top: 0,
-            child: _TopBar(
-              index: _index,
-              total: posts.length,
-              isPrivate: currentPost.isPrivate,
-            ),
+            child: _TopBar(isPrivate: currentPost.isPrivate),
           ),
         ],
       ),
@@ -142,16 +138,10 @@ class _BackCircle extends StatelessWidget {
   }
 }
 
-/// Верхняя панель: кнопка возврата, индикатор приватности и счётчик слайдов.
+/// Верхняя панель: кнопка возврата и индикатор приватности.
 class _TopBar extends StatelessWidget {
-  const _TopBar({
-    required this.index,
-    required this.total,
-    required this.isPrivate,
-  });
+  const _TopBar({required this.isPrivate});
 
-  final int index;
-  final int total;
   final bool isPrivate;
 
   @override
@@ -164,15 +154,11 @@ class _TopBar extends StatelessWidget {
           children: [
             const _BackCircle(),
             const Spacer(),
-            if (isPrivate) ...[
+            if (isPrivate)
               _GlassBadge(
                 icon: Icons.lock_outline_rounded,
                 label: 'Private',
               ),
-              if (total > 1) const SizedBox(width: 8),
-            ],
-            if (total > 1)
-              _GlassBadge(label: '${index + 1} / $total'),
           ],
         ),
       ),
@@ -306,6 +292,12 @@ class _PostStageState extends State<_PostStage> {
       try {
         if (_loadedUrl != url) {
           await _player.setUrl(url);
+          final music = widget.post.music;
+          final start = music?.trimStart;
+          final end = music?.trimEnd;
+          if (start != null || end != null) {
+            await _player.setClip(start: start, end: end);
+          }
           await _player.setLoopMode(LoopMode.one);
           _loadedUrl = url;
         }

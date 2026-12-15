@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:share_moment/src/core/models/user_model.dart';
 import 'package:share_moment/src/core/service/user_firestore_service.dart';
 import 'package:share_moment/src/features/auth/presentation/extensions/auth_user_x.dart';
+import 'package:share_moment/src/features/moment/model/moment_music.dart';
 import 'package:share_moment/src/features/moment/model/moment_post.dart';
 
 class ProfileMomentItem {
@@ -85,6 +86,7 @@ class ProfileData {
     this.moments = const [],
     this.activities = const [],
     this.events = const [],
+    this.statusMusic,
   });
 
   final String uid;
@@ -105,6 +107,9 @@ class ProfileData {
   final List<String> activities;
   final List<ProfileEventItem> events;
 
+  /// Трек-статус профиля (виден другим пользователям), может отсутствовать.
+  final MomentMusic? statusMusic;
+
   ProfileData copyWith({
     String? uid,
     String? displayName,
@@ -123,6 +128,7 @@ class ProfileData {
     List<ProfileMomentItem>? moments,
     List<String>? activities,
     List<ProfileEventItem>? events,
+    MomentMusic? statusMusic,
   }) {
     return ProfileData(
       uid: uid ?? this.uid,
@@ -142,6 +148,7 @@ class ProfileData {
       moments: moments ?? this.moments,
       activities: activities ?? this.activities,
       events: events ?? this.events,
+      statusMusic: statusMusic ?? this.statusMusic,
     );
   }
 
@@ -164,6 +171,7 @@ class ProfileData {
       totalViews: _formatCount(user.totalViews),
       engagementRate: user.momentsCount == 0 ? '0%' : '8.4%',
       providers: user.providers,
+      statusMusic: user.statusMusic,
       activities: [
         if (connectedSummary != null && connectedSummary.isNotEmpty)
           'Signed in with $connectedSummary',
@@ -198,6 +206,9 @@ abstract interface class ProfileRepository {
 
   /// Полностью сбрасывает обложку (фото и цвет) к фирменному виду.
   Future<void> clearBanner();
+
+  /// Сохраняет трек-статус профиля. `null` — убрать музыку из статуса.
+  Future<void> updateStatusMusic(MomentMusic? music);
 }
 
 class ProfileRepositoryImpl implements ProfileRepository {
@@ -290,5 +301,16 @@ class ProfileRepositoryImpl implements ProfileRepository {
     if (user == null) return;
 
     await _firestoreService.clearBanner(uid: user.uid);
+  }
+
+  @override
+  Future<void> updateStatusMusic(MomentMusic? music) async {
+    final user = _auth.currentUser;
+    if (user == null) return;
+
+    await _firestoreService.updateStatusMusic(
+      uid: user.uid,
+      music: music?.toJson(),
+    );
   }
 }

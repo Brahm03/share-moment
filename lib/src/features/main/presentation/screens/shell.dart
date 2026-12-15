@@ -34,17 +34,38 @@ class Shell extends StatefulWidget {
 class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
   int _index = 0;
 
-  /// Прогресс появления содержимого активной вкладки. При каждом переключении
-  /// проигрывается заново (0 → 1): новый экран появляется мягко — с лёгким
-  /// подъёмом и проявлением, вместо мгновенной «жёсткой» смены, как в TikTok.
+  /// Порядок вкладок в ряду навбара слева-направо (без кнопки «+», у которой
+  /// нет своего экрана): Feed, Explore, Chat, Profile — логические индексы
+  /// 0, 1, 3, 2. Скольжение считаем по этим позициям, а не по логическим
+  /// индексам: иначе переход Feed → Chat проезжал бы через Profile.
+  static const List<int> _navOrder = [0, 1, 3, 2];
+
+  /// Позиция вкладки в ряду навбара (0..3).
+  static int _slotOf(int index) => _navOrder.indexOf(index);
+
+  /// Кривая перехода: разгон-торможение, движение начинается и кончается мягко.
+  static double _tabEase(double t) => Curves.easeInOutCubic.transform(t);
+
+  /// Длительность скользящего перехода между вкладками. Чуть длиннее базовой
+  /// анимации: так полнокадровое скольжение читается мягче и не «проскакивает».
+  static const Duration _tabTransitionDuration = Duration(milliseconds: 380);
+
+  /// Прогресс скользящего перехода (0 → 1): позиция едет от [_fromSlot] к
+  /// [_toSlot].
   late final AnimationController _tabTransition;
 
-  /// Минимальная непрозрачность в начале перехода — контент не «мигает» с
-  /// нуля, а лишь слегка проявляется из почти прозрачного состояния.
-  static const double _tabMinOpacity = 0.5;
+  /// Начальная и конечная ПОЗИЦИИ в ряду навбара для текущего перехода.
+  ///
+  /// Хранится не «предыдущий индекс», а именно непрерывная позиция: если
+  /// пользователь тапнет по третьей вкладке, пока не доехал переход на вторую,
+  /// анимация стартует ровно с текущего места, а не прыгает назад и не проезжает
+  /// лишние разделы.
+  double _fromSlot = 0;
+  double _toSlot = 0;
 
-  /// Насколько содержимое приподнимается в начале перехода (в логических px).
-  static const double _tabSlide = 12;
+  /// Текущая (анимированная) позиция в ряду навбара.
+  double get _currentSlot =>
+      _fromSlot + (_toSlot - _fromSlot) * _tabEase(_tabTransition.value);
 
   /// Сигнал для ленты: увеличивается при повторном тапе по вкладке «Feed»,
   /// чтобы лента обновилась, как в TikTok.
@@ -101,9 +122,13 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
     // value: 1 — первый кадр сразу показывает контент без вступительной анимации.
     _tabTransition = AnimationController(
       vsync: this,
-      duration: Z.motionBase,
+      duration: _tabTransitionDuration,
       value: 1,
     );
+    _fromSlot = _toSlot = _slotOf(_index).toDouble();
+    // Контраст иконок пересчитываем только когда переход закончился: во время
+    // скольжения под доком проезжают два экрана и замер дал бы «мигание».
+    _tabTransition.addStatusListener(_onTabTransitionStatus);
     final user = FirebaseAuth.instance.currentUser;
     if (user != null) {
       _widgetSync = ProfileWidgetSync(
@@ -131,14 +156,23 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
       _refreshTab(index);
       return;
     }
-    setState(() => _index = index);
-    // Запускаем мягкое появление содержимого новой вкладки.
+    // Стартуем переход с текущей позиции, а не с нуля: при быстрых тапах
+    // подряд переход не «прыгает» и не проезжает лишние разделы.
+    final double from = _currentSlot;
+    setState(() {
+      _index = index;
+      _fromSlot = from;
+      _toSlot = _slotOf(index).toDouble();
+    });
     _tabTransition.forward(from: 0);
     // На новой вкладке док показываем и сбрасываем отслеживание скролла.
     _lastScrollPixels = null;
     _setNavVisible(true);
-    // У новой вкладки свой контент под доком — пересчитываем контраст.
-    _maybeProbeDock(force: true);
+  }
+
+  /// По завершении скольжения уточняем контраст иконок под новым контентом.
+  void _onTabTransitionStatus(AnimationStatus status) {
+    if (status == AnimationStatus.completed) _maybeProbeDock(force: true);
   }
 
   /// Обновляет содержимое вкладки [index]: лента и «Explore» перемешивают
@@ -167,6 +201,9 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
     // Контраст нужен только полупрозрачной панели VK: Zest-док непрозрачный и
     // подстраивается под тему сам, а glass-доку адаптивность даёт сам пакет.
     if (Z.skin != AppSkin.vk) return;
+    // Во время скольжения под доком проезжают два экрана: замер дал бы
+    // случайную яркость, и иконки дока «мигали» бы. Ждём конца перехода.
+    if (_tabTransition.isAnimating) return;
     final DateTime now = DateTime.now();
     if (!force && now.difference(_lastProbeAt) < _probeInterval) return;
     _lastProbeAt = now;
@@ -294,6 +331,14 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
       (bloc) => bloc.state.data.glassDock,
     );
 
+    // Режим подписей нижней навигации (Settings → Bottom Navigation):
+    // «иконка + текст» или только иконки.
+    final showLabels =
+        context.select<SettingsBloc, NavLabelMode>(
+          (bloc) => bloc.state.data.navLabelMode,
+        ) ==
+        NavLabelMode.labelAndIcon;
+
     // Палитра Z глобальная и не приходит через InheritedWidget, поэтому при
     // смене режима темы или скина явно перестраиваем вкладки — иначе уже
     // открытые экраны остались бы в старых цветах.
@@ -305,11 +350,12 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
     );
     if (currentSkin != _lastSkin) {
       _lastSkin = currentSkin;
-      _tabTransition.duration = Z.motionBase;
+      _tabTransition.duration = _tabTransitionDuration;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
+        // Перестраиваем вкладки на месте, без проезда между разделами.
+        _fromSlot = _toSlot = _slotOf(_index).toDouble();
         _tabTransition.forward(from: 0);
-        _maybeProbeDock(force: true);
       });
     }
 
@@ -318,14 +364,20 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
     // плавающая капсула с внешними отступами и выступающей кнопкой «+».
     final bool vk = Z.skin == AppSkin.vk;
     final safeBottom = MediaQuery.paddingOf(context).bottom;
-    final dockInset = vk
-        ? safeBottom + ZDock.vkBarHeight + 8
-        : safeBottom + 10 + ZDock.occupiedHeight + 12;
+    // Оба дока (Lumen и Zest) теперь полноширинные и закреплены у нижнего
+    // края. Отступ под ними = высота панели + системная зона снизу.
+    final barHeight = vk
+        ? (showLabels ? ZDock.vkBarHeight : ZDock.vkIconOnlyBarHeight)
+        : (showLabels ? ZDock.occupiedHeight : ZDock.iconOnlyOccupiedHeight);
+    final dockInset = safeBottom + barHeight;
 
     final content = ZDockInset(
       bottom: dockInset,
-      child: IndexedStack(
+      child: _SlidingTabs(
         index: _index,
+        fromSlot: _fromSlot,
+        toSlot: _toSlot,
+        progress: _tabTransition,
         children: [
           FeedScreen(refreshSignal: _feedRefresh),
           ExploreScreen(refreshSignal: _exploreRefresh),
@@ -342,32 +394,10 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
         ? RepaintBoundary(key: _dockProbeKey, child: content)
         : content;
 
-    // Мягкое появление содержимого вкладки: короткий кросс-фейд с лёгким
-    // подъёмом снизу. Состояние и позиции скролла всех вкладок при этом
-    // сохраняются (IndexedStack не пересобирается) — анимируется лишь слой
-    // поверх, поэтому переключение не «дёргается» и не теряет контекст.
-    final animatedContent = AnimatedBuilder(
-      animation: _tabTransition,
-      child: measuredContent,
-      builder: (context, child) {
-        final double t = Z.motionCurve.transform(_tabTransition.value);
-        // Скин VK — стремительный пружинистый переход с минимальным сдвигом;
-        // Zest — мягкое проявление с подъёмом снизу.
-        final double scaleFrom = vk ? 0.965 : 0.985;
-        final double minOpacity = vk ? 0.25 : _tabMinOpacity;
-        final double slide = vk ? 8.0 : _tabSlide;
-        return Opacity(
-          opacity: minOpacity + (1 - minOpacity) * t,
-          child: Transform.translate(
-            offset: Offset(0, (1 - t) * slide),
-            child: Transform.scale(
-              scale: scaleFrom + (1 - scaleFrom) * t,
-              child: child,
-            ),
-          ),
-        );
-      },
-    );
+    // Скользящий переход между вкладками реализован внутри [_SlidingTabs],
+    // который слушает [_tabTransition] и смещает все экраны по горизонтали.
+    // Здесь оставляем обёртку, чтобы не трогать места использования ниже.
+    final animatedContent = measuredContent;
 
     // После кадра пересчитываем контраст иконок: фон под доком мог измениться
     // (первый показ, загрузка фото, смена вкладки/скина/темы). Троттлинг внутри
@@ -389,6 +419,7 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
         onCompose: _openComposer,
         onReselect: _refreshTab,
         visible: _navVisible,
+        showLabels: showLabels,
       );
     }
 
@@ -414,26 +445,118 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
                     onReselect: _refreshTab,
                     visible: _navVisible,
                     onDarkBackground: _dockOnDark,
+                    showLabels: showLabels,
                   )
-                // Zest: плавающая капсула с внешними отступами.
-                : Padding(
-                    padding: EdgeInsets.fromLTRB(12, 0, 12, 10 + safeBottom),
-                    child: Center(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 520),
-                        child: ZDock(
-                          index: _index,
-                          onChanged: _onTabChanged,
-                          onCompose: _openComposer,
-                          onReselect: _refreshTab,
-                          visible: _navVisible,
-                          onDarkBackground: _dockOnDark,
-                        ),
-                      ),
-                    ),
+                // Zest: полноширинная панель, закреплённая у нижнего края —
+                // повторяет раскладку Lumen. Системную зону снизу панель
+                // также учитывает сама.
+                : ZDock(
+                    index: _index,
+                    onChanged: _onTabChanged,
+                    onCompose: _openComposer,
+                    onReselect: _refreshTab,
+                    visible: _navVisible,
+                    onDarkBackground: _dockOnDark,
+                    showLabels: showLabels,
                   ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Контейнер вкладок с горизонтальным скользящим переходом.
+///
+/// В отличие от [IndexedStack], который мгновенно показывает только активный
+/// экран, [_SlidingTabs] держит все экраны в дереве (сохраняя их состояние и
+/// позиции скролла) и смещает их по горизонтали. Во время перехода между
+/// вкладками промежуточные экраны проезжают через область просмотра,
+/// создавая ощущение непрерывного потока между разделами.
+///
+/// Движение получается мягким за счёт двух приёмов:
+///  * плавная кривая с разгоном и торможением — переход не «дёргает» глаз;
+///  * отдельный слой ([RepaintBoundary]) на каждый экран, поэтому на кадре
+///    меняется лишь положение готовой текстуры, а не её содержимое.
+///
+/// Экраны едут плотными (без прозрачности): они непрозрачные, и любое
+/// подтухание сразу проявляло бы фон Scaffold серой пеленой.
+///
+/// [progress] — значение 0..1: на 0 позиция равна [fromSlot], на 1 — [toSlot].
+class _SlidingTabs extends StatelessWidget {
+  const _SlidingTabs({
+    required this.index,
+    required this.fromSlot,
+    required this.toSlot,
+    required this.progress,
+    required this.children,
+  });
+
+  /// Логический индекс активной вкладки — только она принимает нажатия.
+  final int index;
+
+  /// Начальная и конечная позиции в ряду навбара для текущего перехода.
+  final double fromSlot;
+  final double toSlot;
+
+  final Animation<double> progress;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: progress,
+      builder: (context, _) {
+        // Разгон-торможение: скольжение начинается и заканчивается мягко.
+        final double t = _ShellState._tabEase(progress.value);
+        // Текущая ПОЗИЦИЯ в ряду навбара. Каждый экран смещается на
+        // (своя позиция − эта) ширины экрана, поэтому во время анимации видны
+        // именно те соседние разделы, которые соседствуют в навбаре.
+        final double slot = fromSlot + (toSlot - fromSlot) * t;
+        return ClipRect(
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              for (int i = 0; i < children.length; i++)
+                _buildTab(i, _ShellState._slotOf(i) - slot, children[i]),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildTab(int i, double d, Widget child) {
+    // d = 0 — экран по центру; |d| = 1 — соседний; больше 1 — дальше.
+    final bool centered = d.abs() < 0.002;
+
+    // Набор обёрток всегда один и тот же — меняются только ЗНАЧЕНИЯ их
+    // параметров. Если добавлять или убирать обёртку по условию, дерево
+    // элементов под ней меняется, и Flutter полностью пересоздаёт экран вместе
+    // со всем содержимым: картинки загружаются заново, посты запрашиваются
+    // повторно, позиция скролла теряется.
+    //
+    // Прозрачности у экранов нет намеренно: они непрозрачные, и если их
+    // подтухлять (Opacity), сквозь них начинает просвечивать фон Scaffold —
+    // при каждом переходе появляется серая «пелена». Экраны должны ехать
+    // плотными, как две соседние страницы.
+    return Positioned.fill(
+      // Только активная вкладка принимает нажатия; остальные проезжают мимо и
+      // не должны перехватывать жесты.
+      child: IgnorePointer(
+        ignoring: i != index,
+        // Уехавшие вкладки не озвучиваются скринридером.
+        child: ExcludeSemantics(
+          excluding: !centered,
+          child: FractionalTranslation(
+            translation: Offset(d, 0),
+            // Отдельный слой на экран: на кадре меняется только положение
+            // готовой текстуры, содержимое не перерисовывается. Плотная
+            // подложка [Z.backdrop] не даёт соседним экранам просвечивать друг
+            // сквозь друга и корневой фон во время скольжения.
+            child: RepaintBoundary(child: Z.backdrop(child: child)),
+          ),
+        ),
       ),
     );
   }

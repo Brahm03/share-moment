@@ -6,9 +6,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
+import 'package:share_moment/src/core/utils/zest_snackbar.dart';
 import 'package:share_moment/src/features/moment/repository/moment_repository.dart';
 import 'package:share_moment/src/features/profile/repository/profile_repository.dart';
 import 'package:share_moment/widgets/zest_widgets.dart';
+import 'package:share_plus/share_plus.dart';
 
 class ProfileBigAvatar extends StatelessWidget {
   const ProfileBigAvatar({
@@ -1638,6 +1640,32 @@ String formatProfileCount(int count) {
   if (count >= 1000000) return '${(count / 1000000).toStringAsFixed(1)}M';
   if (count >= 1000) return '${(count / 1000).toStringAsFixed(1)}K';
   return '$count';
+}
+
+/// Системный шаринг профиля: имя и @handle. Используется кнопкой «Поделиться»
+/// и в своём, и в чужом профиле. При ошибке шаринга показывает снекбар.
+Future<void> shareProfile(
+  BuildContext context, {
+  required String displayName,
+  required String handle,
+}) async {
+  final name = displayName.trim();
+  final rawTag = handle.trim();
+  final tag = rawTag.isEmpty
+      ? ''
+      : (rawTag.startsWith('@') ? rawTag : '@$rawTag');
+
+  final subject = name.isEmpty ? 'Профиль в Setlog' : name;
+  final identity = [if (name.isNotEmpty) name, if (tag.isNotEmpty) tag].join(' · ');
+  final text =
+      '${identity.isEmpty ? 'Профиль' : identity} — профиль в Setlog';
+
+  try {
+    await SharePlus.instance.share(ShareParams(text: text, subject: subject));
+  } catch (e) {
+    if (!context.mounted) return;
+    ZSnackBar.error(context, 'Не удалось поделиться: $e');
+  }
 }
 
 /// Лист настройки обложки профиля: загрузка фото, выбор цвета из палитры и

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
+import 'package:share_moment/src/core/widgets/z_app_icon.dart';
 import 'package:share_moment/src/features/auth/presentation/extensions/auth_user_x.dart';
 import 'package:share_moment/src/features/settings/repository/setting_repository.dart';
 import 'package:share_moment/widgets/zest_widgets.dart';
@@ -14,8 +15,8 @@ class SettingsGroup extends StatelessWidget {
   final List<Widget> rows;
 
   /// Внешние отступы группы. По умолчанию 16 — как на отдельной странице
-  /// настроек; встроенная в профиль группа использует 22, чтобы совпасть с
-  /// остальными секциями страницы.
+  /// настроек; секции страницы профиля (в том числе кнопка входа в настройки)
+  /// используют 22, чтобы совпасть с остальными секциями.
   final EdgeInsetsGeometry padding;
 
   @override
@@ -384,6 +385,152 @@ class _SkinSwatch extends StatelessWidget {
             borderRadius: BorderRadius.circular(6),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Выбор режима подписей нижней навигации: «иконка + текст» или только
+/// иконки. Каждый вариант сопровождается живым мини-превью дока.
+Future<void> showNavLabelModeSheet(
+  BuildContext context, {
+  required NavLabelMode current,
+  required ValueChanged<NavLabelMode> onSelected,
+}) {
+  return _showZestSheet<void>(
+    context,
+    builder: (ctx) => Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Bottom Navigation', style: Z.display(24)),
+        const SizedBox(height: 4),
+        Text(
+          'Show tab names under the icons, or keep it icon-only',
+          style: Z.text(12.5, w: FontWeight.w600, color: Z.ink2),
+        ),
+        const SizedBox(height: 16),
+        for (final mode in NavLabelMode.values) ...[
+          Builder(
+            builder: (_) {
+              final selected = mode == current;
+              final bool iconOnly = mode == NavLabelMode.iconOnly;
+              return ZBlock(
+                radius: Z.isVk ? 14 : 18,
+                lip: Z.isVk ? 0 : 3,
+                fill: selected ? Z.primarySoft : Z.bg,
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                onTap: () {
+                  HapticFeedback.mediumImpact();
+                  Navigator.pop(ctx);
+                  onSelected(mode);
+                },
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            iconOnly ? 'Icons only' : 'Icons + text',
+                            style: Z.text(
+                              14.5,
+                              w: FontWeight.w800,
+                              color: selected ? Z.onPrimarySoft : Z.ink,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            iconOnly
+                                ? 'Just the glyphs — a wider, cleaner dock'
+                                : 'Tab names under each icon',
+                            style: Z.text(11.5, w: FontWeight.w600, color: Z.ink2),
+                          ),
+                          const SizedBox(height: 10),
+                          _NavLabelPreview(showLabels: !iconOnly),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Icon(
+                      selected
+                          ? Icons.check_circle_rounded
+                          : Icons.radio_button_unchecked,
+                      size: 20,
+                      color: selected ? Z.primary : Z.ink2,
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+          const SizedBox(height: 10),
+        ],
+        const SizedBox(height: 4),
+        ZButton(label: 'Cancel', onTap: () => Navigator.pop(ctx)),
+      ],
+    ),
+  );
+}
+
+/// Мини-превью нижнего дока: показывает, как выглядят вкладки в выбранном
+/// режиме — с подписями под иконками или только иконки.
+class _NavLabelPreview extends StatelessWidget {
+  const _NavLabelPreview({required this.showLabels});
+
+  final bool showLabels;
+
+  static const _glyphs = <ZIconGlyph>[
+    ZIconGlyph.feed,
+    ZIconGlyph.explore,
+    ZIconGlyph.person,
+    ZIconGlyph.chat,
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: EdgeInsets.symmetric(
+        horizontal: 16,
+        vertical: showLabels ? 9 : 12,
+      ),
+      decoration: BoxDecoration(
+        color: Z.surface,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: Z.outline, width: 1.6),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          for (int i = 0; i < _glyphs.length; i++)
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ZAppIcon(
+                  _glyphs[i],
+                  size: 18,
+                  color: i == 0 ? Z.primary : Z.ink2,
+                ),
+                AnimatedSize(
+                  duration: Z.motionFast,
+                  curve: Z.motionCurve,
+                  child: showLabels
+                      ? Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: Container(
+                            width: 18,
+                            height: 3,
+                            decoration: BoxDecoration(
+                              color: i == 0 ? Z.primary : Z.ink3,
+                              borderRadius: BorderRadius.circular(99),
+                            ),
+                          ),
+                        )
+                      : const SizedBox.shrink(),
+                ),
+              ],
+            ),
+        ],
       ),
     );
   }

@@ -289,7 +289,15 @@ class _FeedViewState extends State<_FeedView> {
         children.add(
           Padding(
             padding: EdgeInsets.only(bottom: Z.isVk ? 8 : 10),
-            child: _MomentCard(post: post, onTap: () => openMoment(posts, i)),
+            // Карточки мягко проявляются снизу при появлении (лёгкий каскад).
+            // Анимация одноразовая и не переигрывается при перестроении ленты.
+            child: ZFadeIn(
+              delay: Duration(milliseconds: (i % 5) * 40),
+              child: _MomentCard(
+                post: post,
+                onTap: () => openMoment(posts, i),
+              ),
+            ),
           ),
         );
         final postCount = i + 1;

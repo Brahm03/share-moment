@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' show ImageFilter;
 
 import 'package:cached_network_image/cached_network_image.dart';
@@ -7,6 +8,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
 import 'package:share_moment/src/core/models/user_model.dart';
 import 'package:share_moment/src/core/service/user_firestore_service.dart';
+import 'package:share_moment/src/core/widgets/z_app_icon.dart';
 
 /// Zest signature: an ink outline and a solid "lip" under the block.
 ///
@@ -46,10 +48,16 @@ class ZBlock extends StatefulWidget {
 
 class _ZBlockState extends State<ZBlock> {
   bool _pressed = false;
+  bool _hovered = false;
 
   void _setPressed(bool value) {
     if (_pressed == value || !mounted) return;
     setState(() => _pressed = value);
+  }
+
+  void _setHovered(bool value) {
+    if (_hovered == value || !mounted) return;
+    setState(() => _hovered = value);
   }
 
   @override
@@ -112,21 +120,111 @@ class _ZBlockState extends State<ZBlock> {
 
     if (!interactive) return box;
 
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTapDown: (_) => _setPressed(true),
-      onTapUp: (_) => _setPressed(false),
-      onTapCancel: () => _setPressed(false),
-      onTap: () {
-        Z.hapticTap();
-        widget.onTap?.call();
-      },
-      child: AnimatedScale(
-        scale: _pressed ? (vk ? 0.975 : 0.965) : 1,
-        duration: Z.motionFast,
-        curve: Z.motionCurve,
-        child: box,
+    // Лёгкий микро-отклик: при наведении (десктоп/веб) блок чуть приподнимается,
+    // при нажатии — слегка «продавливается». Обе анимации короткие и не влияют
+    // на производительность.
+    final double scale = _pressed
+        ? (vk ? 0.975 : 0.965)
+        : (_hovered ? 1.02 : 1);
+
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => _setHovered(true),
+      onExit: (_) => _setHovered(false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: (_) => _setPressed(true),
+        onTapUp: (_) => _setPressed(false),
+        onTapCancel: () => _setPressed(false),
+        onTap: () {
+          Z.hapticTap();
+          widget.onTap?.call();
+        },
+        child: AnimatedScale(
+          scale: scale,
+          duration: Z.motionFast,
+          curve: Z.motionCurve,
+          child: box,
+        ),
       ),
+    );
+  }
+}
+
+/// Лёгкая анимация появления: контент мягко проявляется и слегка поднимается
+/// снизу. Используется для карточек и списков, чтобы появление элементов было
+/// плавным, а не резким. Анимация одноразовая (запускается один раз при
+/// построении), поэтому не влияет на производительность при скролле.
+class ZFadeIn extends StatefulWidget {
+  const ZFadeIn({
+    super.key,
+    required this.child,
+    this.delay = Duration.zero,
+    this.duration = const Duration(milliseconds: 380),
+    this.offset = 14,
+    this.curve = Curves.easeOutCubic,
+  });
+
+  final Widget child;
+
+  /// Задержка перед началом анимации (для каскада появления списков).
+  final Duration delay;
+
+  /// Длительность проявления.
+  final Duration duration;
+
+  /// На сколько пикселей контент поднимается при появлении.
+  final double offset;
+
+  final Curve curve;
+
+  @override
+  State<ZFadeIn> createState() => _ZFadeInState();
+}
+
+class _ZFadeInState extends State<ZFadeIn>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: widget.duration,
+    );
+    if (widget.delay == Duration.zero) {
+      _controller.forward();
+    } else {
+      _timer = Timer(widget.delay, () {
+        if (mounted) _controller.forward();
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, child) {
+        final double t = widget.curve.transform(_controller.value);
+        return Opacity(
+          opacity: t,
+          child: Transform.translate(
+            offset: Offset(0, (1 - t) * widget.offset),
+            child: child,
+          ),
+        );
+      },
+      child: widget.child,
     );
   }
 }
@@ -547,6 +645,7 @@ class ZIconButton extends StatelessWidget {
   const ZIconButton({
     super.key,
     required this.icon,
+    this.glyph,
     this.onTap,
     this.size = 42,
     this.tone = ZTone.plain,
@@ -555,6 +654,7 @@ class ZIconButton extends StatelessWidget {
   });
 
   final IconData icon;
+  final ZIconGlyph? glyph;
   final VoidCallback? onTap;
   final double size;
   final ZTone tone;
@@ -575,7 +675,9 @@ class ZIconButton extends StatelessWidget {
         width: size,
         height: size,
         child: Center(
-          child: Icon(icon, size: iconSize, color: Z.on(tone)),
+          child: glyph == null
+              ? Icon(icon, size: iconSize, color: Z.on(tone))
+              : ZAppIcon(glyph!, size: iconSize, color: Z.on(tone)),
         ),
       ),
     );
@@ -1409,6 +1511,7 @@ class ZDock extends StatelessWidget {
     this.onReselect,
     this.visible = true,
     this.onDarkBackground = false,
+    this.showLabels = true,
   });
   final int index;
   final ValueChanged<int> onChanged;
@@ -1430,43 +1533,42 @@ class ZDock extends StatelessWidget {
   /// на непрозрачный Zest-док не влияет.
   final bool onDarkBackground;
 
-  static const _items = <(IconData, IconData, String)>[
-    (Icons.movie_outlined, Icons.movie_rounded, 'Feed'),
-    (Icons.explore_outlined, Icons.explore_rounded, 'Explore'),
-    (Icons.person_outline, Icons.person_rounded, 'Profile'),
-    (Icons.chat_bubble_outline, Icons.chat_bubble_rounded, 'Chat'),
+  /// Показывать ли подписи под иконками. Когда `false` — док переходит в
+  /// компактный режим «только иконки»: подписи плавно сворачиваются, иконки
+  /// чуть укрупняются, а сама таблетка (и панель VK) становится ниже.
+  final bool showLabels;
+
+  static const _items = <(ZIconGlyph, ZIconGlyph, String)>[
+    (ZIconGlyph.feed, ZIconGlyph.feed, 'Feed'),
+    (ZIconGlyph.explore, ZIconGlyph.explore, 'Explore'),
+    (ZIconGlyph.person, ZIconGlyph.person, 'Profile'),
+    (ZIconGlyph.chat, ZIconGlyph.chat, 'Chat'),
   ];
 
-  /// Порядок вкладок в доке VK: «Создать» по центру, а Chat и Profile
-  /// меняются местами — расположение иконок отличается от Zest.
+  /// Порядок вкладок в доке (Lumen-раскладка): «Создать» по центру, а Chat и
+  /// Profile меняются местами. Используется и Zest-доком, чтобы повторить
+  /// расположение элементов навбара Lumen.
   static const List<int?> _vkOrder = [0, 1, null, 3, 2];
 
-  /// Центральный слот между «Explore» и «Profile» отдан кнопке «+» (Zest).
-  static const int _composeSlot = 2;
-
-  /// Всего слотов в доке Zest: 4 вкладки + центральный под кнопку «+».
-  static const int _slots = 5;
-
-  /// Позиция вкладки в 5-слотовом ряду (центральный слот пропускается).
-  static int _slotFor(int itemIndex) =>
-      itemIndex < _composeSlot ? itemIndex : itemIndex + 1;
-
-  /// Высота самой «таблетки» дока Zest без внешних отступов.
+  /// Высота панели дока Zest (без учёта системной зоны снизу).
   static const double _barHeight = 58;
 
-  /// Вертикальный внутренний отступ таблетки Zest.
-  static const double _barPadding = 6;
-
-  /// Насколько кнопка «+» выступает над доком Zest.
-  static const double _composeLift = 26;
+  /// Высота панели в компактном режиме «только иконки». Одинакова для обоих
+  /// скинов: док Zest структурно повторяет док Lumen (в т.ч. по высоте).
+  static const double _iconOnlyBarHeight = 46;
 
   /// Высота полноширинной панели VK (без учёта системной зоны снизу).
   /// Публичная — shell резервирует по ней отступ под доком.
   static const double vkBarHeight = 58;
 
-  /// Полная высота дока Zest вместе с выступающей кнопкой «+».
-  static const double occupiedHeight =
-      _barHeight + _barPadding * 2 + _composeLift;
+  /// Полная высота панели Zest (без учёта системной зоны снизу).
+  static const double occupiedHeight = _barHeight;
+
+  /// Полная высота панели Zest в компактном режиме «только иконки».
+  static const double iconOnlyOccupiedHeight = _iconOnlyBarHeight;
+
+  /// Высота панели VK в компактном режиме «только иконки».
+  static const double vkIconOnlyBarHeight = _iconOnlyBarHeight;
 
   @override
   Widget build(BuildContext context) {
@@ -1488,227 +1590,148 @@ class ZDock extends StatelessWidget {
             ignoring: t < 0.6,
             child: vk
                 ? _buildVK(context, clampedT, onDarkBackground)
-                : Opacity(opacity: clampedT, child: _buildZest(t)),
+                : Opacity(opacity: clampedT, child: _buildZest(context, t)),
           ),
         );
       },
     );
   }
 
-  /// Док скина Zest: плавающая капсула с выступающей кнопкой «+».
+  /// Док скина Zest: полноширинная панель у нижнего края, полностью повторяющая
+  /// расположение элементов, отступы и визуальную структуру навбара Lumen
+  /// (Feed, Explore, [+], Chat, Profile), но в фирменной стилистике Zest.
   ///
-  /// [t] — видимость (1 — виден, 0 — скрыт). По мере скрытия капсула теряет
-  /// плотность: непрозрачная заливка превращается в «морозное стекло» —
-  /// полупрозрачную поверхность с размытием, как адаптивный таб-бар в iOS,
-  /// который при прокрутке становится полупрозрачным.
-  Widget _buildZest(double t) {
+  /// Панель закреплена в нижней части экрана на всех разрешениях: контент
+  /// прокручивается под ней, а системную зону снизу она учитывает сама.
+  ///
+  /// [t] — видимость (1 — виден, 0 — скрыт). По мере скрытия панель плавно
+  /// уезжает вниз и растворяется вместе с размытием фона под ней.
+  Widget _buildZest(BuildContext context, double t) {
+    final double safeBottom = MediaQuery.paddingOf(context).bottom;
+    final double blurSigma = (1 - t) * 16;
     final Color fill = Color.lerp(
-      Z.surface.withValues(alpha: 0.55),
+      Z.surface.withValues(alpha: 0.7),
       Z.surface,
       t,
     )!;
-    final double blur = (1 - t) * 16;
-    return SizedBox(
-      // Док выше своей таблетки, чтобы выступающая кнопка «+» оставалась
-      // внутри границ и продолжала ловить нажатия.
-      height: occupiedHeight,
-      child: Stack(
-        children: [
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            child: Stack(
-              children: [
-                // Размытие проявляется только вместе со «стекленением» — в
-                // обычном состоянии слоя нет (экономия на длинных списках).
-                if (blur > 0.5)
-                  Positioned.fill(
-                    child: IgnorePointer(
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(999),
-                        child: BackdropFilter(
-                          filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
-                          child: const SizedBox.expand(),
+
+    final Widget barContent = Opacity(
+      opacity: t,
+      child: Padding(
+        padding: EdgeInsets.only(bottom: safeBottom),
+        child: AnimatedContainer(
+          duration: Z.motionBase,
+          curve: Z.motionCurve,
+          height: showLabels ? _barHeight : _iconOnlyBarHeight,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final slotWidth = constraints.maxWidth / _vkOrder.length;
+              // Индекс активной вкладки в 5-слотовом ряду Lumen-раскладки.
+              final int activeSlot = _vkOrder.indexOf(index);
+              return Stack(
+                children: [
+                  // Подсветка активной вкладки — плавно переезжает между
+                  // слотами, повторяя поведение индикатора в Lumen.
+                  if (activeSlot >= 0)
+                    AnimatedPositioned(
+                      duration: const Duration(milliseconds: 420),
+                      curve: Curves.easeOutBack,
+                      left: slotWidth * activeSlot,
+                      top: 6,
+                      bottom: 6,
+                      width: slotWidth,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 2,
+                        ),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(999),
+                          child: Container(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                                colors: [
+                                  Z.primary.withValues(alpha: 0.22),
+                                  Z.tertiary.withValues(alpha: 0.14),
+                                ],
+                              ),
+                              borderRadius: BorderRadius.circular(999),
+                              border: Border.all(
+                                color: Colors.white.withValues(alpha: 0.7),
+                                width: 1,
+                              ),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Z.primary.withValues(alpha: 0.14),
+                                  blurRadius: 16,
+                                  offset: const Offset(0, 4),
+                                ),
+                              ],
+                            ),
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                ZBlock(
-                  radius: 999,
-                  lip: 3,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 7,
-                    vertical: _barPadding,
-                  ),
-                  fill: fill,
-                  child: SizedBox(
-                    height: _barHeight,
-                    child: LayoutBuilder(
-                      builder: (context, constraints) {
-                        final slotWidth = constraints.maxWidth / _slots;
-                        return Stack(
-                          children: [
-                            AnimatedPositioned(
-                              duration: const Duration(milliseconds: 420),
-                              curve: Curves.easeOutBack,
-                              left: slotWidth * _slotFor(index),
-                              top: 0,
-                              bottom: 0,
-                              width: slotWidth,
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 3,
-                                  vertical: 1,
+                  Row(
+                    children: [
+                      for (final slot in _vkOrder)
+                        Expanded(
+                          child: slot == null
+                              ? _ZDockComposeButton(onTap: onCompose)
+                              : _ZestDockItem(
+                                  icon: _items[slot].$1,
+                                  activeIcon: _items[slot].$2,
+                                  label: _items[slot].$3,
+                                  selected: slot == index,
+                                  showLabels: showLabels,
+                                  onTap: () {
+                                    Z.hapticTap();
+                                    if (slot == index) {
+                                      onReselect?.call(slot);
+                                    } else {
+                                      onChanged(slot);
+                                    }
+                                  },
                                 ),
-                                child: ClipRRect(
-                                  borderRadius: BorderRadius.circular(999),
-                                  child: BackdropFilter(
-                                    filter: ImageFilter.blur(
-                                      sigmaX: 10,
-                                      sigmaY: 10,
-                                    ),
-                                    child: Container(
-                                      decoration: BoxDecoration(
-                                        gradient: LinearGradient(
-                                          begin: Alignment.topLeft,
-                                          end: Alignment.bottomRight,
-                                          colors: [
-                                            Z.primary.withValues(alpha: 0.2),
-                                            Z.tertiary.withValues(alpha: 0.13),
-                                          ],
-                                        ),
-                                        borderRadius: BorderRadius.circular(
-                                          999,
-                                        ),
-                                        border: Border.all(
-                                          color: Colors.white.withValues(
-                                            alpha: 0.82,
-                                          ),
-                                          width: 1,
-                                        ),
-                                        boxShadow: [
-                                          BoxShadow(
-                                            color: Z.primary.withValues(
-                                              alpha: 0.12,
-                                            ),
-                                            blurRadius: 16,
-                                            offset: const Offset(0, 4),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                            Row(
-                              children: [
-                                for (int i = 0; i < _items.length; i++) ...[
-                                  if (i == _composeSlot)
-                                    const Expanded(child: SizedBox.shrink()),
-                                  Expanded(
-                                    child: Semantics(
-                                      button: true,
-                                      selected: i == index,
-                                      label: _items[i].$3,
-                                      child: GestureDetector(
-                                        behavior: HitTestBehavior.opaque,
-                                        onTap: () {
-                                          if (i != index) {
-                                            onChanged(i);
-                                          } else {
-                                            onReselect?.call(i);
-                                          }
-                                        },
-                                        child: Column(
-                                          mainAxisAlignment:
-                                              MainAxisAlignment.center,
-                                          children: [
-                                            AnimatedScale(
-                                              scale: i == index ? 1.12 : 1,
-                                              duration: const Duration(
-                                                milliseconds: 340,
-                                              ),
-                                              curve: Curves.elasticOut,
-                                              child: AnimatedSwitcher(
-                                                duration: const Duration(
-                                                  milliseconds: 220,
-                                                ),
-                                                transitionBuilder:
-                                                    (child, animation) =>
-                                                        ScaleTransition(
-                                                          scale: animation,
-                                                          child: FadeTransition(
-                                                            opacity: animation,
-                                                            child: child,
-                                                          ),
-                                                        ),
-                                                child: Icon(
-                                                  i == index
-                                                      ? _items[i].$2
-                                                      : _items[i].$1,
-                                                  key: ValueKey(
-                                                    '${_items[i].$3}-${i == index}',
-                                                  ),
-                                                  size: 21,
-                                                  color: i == index
-                                                      ? Z.primary
-                                                      : Z.ink3,
-                                                ),
-                                              ),
-                                            ),
-                                            const SizedBox(height: 2),
-                                            SizedBox(
-                                              height: 17,
-                                              child: AnimatedDefaultTextStyle(
-                                                duration: const Duration(
-                                                  milliseconds: 180,
-                                                ),
-                                                curve: Curves.easeOutCubic,
-                                                style: Z.text(
-                                                  10.5,
-                                                  w: i == index
-                                                      ? FontWeight.w800
-                                                      : FontWeight.w700,
-                                                  color: i == index
-                                                      ? Z.ink
-                                                      : Z.ink2,
-                                                ),
-                                                child: Text(
-                                                  _items[i].$3,
-                                                  maxLines: 1,
-                                                  softWrap: false,
-                                                  overflow: TextOverflow.fade,
-                                                ),
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ],
-                        );
-                      },
-                    ),
+                        ),
+                    ],
                   ),
-                ),
-              ],
-            ),
+                ],
+              );
+            },
           ),
-          // Центральная кнопка «+» вынесена из ZBlock, чтобы не обрезалась
-          // его скруглением, и выпирает над доком.
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            child: Center(child: _ZDockComposeButton(onTap: onCompose)),
+        ),
+      ),
+    );
+
+    final Widget panel = DecoratedBox(
+      decoration: BoxDecoration(
+        color: fill,
+        border: Border(
+          top: BorderSide(
+            color: Z.line.withValues(alpha: Z.line.a * t),
+            width: 0.7,
+          ),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Z.outline.withValues(alpha: 0.06 * t),
+            blurRadius: 24,
+            offset: const Offset(0, -6),
           ),
         ],
+      ),
+      child: barContent,
+    );
+
+    if (blurSigma <= 0.5) return panel;
+
+    return ClipRect(
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma),
+        child: panel,
       ),
     );
   }
@@ -1721,9 +1744,8 @@ class ZDock extends StatelessWidget {
   /// [t] — видимость дока: вместе с ней убывают и размытие, и тонировка, поэтому
   /// панель «тает» незаметно, без резкой границы и без рывка.
   ///
-  /// [onDark] — фон под панелью тёмный: тогда подписи и неактивные иконки
-  /// становятся белыми, чтобы читаться на тёмном фоне (активная вкладка всегда
-  /// фирменный синий [Z.primary] — он различим на любом фоне).
+  /// [onDark] — фон под панелью тёмный — иконка и подпись перекрашиваются в белый
+  /// (активная вкладка остаётся фирменным синим [Z.primary] — он различим на любом фоне).
   Widget _buildVK(BuildContext context, double t, bool onDark) {
     final double safeBottom = MediaQuery.paddingOf(context).bottom;
     final double blurSigma = Z.glassBlur * t;
@@ -1731,8 +1753,10 @@ class ZDock extends StatelessWidget {
       opacity: t,
       child: Padding(
         padding: EdgeInsets.only(bottom: safeBottom),
-        child: SizedBox(
-          height: vkBarHeight,
+        child: AnimatedContainer(
+          duration: Z.motionBase,
+          curve: Z.motionCurve,
+          height: showLabels ? vkBarHeight : vkIconOnlyBarHeight,
           child: Row(
             children: [
               for (final slot in _vkOrder)
@@ -1744,6 +1768,7 @@ class ZDock extends StatelessWidget {
                           activeIcon: _items[slot].$2,
                           label: _items[slot].$3,
                           selected: slot == index,
+                          showLabels: showLabels,
                           onDark: onDark,
                           onTap: () {
                             Z.hapticTap();
@@ -1792,14 +1817,18 @@ class _VKDockItem extends StatefulWidget {
     required this.activeIcon,
     required this.label,
     required this.selected,
+    required this.showLabels,
     required this.onDark,
     required this.onTap,
   });
 
-  final IconData icon;
-  final IconData activeIcon;
+  final ZIconGlyph icon;
+  final ZIconGlyph activeIcon;
   final String label;
   final bool selected;
+
+  /// Показывать ли подпись под иконкой (режим «только иконки» скрывает её).
+  final bool showLabels;
 
   /// Фон под панелью тёмный — иконка и подпись перекрашиваются в белый
   /// (активная вкладка остаётся фирменным синим).
@@ -1835,6 +1864,7 @@ class _VKDockItemState extends State<_VKDockItem> {
           curve: Z.motionCurve,
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
             children: [
               AnimatedContainer(
                 duration: Z.motionBase,
@@ -1845,7 +1875,8 @@ class _VKDockItemState extends State<_VKDockItem> {
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: AnimatedScale(
-                  scale: widget.selected ? 1.08 : 1,
+                  scale: (widget.selected ? 1.08 : 1) *
+                      (widget.showLabels ? 1 : 1.14),
                   duration: Z.motionBase,
                   curve: Z.motionSpring,
                   child: AnimatedSwitcher(
@@ -1854,9 +1885,11 @@ class _VKDockItemState extends State<_VKDockItem> {
                       scale: animation,
                       child: FadeTransition(opacity: animation, child: child),
                     ),
-                    child: Icon(
+                    child: ZAppIcon(
                       widget.selected ? widget.activeIcon : widget.icon,
                       key: ValueKey('${widget.label}-${widget.selected}'),
+                      // Активная вкладка — залитый глиф.
+                      filled: widget.selected,
                       size: 22,
                       color: widget.selected
                           ? Z.primary
@@ -1865,23 +1898,39 @@ class _VKDockItemState extends State<_VKDockItem> {
                   ),
                 ),
               ),
-              const SizedBox(height: 2),
-              AnimatedDefaultTextStyle(
-                duration: Z.motionFast,
+              AnimatedSize(
+                duration: Z.motionBase,
                 curve: Z.motionCurve,
-                style: Z.text(
-                  10.5,
-                  w: widget.selected ? FontWeight.w700 : FontWeight.w600,
-                  color: widget.selected
-                      ? Z.primary
-                      : (widget.onDark ? Colors.white70 : Z.ink2),
-                ),
-                child: Text(
-                  widget.label,
-                  maxLines: 1,
-                  softWrap: false,
-                  overflow: TextOverflow.fade,
-                ),
+                alignment: Alignment.center,
+                child: widget.showLabels
+                    ? Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const SizedBox(height: 2),
+                          AnimatedDefaultTextStyle(
+                            duration: Z.motionFast,
+                            curve: Z.motionCurve,
+                            style: Z.text(
+                              10.5,
+                              w: widget.selected
+                                  ? FontWeight.w700
+                                  : FontWeight.w600,
+                              color: widget.selected
+                                  ? Z.primary
+                                  : (widget.onDark
+                                        ? Colors.white70
+                                        : Z.ink2),
+                            ),
+                            child: Text(
+                              widget.label,
+                              maxLines: 1,
+                              softWrap: false,
+                              overflow: TextOverflow.fade,
+                            ),
+                          ),
+                        ],
+                      )
+                    : const SizedBox(width: 0, height: 0),
               ),
             ],
           ),
@@ -1926,6 +1975,10 @@ class _VKComposeButtonState extends State<_VKComposeButton> {
             child: Container(
               width: 44,
               height: 36,
+              // Без `alignment` Container отдаёт иконке жёсткие ограничения
+              // 44×36: она растягивается на всю кнопку, плюс становится большим
+              // и сплюснутым, а `size` игнорируется.
+              alignment: Alignment.center,
               decoration: BoxDecoration(
                 color: Z.primary,
                 borderRadius: BorderRadius.circular(12),
@@ -1937,7 +1990,12 @@ class _VKComposeButtonState extends State<_VKComposeButton> {
                   ),
                 ],
               ),
-              child: Icon(Icons.add_rounded, size: 23, color: Z.onPrimary),
+              child: ZAppIcon(
+                ZIconGlyph.add,
+                size: 18,
+                color: Z.onPrimary,
+                strokeScale: 0.85,
+              ),
             ),
           ),
         ),
@@ -1981,30 +2039,142 @@ class _ZDockComposeButtonState extends State<_ZDockComposeButton> {
           duration: const Duration(milliseconds: 140),
           curve: Curves.easeOutCubic,
           child: Container(
-            width: 56,
-            height: 56,
+            width: 42,
+            height: 42,
+            // `alignment` обязателен: иначе Container растягивает иконку на всю
+            // кнопку, и плюс получается крупным и жирным вместо аккуратного.
+            alignment: Alignment.center,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
+              // Без тёмной обводки и «липа»: чистый градиент с мягкой цветной
+              // тенью — плюс не выглядит грузным.
               gradient: LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
                 colors: [Z.primary, Z.tertiary],
               ),
-              border: Border.all(color: Z.outline, width: 2),
               boxShadow: [
                 BoxShadow(
-                  color: Z.outline,
-                  offset: const Offset(0, 3),
-                  blurRadius: 0,
-                ),
-                BoxShadow(
-                  color: Z.primary.withValues(alpha: 0.35),
-                  blurRadius: 18,
-                  offset: const Offset(0, 8),
+                  color: Z.primary.withValues(alpha: 0.32),
+                  blurRadius: 16,
+                  offset: const Offset(0, 6),
                 ),
               ],
             ),
-            child: Icon(Icons.add_rounded, size: 30, color: Z.onPrimary),
+            // Тонкий аккуратный «+», а не жирный крест.
+            child: ZAppIcon(
+              ZIconGlyph.add,
+              size: 20,
+              color: Z.onPrimary,
+              strokeScale: 0.85,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Вкладка дока скина Zest в полноширинной Lumen-раскладке: иконка с подписью
+/// и подсветкой активной вкладки. Визуальные токены Z адаптируются к скину,
+/// поэтому в Zest-скинах используются фирменные градиенты и цвета.
+class _ZestDockItem extends StatefulWidget {
+  const _ZestDockItem({
+    required this.icon,
+    required this.activeIcon,
+    required this.label,
+    required this.selected,
+    required this.showLabels,
+    required this.onTap,
+  });
+
+  final ZIconGlyph icon;
+  final ZIconGlyph activeIcon;
+  final String label;
+  final bool selected;
+
+  /// Показывать ли подпись под иконкой (режим «только иконки» скрывает её).
+  final bool showLabels;
+  final VoidCallback onTap;
+
+  @override
+  State<_ZestDockItem> createState() => _ZestDockItemState();
+}
+
+class _ZestDockItemState extends State<_ZestDockItem> {
+  bool _pressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      selected: widget.selected,
+      label: widget.label,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: (_) => setState(() => _pressed = true),
+        onTapUp: (_) => setState(() => _pressed = false),
+        onTapCancel: () => setState(() => _pressed = false),
+        onTap: widget.onTap,
+        child: AnimatedScale(
+          scale: _pressed ? 0.88 : 1,
+          duration: Z.motionFast,
+          curve: Z.motionCurve,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AnimatedScale(
+                scale: (widget.selected ? 1.1 : 1) *
+                    (widget.showLabels ? 1 : 1.14),
+                duration: Z.motionBase,
+                curve: Z.motionSpring,
+                child: AnimatedSwitcher(
+                  duration: Z.motionFast,
+                  transitionBuilder: (child, animation) => ScaleTransition(
+                    scale: animation,
+                    child: FadeTransition(opacity: animation, child: child),
+                  ),
+                  child: ZAppIcon(
+                    widget.selected ? widget.activeIcon : widget.icon,
+                    key: ValueKey('${widget.label}-${widget.selected}'),
+                    filled: widget.selected,
+                    size: 22,
+                    color: widget.selected ? Z.primary : Z.ink3,
+                  ),
+                ),
+              ),
+              AnimatedSize(
+                duration: Z.motionBase,
+                curve: Z.motionCurve,
+                alignment: Alignment.center,
+                child: widget.showLabels
+                    ? Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const SizedBox(height: 2),
+                          AnimatedDefaultTextStyle(
+                            duration: Z.motionFast,
+                            curve: Z.motionCurve,
+                            style: Z.text(
+                              10.5,
+                              w: widget.selected
+                                  ? FontWeight.w800
+                                  : FontWeight.w600,
+                              color: widget.selected ? Z.ink : Z.ink3,
+                            ),
+                            child: Text(
+                              widget.label,
+                              maxLines: 1,
+                              softWrap: false,
+                              overflow: TextOverflow.fade,
+                            ),
+                          ),
+                        ],
+                      )
+                    : const SizedBox(width: 0, height: 0),
+              ),
+            ],
           ),
         ),
       ),
@@ -2017,10 +2187,12 @@ class ZIconTile extends StatelessWidget {
   const ZIconTile({
     super.key,
     required this.icon,
+    this.glyph,
     this.tone = ZTone.primary,
     this.size = 38,
   });
   final IconData icon;
+  final ZIconGlyph? glyph;
   final ZTone tone;
   final double size;
 
@@ -2035,7 +2207,9 @@ class ZIconTile extends StatelessWidget {
         borderRadius: BorderRadius.circular(vk ? 10 : 12),
         border: vk ? null : Border.all(color: Z.outline, width: 2),
       ),
-      child: Icon(icon, size: size * 0.52, color: Z.on(tone)),
+      child: glyph == null
+          ? Icon(icon, size: size * 0.52, color: Z.on(tone))
+          : ZAppIcon(glyph!, size: size * 0.52, color: Z.on(tone)),
     );
   }
 }

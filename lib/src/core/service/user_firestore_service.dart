@@ -247,4 +247,16 @@ class UserFirestoreService {
       'updatedAt': FieldValue.serverTimestamp(),
     });
   }
+
+  /// Сохраняет трек-статус профиля (`music` — уже сериализованный трек или
+  /// `null`, чтобы убрать музыку из статуса).
+  Future<void> updateStatusMusic({
+    required String uid,
+    required Map<String, dynamic>? music,
+  }) async {
+    await _firestore.collection('users').doc(uid).update({
+      'statusMusic': music,
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
+  }
 }

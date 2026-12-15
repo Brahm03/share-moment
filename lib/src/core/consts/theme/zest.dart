@@ -21,7 +21,8 @@ enum AppSkin {
     for (final s in AppSkin.values) {
       if (s.name == value) return s;
     }
-    return AppSkin.zest;
+    // Для всех новых пользователей темой по умолчанию является Lumen.
+    return AppSkin.vk;
   }
 }
 
@@ -126,7 +127,9 @@ class Z {
   static set brightness(Brightness value) => _brightness = value;
 
   // ---- Текущий скин -------------------------------------------------------
-  static AppSkin _skin = AppSkin.zest;
+  // По умолчанию — Lumen: для всех новых пользователей при первом входе
+  // активной темой интерфейса становится именно Lumen, а не Zest.
+  static AppSkin _skin = AppSkin.vk;
 
   static AppSkin get skin => _skin;
 
@@ -498,6 +501,19 @@ class Z {
   /// Фон Scaffold. В скине VK прозрачный, чтобы просвечивал общий фон.
   static Color get canvas => skin == AppSkin.vk ? Colors.transparent : bg;
 
+  /// Непрозрачный фон страницы: тот же градиент, что и у корня приложения.
+  ///
+  /// Нужен там, где на экране одновременно оказываются два экрана — скольжение
+  /// между вкладками и переходы между страницами. Экраны скина VK прозрачны
+  /// (см. [canvas]), поэтому без собственного фона они просвечивали бы друг
+  /// сквозь друга и корневой градиент — при каждом переходе появлялась бы серая
+  /// «пелена». Обёртка делает каждую страницу плотной, а поскольку градиент
+  /// совпадает с корневым, в статике вид не меняется.
+  static Widget backdrop({required Widget child}) => DecoratedBox(
+    decoration: BoxDecoration(gradient: ambientGradient),
+    child: child,
+  );
+
   // ---- Геометрия скина VK («Контент в квадрате») -------------------------
   /// Радиус кнопок, поиска и чипов.
   static double get radiusPill => skin == AppSkin.vk ? 12 : 999;
@@ -611,32 +627,37 @@ class _SkinAwarePageTransitionsBuilder extends PageTransitionsBuilder {
                 ),
               ],
             ),
-            child: child,
+            // Входящая страница плотная (см. [Z.backdrop]): иначе во время
+            // слайда сквозь неё просвечивал бы предыдущий экран и корневой фон.
+            child: Z.backdrop(child: child),
           ),
         ),
       );
     }
 
+    // Zest: без проявления «из прозрачности». Экраны непрозрачные, и пока
+    // входящий экран прозрачен, сквозь него просвечивает предыдущий — при
+    // каждом переходе получается серо-мутная пелена. Держим оба экрана
+    // плотными: входящий мягко подъезжает, уходящий чуть уходит в сторону.
     const curve = Curves.easeInOutCubic;
     final incoming = animation.drive(CurveTween(curve: curve));
-    final outgoing = secondaryAnimation.drive(
-      CurveTween(curve: curve),
-    );
-    final offset = Tween<Offset>(
-      begin: const Offset(0.025, 0),
+    final outgoing = secondaryAnimation.drive(CurveTween(curve: curve));
+    final slideIn = Tween<Offset>(
+      begin: const Offset(0.08, 0),
       end: Offset.zero,
     ).animate(incoming);
+    final slideOut = Tween<Offset>(
+      begin: Offset.zero,
+      end: const Offset(-0.02, 0),
+    ).animate(outgoing);
 
-    return AnimatedBuilder(
-      animation: outgoing,
-      child: FadeTransition(
-        opacity: incoming,
-        child: SlideTransition(position: offset, child: child),
-      ),
-      builder: (context, transitionedChild) => Transform.scale(
-        scale: 1 - 0.012 * outgoing.value,
-        alignment: Alignment.center,
-        child: transitionedChild,
+    return SlideTransition(
+      position: slideOut,
+      child: SlideTransition(
+        position: slideIn,
+        // Плотная подложка: экраны непрозрачные (см. [Z.canvas]),
+        // иначе во время перехода просвечивал бы предыдущий экран.
+        child: Z.backdrop(child: child),
       ),
     );
   }

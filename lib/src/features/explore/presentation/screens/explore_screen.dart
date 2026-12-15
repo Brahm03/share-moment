@@ -158,17 +158,6 @@ class _ExploreScreenState extends State<ExploreScreen> {
     _registerViews(_pool);
   }
 
-  void _shuffle() {
-    if (_pool.isEmpty) {
-      _subscribe();
-      return;
-    }
-    setState(() {
-      _pool = [..._pool]..shuffle(_random);
-      _order++;
-    });
-  }
-
   void _openMoment(int index) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
@@ -187,7 +176,6 @@ class _ExploreScreenState extends State<ExploreScreen> {
         title: 'Explore',
         large: true,
         actions: [
-          _ShuffleButton(onTap: _shuffle),
           ZIconButton(
             icon: Icons.notifications_none,
             onTap: () => Navigator.of(context).push(
@@ -201,7 +189,6 @@ class _ExploreScreenState extends State<ExploreScreen> {
           hint: 'Поиск: описание, автор, #хештег или музыка',
           onTap: () => FeedSearchScreen.open(context),
         ),
-        _StatusRow(loading: _loading, count: _pool.length),
         const SizedBox(height: 4),
         ..._buildBody(),
       ],
@@ -262,110 +249,6 @@ class _ExploreScreenState extends State<ExploreScreen> {
           ),
         ),
     ];
-  }
-}
-
-/// Строка статуса: сколько моментов показано в случайном порядке.
-class _StatusRow extends StatelessWidget {
-  const _StatusRow({required this.loading, required this.count});
-
-  final bool loading;
-  final int count;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(18, 2, 12, 0),
-      child: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 220),
-        transitionBuilder: (child, animation) => FadeTransition(
-          opacity: animation,
-          child: SlideTransition(
-            position: Tween<Offset>(
-              begin: const Offset(0, 0.4),
-              end: Offset.zero,
-            ).animate(animation),
-            child: child,
-          ),
-        ),
-        child: Text(
-          key: ValueKey('$count-$loading'),
-          loading && count == 0
-              ? 'Загрузка…'
-              : '$count ${_plural(count)} в случайном порядке',
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: Z.text(11.5, w: FontWeight.w700, color: Z.ink3),
-        ),
-      ),
-    );
-  }
-
-  static String _plural(int n) {
-    final mod10 = n % 10;
-    final mod100 = n % 100;
-    if (mod10 == 1 && mod100 != 11) return 'момент';
-    if (mod10 >= 2 && mod10 <= 4 && (mod100 < 10 || mod100 >= 20)) {
-      return 'момента';
-    }
-    return 'моментов';
-  }
-}
-
-/// Кнопка перемешивания: иконка крутится на 360° при каждом тапе.
-class _ShuffleButton extends StatefulWidget {
-  const _ShuffleButton({required this.onTap});
-
-  final VoidCallback onTap;
-
-  @override
-  State<_ShuffleButton> createState() => _ShuffleButtonState();
-}
-
-class _ShuffleButtonState extends State<_ShuffleButton>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 520),
-  );
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  void _handleTap() {
-    Z.hapticTap();
-    _controller.forward(from: 0);
-    widget.onTap();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final vk = Z.isVk;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: _handleTap,
-      child: ZBlock(
-        radius: Z.radiusPill,
-        lip: vk ? 0 : 2,
-        fill: vk ? Z.surface2 : null,
-        child: SizedBox(
-          width: 42,
-          height: 42,
-          child: Center(
-            child: RotationTransition(
-              turns: CurvedAnimation(
-                parent: _controller,
-                curve: Curves.easeOutBack,
-              ),
-              child: Icon(Icons.shuffle_rounded, size: 19, color: Z.ink),
-            ),
-          ),
-        ),
-      ),
-    );
   }
 }
 
