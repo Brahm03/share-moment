@@ -122,25 +122,37 @@ class _ChatViewState extends State<_ChatView> {
             }
 
             return Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+              padding: EdgeInsets.fromLTRB(
+                Z.isVk ? 10 : 16,
+                4,
+                Z.isVk ? 10 : 16,
+                16,
+              ),
               child: ZBlock(
-                radius: 28,
+                radius: Z.isVk ? 18 : 28,
+                lip: Z.isVk ? 0 : 4,
                 padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
                 child: Column(
                   children: [
                     for (int i = 0; i < state.conversations.length; i++) ...[
                       if (i > 0)
-                        const Padding(
-                          padding: EdgeInsets.symmetric(horizontal: 14),
-                          child: ZDash(),
+                        Padding(
+                          padding: EdgeInsets.only(
+                            left: Z.isVk ? 74 : 14,
+                            right: 14,
+                          ),
+                          child: const ZDash(),
                         ),
                       _ConversationTile(
                         conversation: state.conversations[i],
                         myUid: myUid,
-                        onTap: () => ChatRoomScreen.open(
-                          context,
-                          state.conversations[i],
-                        ),
+                        onTap: () {
+                          Z.hapticTap();
+                          ChatRoomScreen.open(
+                            context,
+                            state.conversations[i],
+                          );
+                        },
                       ),
                     ],
                   ],
@@ -250,7 +262,9 @@ class _ConversationTile extends StatelessWidget {
                     decoration: BoxDecoration(
                       color: Z.primary,
                       borderRadius: BorderRadius.circular(999),
-                      border: Border.all(color: Z.outline, width: 1.5),
+                      border: Z.isVk
+                          ? null
+                          : Border.all(color: Z.outline, width: 1.5),
                     ),
                     alignment: Alignment.center,
                     child: Text(

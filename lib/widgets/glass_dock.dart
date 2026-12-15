@@ -21,6 +21,7 @@ class ZGlassDock extends StatelessWidget {
     required this.onCompose,
     this.onReselect,
     this.visible = true,
+    this.showLabels = true,
   });
 
   /// Содержимое таб-экранов (обычно `IndexedStack`, обёрнутый в [ZDockInset]).
@@ -46,31 +47,51 @@ class ZGlassDock extends StatelessWidget {
   /// Используется для «подгибания» панели во время скролла.
   final bool visible;
 
-  static const _items = <LiquidGlassTabBarItem>[
+  /// Показывать ли подписи под иконками. Когда `false` — док переходит в
+  /// компактный режим «только иконки»: подписи убираются, а таблетка
+  /// становится ниже. Тот же режим, что и у фирменного [ZDock].
+  final bool showLabels;
+
+  /// Отображаемый порядок вкладок → индекс вкладки в [Shell]
+  /// (0 — Feed, 1 — Explore, 2 — Profile, 3 — Chat).
+  ///
+  /// Визуально Chat стоит перед Profile, как в Lumen/Zest-доке, но сам индекс
+  /// вкладки не меняется. Пакет же выделяет вкладку и возвращает её ПО ПОЗИЦИИ
+  /// в списке, поэтому позицию и тап переводим через эту карту.
+  static const List<int> _displayOrder = [0, 1, 3, 2];
+
+  /// Список вкладок дока. В режиме «только иконки» подписи не передаются —
+  /// пакет сам центрирует иконки в ячейке.
+  static List<LiquidGlassTabBarItem> _itemsFor(bool showLabels) => [
     LiquidGlassTabBarItem(
       icon: Icons.movie_outlined,
       selectedIcon: Icons.movie_rounded,
-      label: 'Feed',
+      label: showLabels ? 'Feed' : null,
     ),
     LiquidGlassTabBarItem(
       icon: Icons.explore_outlined,
       selectedIcon: Icons.explore_rounded,
-      label: 'Explore',
+      label: showLabels ? 'Explore' : null,
+    ),
+    // Порядок вкладок совпадает с Lumen-раскладкой [ZDock]: Chat идёт перед
+    // Profile, чтобы во всех навбарах было Feed / Explore / … / Chat / Profile.
+    LiquidGlassTabBarItem(
+      icon: Icons.chat_bubble_outline,
+      selectedIcon: Icons.chat_bubble_rounded,
+      label: showLabels ? 'Chat' : null,
     ),
     LiquidGlassTabBarItem(
       icon: Icons.person_outline,
       selectedIcon: Icons.person_rounded,
-      label: 'Profile',
-    ),
-    LiquidGlassTabBarItem(
-      icon: Icons.chat_bubble_outline,
-      selectedIcon: Icons.chat_bubble_rounded,
-      label: 'Chat',
+      label: showLabels ? 'Profile' : null,
     ),
   ];
 
   /// Высота стеклянной таблетки-дока.
   static const double _barHeight = 68;
+
+  /// Высота таблетки в компактном режиме «только иконки».
+  static const double _iconOnlyBarHeight = 58;
 
   /// Диаметр стеклянной кнопки «+».
   static const double _actionSize = 56;
@@ -109,6 +130,13 @@ class ZGlassDock extends StatelessWidget {
       520.0,
     );
 
+    // Вкладки и базовая высота зависят от режима подписей: таблетка в
+    // «иконочном» режиме ниже, а текст под иконками не передаётся.
+    final List<LiquidGlassTabBarItem> items = _itemsFor(showLabels);
+    // Позиция активной вкладки в отображаемом списке (см. [_displayOrder]).
+    final int displayIndex = _displayOrder.indexOf(index);
+    final double baseBarHeight = showLabels ? _barHeight : _iconOnlyBarHeight;
+
     // `s` = 1 — док в полном размере, `s` = [_minScale] — сжат. Значение
     // анимируется между состояниями, поэтому и сжатие при скролле вниз, и
     // возврат к размеру при остановке/скролле вверх получаются плавными.
@@ -121,7 +149,7 @@ class ZGlassDock extends StatelessWidget {
         // сжимался как единое целое — таблетка, иконки, подписи и кнопка «+»
         // — оставаясь капсулой.
         final double barWidth = baseBarWidth * s;
-        final double barHeight = _barHeight * s;
+        final double barHeight = baseBarHeight * s;
         final double actionSize = _actionSize * s;
         // Кнопка «+» приподнимается на половину разницы высот, чтобы её
         // центр совпал с центром таблетки.
@@ -132,7 +160,8 @@ class ZGlassDock extends StatelessWidget {
         // центр дока оставался на месте (иначе он «уползал» бы в левый
         // нижний угол).
         final double leftMargin = _edge + (baseBarWidth - barWidth) / 2;
-        final double bottomMargin = _barBottom + (_barHeight - barHeight) / 2;
+        final double bottomMargin =
+            _barBottom + (baseBarHeight - barHeight) / 2;
 
         // Кнопку «+» не оставляем у края экрана, а «притягиваем» к доку:
         // её левая кромка всегда в [_gap] справа от правой кромки таблетки.
@@ -145,7 +174,7 @@ class ZGlassDock extends StatelessWidget {
         // содержимое таблетки отступает от её краёв на `itemPadding`, а ширина
         // ячейки = (ширина таблетки − 2·itemPadding) / число вкладок.
         final double itemPadding = 6 * s;
-        final double cellWidth = (barWidth - 2 * itemPadding) / _items.length;
+        final double cellWidth = (barWidth - 2 * itemPadding) / items.length;
         final double safeBottom = MediaQuery.paddingOf(context).bottom;
 
         return Stack(
@@ -166,9 +195,9 @@ class ZGlassDock extends StatelessWidget {
               ),
               actionMargin: actionRightMargin,
               bottomNavigationBar: LiquidGlassTabBar(
-                items: _items,
-                selectedIndex: index,
-                onChanged: onChanged,
+                items: items,
+                selectedIndex: displayIndex,
+                onChanged: (pos) => onChanged(_displayOrder[pos]),
                 width: barWidth,
                 height: barHeight,
                 alignment: Alignment.bottomLeft,
@@ -200,7 +229,8 @@ class ZGlassDock extends StatelessWidget {
               bottomNavigationBarAction: Padding(
                 padding: EdgeInsets.only(bottom: actionLift),
                 child: LiquidGlassTabBarAction(
-                  icon: Icons.add_rounded,
+                  // Тонкий «+» (не жирный rounded-вариант) — аккуратнее на стекле.
+                  icon: Icons.add,
                   size: actionSize,
                   onTap: onCompose,
                 ),
@@ -212,7 +242,7 @@ class ZGlassDock extends StatelessWidget {
             // над ячейкой активной вкладки.
             if (onReselect != null)
               Positioned(
-                left: leftMargin + itemPadding + index * cellWidth,
+                left: leftMargin + itemPadding + displayIndex * cellWidth,
                 bottom: safeBottom + bottomMargin + itemPadding,
                 width: cellWidth,
                 height: barHeight - 2 * itemPadding,

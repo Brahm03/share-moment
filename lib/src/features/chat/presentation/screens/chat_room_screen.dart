@@ -343,8 +343,10 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     final latestSeen = _conversation.isLastMessageSeenByOther(_myUid);
 
     return Scaffold(
-      backgroundColor: Z.bg,
-      body: SafeArea(
+      backgroundColor: Z.canvas,
+      // В скине VK верхняя системная зона не резервируется: контент идёт под
+      // статус-бар, а ZHeader сам добавляет отступ под него.
+      body: ZSafeArea(
         child: Column(
           children: [
             ZHeader(
@@ -591,7 +593,17 @@ class _MessageBubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final metaColor = isMine ? Z.onPrimary.withValues(alpha: 0.78) : Z.ink3;
+    final bool vk = Z.skin == AppSkin.vk;
+    final bool vkLightMine = vk && isMine && !Z.isDark;
+
+    final textColor = vkLightMine
+        ? Z.ink
+        : (isMine ? Z.onPrimary : Z.ink);
+    final metaColor = vkLightMine
+        ? Z.ink3
+        : (isMine ? Z.onPrimary.withValues(alpha: 0.78) : Z.ink3);
+    final seenColor = vkLightMine ? Z.primary : Z.onPrimary;
+
     final mediaUrl = message.imageUrl ?? message.gifUrl;
     final heroTag = 'chat_media_${message.id}';
     final compactMedia =
@@ -599,78 +611,115 @@ class _MessageBubble extends StatelessWidget {
         !message.hasText &&
         message.replyTo == null;
 
-    final bubble = GestureDetector(
-      onLongPress: onLongPress,
-      child: ZBlock(
-        radius: 20,
-        lip: 3,
-        border: 2,
-        fill: isMine ? Z.primary : Z.surface,
-        padding: EdgeInsets.fromLTRB(
-          compactMedia ? 6 : 12,
-          (message.hasMedia || message.hasSharedPost) && message.replyTo == null
-              ? 6
-              : 10,
-          compactMedia ? 6 : 12,
-          8,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (message.replyTo != null) ...[
-              _ReplyQuote(reply: message.replyTo!, isMine: isMine),
-              const SizedBox(height: 8),
-            ],
-            if (message.hasSharedPost) ...[
-              _SharedPostCard(
-                shared: message.sharedPost!,
-                isMine: isMine,
-              ),
-              if (message.hasText) const SizedBox(height: 8),
-            ],
-            if (mediaUrl != null) ...[
-              _BubbleMedia(
-                url: mediaUrl,
-                heroTag: heroTag,
-                isGif: message.hasGif,
-              ),
-              if (message.hasText) const SizedBox(height: 8),
-            ],
-            if (message.hasText)
+    final contentPadding = EdgeInsets.fromLTRB(
+      compactMedia ? 6 : (vk ? 13 : 12),
+      (message.hasMedia || message.hasSharedPost) && message.replyTo == null
+          ? 6
+          : (vk ? 9 : 10),
+      compactMedia ? 6 : (vk ? 13 : 12),
+      vk ? 7 : 8,
+    );
+
+    final content = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (message.replyTo != null) ...[
+          _ReplyQuote(
+            reply: message.replyTo!,
+            isMine: isMine,
+            vkLightMine: vkLightMine,
+          ),
+          const SizedBox(height: 8),
+        ],
+        if (message.hasSharedPost) ...[
+          _SharedPostCard(
+            shared: message.sharedPost!,
+            isMine: isMine,
+            vkLightMine: vkLightMine,
+          ),
+          if (message.hasText) const SizedBox(height: 8),
+        ],
+        if (mediaUrl != null) ...[
+          _BubbleMedia(
+            url: mediaUrl,
+            heroTag: heroTag,
+            isGif: message.hasGif,
+          ),
+          if (message.hasText) const SizedBox(height: 8),
+        ],
+        if (message.hasText)
+          Text(
+            message.text,
+            style: Z.text(
+              14.5,
+              w: vk ? FontWeight.w500 : FontWeight.w600,
+              color: textColor,
+              height: 1.35,
+            ),
+          ),
+        SizedBox(height: vk ? 3 : 4),
+        Padding(
+          padding: EdgeInsets.symmetric(horizontal: compactMedia ? 4 : 0),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
               Text(
-                message.text,
+                formatMessageTime(message.createdAt),
                 style: Z.text(
-                  14.5,
-                  w: FontWeight.w600,
-                  color: isMine ? Z.onPrimary : Z.ink,
-                  height: 1.35,
+                  10.5,
+                  w: vk ? FontWeight.w600 : FontWeight.w700,
+                  color: metaColor,
                 ),
               ),
-            const SizedBox(height: 4),
-            Padding(
-              padding: EdgeInsets.symmetric(horizontal: compactMedia ? 4 : 0),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    formatMessageTime(message.createdAt),
-                    style: Z.text(10.5, w: FontWeight.w700, color: metaColor),
+              if (showSeen) ...[
+                const SizedBox(width: 4),
+                Icon(
+                  isSeen ? Icons.done_all_rounded : Icons.done_rounded,
+                  size: 14,
+                  color: isSeen ? seenColor : metaColor,
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+
+    final bubble = GestureDetector(
+      onLongPress: onLongPress,
+      child: vk
+          ? Container(
+              padding: contentPadding,
+              decoration: BoxDecoration(
+                color: isMine
+                    ? (Z.isDark ? Z.primary : const Color(0xFFCCE4FF))
+                    : Z.surface,
+                borderRadius: BorderRadius.only(
+                  topLeft: const Radius.circular(16),
+                  topRight: const Radius.circular(16),
+                  bottomLeft: Radius.circular(isMine ? 16 : 5),
+                  bottomRight: Radius.circular(isMine ? 5 : 16),
+                ),
+                border: Border.all(color: Z.cardBorder, width: 0.6),
+                boxShadow: [
+                  BoxShadow(
+                    color: Z.glassShadow,
+                    blurRadius: 6,
+                    offset: const Offset(0, 1),
                   ),
-                  if (showSeen) ...[
-                    const SizedBox(width: 4),
-                    Icon(
-                      isSeen ? Icons.done_all_rounded : Icons.done_rounded,
-                      size: 14,
-                      color: isSeen ? Z.onPrimary : metaColor,
-                    ),
-                  ],
                 ],
               ),
+              child: content,
+            )
+          : ZBlock(
+              radius: 20,
+              lip: 3,
+              border: 2,
+              fill: isMine ? Z.primary : Z.surface,
+              padding: contentPadding,
+              child: content,
             ),
-          ],
-        ),
-      ),
     );
 
     final constrained = ConstrainedBox(
@@ -700,10 +749,15 @@ class _MessageBubble extends StatelessWidget {
 }
 
 class _SharedPostCard extends StatelessWidget {
-  const _SharedPostCard({required this.shared, required this.isMine});
+  const _SharedPostCard({
+    required this.shared,
+    required this.isMine,
+    this.vkLightMine = false,
+  });
 
   final SharedMomentPost shared;
   final bool isMine;
+  final bool vkLightMine;
 
   Future<void> _openPost(BuildContext context) async {
     MomentPost post = shared.toMomentPost();
@@ -733,6 +787,7 @@ class _SharedPostCard extends StatelessWidget {
     final author = shared.authorName.trim().isNotEmpty
         ? shared.authorName.trim()
         : 'Setlog';
+    final useLightOverlay = isMine && !vkLightMine;
 
     return GestureDetector(
       onTap: () => _openPost(context),
@@ -740,10 +795,18 @@ class _SharedPostCard extends StatelessWidget {
         width: width,
         clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
-          color: isMine ? Colors.white.withValues(alpha: 0.14) : Z.surface2,
+          color: useLightOverlay
+              ? Colors.white.withValues(alpha: 0.14)
+              : (vkLightMine
+                    ? Colors.black.withValues(alpha: 0.06)
+                    : Z.surface2),
           borderRadius: BorderRadius.circular(14),
           border: Border.all(
-            color: isMine ? Colors.white.withValues(alpha: 0.28) : Z.line,
+            color: useLightOverlay
+                ? Colors.white.withValues(alpha: 0.28)
+                : (vkLightMine
+                      ? Colors.black.withValues(alpha: 0.12)
+                      : Z.line),
             width: 1.5,
           ),
         ),
@@ -823,7 +886,7 @@ class _SharedPostCard extends StatelessWidget {
                     style: Z.text(
                       12.5,
                       w: FontWeight.w800,
-                      color: isMine ? Z.onPrimary : Z.ink,
+                      color: useLightOverlay ? Z.onPrimary : Z.ink,
                     ),
                   ),
                   if (shared.description.trim().isNotEmpty) ...[
@@ -835,7 +898,7 @@ class _SharedPostCard extends StatelessWidget {
                       style: Z.text(
                         11.5,
                         w: FontWeight.w600,
-                        color: isMine
+                        color: useLightOverlay
                             ? Z.onPrimary.withValues(alpha: 0.85)
                             : Z.ink2,
                       ),
@@ -852,19 +915,31 @@ class _SharedPostCard extends StatelessWidget {
 }
 
 class _ReplyQuote extends StatelessWidget {
-  const _ReplyQuote({required this.reply, required this.isMine});
+  const _ReplyQuote({
+    required this.reply,
+    required this.isMine,
+    this.vkLightMine = false,
+  });
 
   final ChatReply reply;
   final bool isMine;
+  final bool vkLightMine;
 
   @override
   Widget build(BuildContext context) {
-    final bg = isMine
+    final useLightOverlay = isMine && !vkLightMine;
+    final bg = useLightOverlay
         ? Colors.white.withValues(alpha: 0.16)
-        : Z.primarySoft.withValues(alpha: 0.7);
-    final bar = isMine ? Z.onPrimary : Z.primary;
-    final nameColor = isMine ? Z.onPrimary : Z.onPrimarySoft;
-    final textColor = isMine ? Z.onPrimary.withValues(alpha: 0.85) : Z.ink2;
+        : (vkLightMine
+              ? Colors.black.withValues(alpha: 0.06)
+              : Z.primarySoft.withValues(alpha: 0.7));
+    final bar = useLightOverlay ? Z.onPrimary : Z.primary;
+    final nameColor = useLightOverlay
+        ? Z.onPrimary
+        : (vkLightMine ? Z.primary : Z.onPrimarySoft);
+    final textColor = useLightOverlay
+        ? Z.onPrimary.withValues(alpha: 0.85)
+        : Z.ink2;
 
     return Container(
       padding: const EdgeInsets.fromLTRB(9, 6, 10, 6),
@@ -1088,8 +1163,9 @@ class _Composer extends StatelessWidget {
                 const SizedBox(width: 8),
                 Expanded(
                   child: ZBlock(
-                    radius: 24,
-                    lip: 3,
+                    radius: Z.isVk ? Z.radiusField : 24,
+                    lip: Z.isVk ? 0 : 3,
+                    fill: Z.isVk ? Z.surface2 : null,
                     padding: const EdgeInsets.symmetric(horizontal: 14),
                     child: TextField(
                       controller: controller,
@@ -1108,8 +1184,8 @@ class _Composer extends StatelessWidget {
                           w: FontWeight.w600,
                           color: Z.ink3,
                         ),
-                        contentPadding: const EdgeInsets.symmetric(
-                          vertical: 13,
+                        contentPadding: EdgeInsets.symmetric(
+                          vertical: Z.isVk ? 14 : 13,
                         ),
                       ),
                     ),
@@ -1120,7 +1196,7 @@ class _Composer extends StatelessWidget {
                   opacity: canSend ? 1 : 0.45,
                   child: ZBlock(
                     radius: 999,
-                    lip: 2,
+                    lip: Z.isVk ? 0 : 2,
                     fill: canSend ? Z.primary : Z.surface2,
                     onTap: canSend ? onSend : null,
                     child: SizedBox(

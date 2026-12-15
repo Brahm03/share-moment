@@ -15,10 +15,11 @@ import 'package:share_moment/src/features/moment_view/presentation/screens/momen
 import 'package:share_moment/src/features/notification/presentation/widgets/notification_bell_button.dart';
 import 'package:share_moment/src/features/profile/presentation/bloc/profile_bloc.dart';
 import 'package:share_moment/src/features/profile/presentation/screens/follow_list_screen.dart';
+import 'package:share_moment/src/features/profile/presentation/widget/profile_music_status.dart';
 import 'package:share_moment/src/features/profile/presentation/widget/profile_widgets.dart';
 import 'package:share_moment/src/features/profile/repository/follow_repository.dart';
 import 'package:share_moment/src/features/profile/repository/profile_repository.dart';
-import 'package:share_moment/src/features/settings/presentation/widget/settings_board.dart';
+import 'package:share_moment/src/features/settings/presentation/screens/settings_screen.dart';
 import 'package:share_moment/src/features/share_moment/presentation/screens/share_moment_screen.dart';
 import 'package:share_moment/widgets/zest_widgets.dart';
 
@@ -122,7 +123,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  /// Выбирает фото (галерея/камера), загружает его в хранилище (Appwrite) и
+  /// Выбирает фото (галерея/камера), загружает его в хранилище (ImageKit) и
   /// сохраняет новый URL — аватара либо обложки — в Firestore.
   Future<void> _pickAndUpload({required bool isBanner}) async {
     final source = await showAvatarSourceSheet(context);
@@ -251,6 +252,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           uid: uid,
           postId: moment.id,
           fileUrl: moment.imageUrl,
+          fileId: moment.post.fileId,
         );
       } catch (e) {
         if (context.mounted) {
@@ -326,21 +328,29 @@ class _ProfileScreenState extends State<ProfileScreen> {
               onChangeBanner: _changeBanner,
               onAvatarTap: _changeAvatar,
               actions: [
-                const ProfileAppBarBadge(
-                  icon: Icons.search_rounded,
-                  tooltip: 'Поиск',
-                ),
-                const NotificationBellButton(),
+                NotificationBellButton(compact: true),
+                const SizedBox(width: 8),
                 ProfileAppBarBadge(
                   icon: Icons.edit_outlined,
                   tooltip: 'Редактировать',
                   onTap: openEditProfile,
                 ),
-                const ProfileAppBarBadge(
+                const SizedBox(width: 8),
+                ProfileAppBarBadge(
                   icon: Icons.ios_share_rounded,
                   tooltip: 'Поделиться',
+                  onTap: () => shareProfile(
+                    context,
+                    displayName: displayName,
+                    handle: handle,
+                  ),
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: 8),
+                ProfileAppBarBadge(
+                  icon: Icons.settings_outlined,
+                  tooltip: 'Настройки',
+                  onTap: () => SettingsScreen.open(context),
+                ),
               ],
             ),
             SliverToBoxAdapter(
@@ -367,6 +377,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   targetUid: currentUid,
                   title: displayName,
                   initialType: FollowListType.following,
+                ),
+              ),
+            ),
+            SliverToBoxAdapter(
+              child: ProfileMusicStatus(
+                music: p.statusMusic,
+                editable: true,
+                onChanged: (m) => context.read<ProfileBloc>().add(
+                  ProfileStatusMusicUpdated(m),
                 ),
               ),
             ),
@@ -402,7 +421,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   events: p.events,
                 ),
               ),
-            const SliverToBoxAdapter(child: SettingsBoard()),
+            // Вход в настройки — маленькая кнопка в шапке профиля, правее
+            // «Поделиться».
             SliverToBoxAdapter(child: SizedBox(height: 28 + dockInset)),
           ],
         );
@@ -496,6 +516,51 @@ class _MomentActionsSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (Z.isVk) {
+      return Container(
+        decoration: BoxDecoration(
+          color: Z.surface,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+          border: Border(top: BorderSide(color: Z.cardBorder, width: 0.8)),
+        ),
+        padding: EdgeInsets.fromLTRB(
+          16,
+          10,
+          16,
+          MediaQuery.paddingOf(context).bottom + 14,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 36,
+              height: 4,
+              margin: const EdgeInsets.only(bottom: 10),
+              decoration: BoxDecoration(
+                color: Z.ink3.withValues(alpha: 0.35),
+                borderRadius: BorderRadius.circular(999),
+              ),
+            ),
+            _SheetAction(
+              icon: Icons.edit_outlined,
+              label: 'Редактировать момент',
+              subtitle: 'Фото, описание, музыка, хештеги и приватность',
+              onTap: () => Navigator.pop(context, 'edit'),
+            ),
+            const SizedBox(height: 6),
+            _SheetAction(
+              icon: Icons.delete_outline_rounded,
+              label: 'Удалить момент',
+              subtitle: isPrivate
+                  ? 'Приватный момент исчезнет только из профиля'
+                  : 'Пост исчезнет из профиля и из общей ленты',
+              danger: true,
+              onTap: () => Navigator.pop(context, 'delete'),
+            ),
+          ],
+        ),
+      );
+    }
     return SafeArea(
       top: false,
       child: Padding(

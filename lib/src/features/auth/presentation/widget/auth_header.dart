@@ -43,7 +43,7 @@ class AuthHeader extends StatelessWidget {
           ),
           Positioned(
             top: 26,
-            child: const ZLogo(size: 86, rotation: -0.09, lip: 5),
+            child: const ZLogo(size: 86, rotation: -0.09),
           ),
           Positioned(
             bottom: 10,

@@ -50,7 +50,6 @@ class _FeedView extends StatefulWidget {
 }
 
 class _FeedViewState extends State<_FeedView> {
-  int _tab = 0;
   final ScrollController _scroll = ScrollController();
   final GlobalKey<RefreshIndicatorState> _refreshKey =
       GlobalKey<RefreshIndicatorState>();
@@ -154,72 +153,75 @@ class _FeedViewState extends State<_FeedView> {
           current.status == FeedStatus.loaded &&
           !identical(previous.activePosts, current.activePosts),
       listener: (context, state) => _registerViews(state.activePosts),
-      child: RefreshIndicator(
-        key: _refreshKey,
+      child: ZAdaptiveHeaderPage(
+        controller: _scroll,
+        physics: const AlwaysScrollableScrollPhysics(),
+        refreshKey: _refreshKey,
         onRefresh: _refreshFeed,
-        child: NotificationListener<ScrollNotification>(
-          onNotification: _onScroll,
-          child: ZPage(
-            controller: _scroll,
-            physics: const AlwaysScrollableScrollPhysics(),
+        onScrollNotification: _onScroll,
+        header: ZHeader(
+          titleWidget: Row(
             children: [
-              ZHeader(
-                titleWidget: Row(
-                  children: [
-                    const ZLogo(size: 46, rotation: -0.06, lip: 3),
-                    const SizedBox(width: 12),
-                    Text('Setlog', style: Z.display(24)),
-                  ],
-                ),
-                actions: [
-                  ZIconButton(
-                    icon: Icons.search,
-                    onTap: () => FeedSearchScreen.open(context),
-                  ),
-                  const NotificationBellButton(),
-                ],
+              ZLogo(
+                size: Z.isVk ? 34 : 46,
+                rotation: Z.isVk ? 0 : -0.06,
               ),
-              ZSearch(
-                hint: 'Search creators, tags, or moments',
-                onTap: () => FeedSearchScreen.open(context),
-              ),
-              BlocBuilder<FeedBloc, FeedState>(
-                builder: (context, state) {
-                  final tabs = <(String, String)>[
-                    ('Following', '${state.followingPosts.length}'),
-                    ('Discover', '${state.discoverPosts.length}'),
-                    ('Nearby', '45'),
-                  ];
-
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      SizedBox(
-                        height: 54,
-                        child: ListView.separated(
-                          scrollDirection: Axis.horizontal,
-                          padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-                          itemCount: tabs.length,
-                          separatorBuilder: (_, _) => const SizedBox(width: 8),
-                          itemBuilder: (_, i) => _TabPill(
-                            label: tabs[i].$1,
-                            count: tabs[i].$2,
-                            on: i == state.tabIndex,
-                            onTap: () {
-                              setState(() => _tab = i);
-                              context.read<FeedBloc>().add(FeedTabChanged(i));
-                            },
-                          ),
-                        ),
-                      ),
-                      _buildFeedBody(context, state, currentUid, openMoment),
-                    ],
-                  );
-                },
-              ),
+              SizedBox(width: Z.isVk ? 10 : 12),
+              Text('Setlog', style: Z.display(Z.isVk ? 22 : 24)),
             ],
           ),
+          actions: [
+            ZIconButton(
+              icon: Icons.search_rounded,
+              onTap: () => FeedSearchScreen.open(context),
+            ),
+            const NotificationBellButton(),
+          ],
         ),
+        children: [
+          if (!Z.isVk)
+            ZSearch(
+              hint: 'Search creators, tags, or moments',
+              onTap: () => FeedSearchScreen.open(context),
+            ),
+          BlocBuilder<FeedBloc, FeedState>(
+            builder: (context, state) {
+              final tabs = <(String, String)>[
+                ('Following', '${state.followingPosts.length}'),
+                ('Discover', '${state.discoverPosts.length}'),
+                ('Nearby', '45'),
+              ];
+
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(
+                    height: Z.isVk ? 46 : 54,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      padding: Z.isVk
+                          ? const EdgeInsets.fromLTRB(12, 4, 12, 6)
+                          : const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                      itemCount: tabs.length,
+                      separatorBuilder: (_, _) =>
+                          SizedBox(width: Z.isVk ? 6 : 8),
+                      itemBuilder: (_, i) => _TabPill(
+                        label: tabs[i].$1,
+                        count: tabs[i].$2,
+                        on: i == state.tabIndex,
+                        onTap: () {
+                          Z.hapticTap();
+                          context.read<FeedBloc>().add(FeedTabChanged(i));
+                        },
+                      ),
+                    ),
+                  ),
+                  _buildFeedBody(context, state, currentUid, openMoment),
+                ],
+              );
+            },
+          ),
+        ],
       ),
     );
   }
@@ -286,8 +288,16 @@ class _FeedViewState extends State<_FeedView> {
         final post = posts[i];
         children.add(
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-            child: _MomentCard(post: post, onTap: () => openMoment(posts, i)),
+            padding: EdgeInsets.only(bottom: Z.isVk ? 8 : 10),
+            // Карточки мягко проявляются снизу при появлении (лёгкий каскад).
+            // Анимация одноразовая и не переигрывается при перестроении ленты.
+            child: ZFadeIn(
+              delay: Duration(milliseconds: (i % 5) * 40),
+              child: _MomentCard(
+                post: post,
+                onTap: () => openMoment(posts, i),
+              ),
+            ),
           ),
         );
         final postCount = i + 1;
@@ -381,13 +391,14 @@ class _CreatorSuggestions extends StatelessWidget {
                 width: 34,
                 height: 34,
                 decoration: BoxDecoration(
-                  color: Z.tertiarySoft,
-                  shape: BoxShape.circle,
+                  color: Z.isVk ? Z.primarySoft : Z.tertiarySoft,
+                  shape: Z.isVk ? BoxShape.rectangle : BoxShape.circle,
+                  borderRadius: Z.isVk ? BorderRadius.circular(10) : null,
                 ),
                 child: Icon(
                   Icons.auto_awesome_rounded,
                   size: 18,
-                  color: Z.onTertiarySoft,
+                  color: Z.isVk ? Z.onPrimarySoft : Z.onTertiarySoft,
                 ),
               ),
               const SizedBox(width: 10),
@@ -458,7 +469,7 @@ class _CreatorSuggestionCard extends StatelessWidget {
     return SizedBox(
       width: 154,
       child: ZBlock(
-        radius: 22,
+        radius: Z.isVk ? 16 : 22,
         padding: const EdgeInsets.fromLTRB(12, 12, 12, 10),
         onTap: onTap,
         child: Column(
@@ -490,7 +501,7 @@ class _CreatorSuggestionCard extends StatelessWidget {
               height: 30,
               decoration: BoxDecoration(
                 color: Z.primarySoft,
-                borderRadius: BorderRadius.circular(999),
+                borderRadius: BorderRadius.circular(Z.isVk ? 10 : 999),
               ),
               child: Center(
                 child: Text(
@@ -522,23 +533,39 @@ class _CreatorAvatar extends StatelessWidget {
         .map((part) => part[0].toUpperCase())
         .join();
     final url = photoUrl?.trim() ?? '';
+    final vk = Z.isVk;
     return Container(
       width: 54,
       height: 54,
       decoration: BoxDecoration(
         color: Z.primarySoft,
-        shape: BoxShape.circle,
-        border: Border.all(color: Z.outline, width: 2),
+        shape: vk ? BoxShape.rectangle : BoxShape.circle,
+        borderRadius: vk ? BorderRadius.circular(15) : null,
+        border: Border.all(
+          color: vk ? Z.cardBorder : Z.outline,
+          width: vk ? 0.8 : 2,
+        ),
       ),
-      child: ClipOval(
-        child: url.isEmpty
-            ? _initialsAvatar(initials)
-            : CachedNetworkImage(
-                imageUrl: url,
-                fit: BoxFit.cover,
-                errorWidget: (_, _, _) => _initialsAvatar(initials),
-              ),
-      ),
+      child: vk
+          ? ClipRRect(
+              borderRadius: BorderRadius.circular(15),
+              child: url.isEmpty
+                  ? _initialsAvatar(initials)
+                  : CachedNetworkImage(
+                      imageUrl: url,
+                      fit: BoxFit.cover,
+                      errorWidget: (_, _, _) => _initialsAvatar(initials),
+                    ),
+            )
+          : ClipOval(
+              child: url.isEmpty
+                  ? _initialsAvatar(initials)
+                  : CachedNetworkImage(
+                      imageUrl: url,
+                      fit: BoxFit.cover,
+                      errorWidget: (_, _, _) => _initialsAvatar(initials),
+                    ),
+            ),
     );
   }
 
@@ -555,151 +582,319 @@ class _CreatorAvatar extends StatelessWidget {
   }
 }
 
-/// Карточка поста из корневой коллекции `overall`.
-class _MomentCard extends StatelessWidget {
+/// Карточка поста из корневой коллекции `overall` без боковых рамок.
+class _MomentCard extends StatefulWidget {
   const _MomentCard({required this.post, required this.onTap});
 
   final MomentPost post;
   final VoidCallback onTap;
 
   @override
+  State<_MomentCard> createState() => _MomentCardState();
+}
+
+class _MomentCardState extends State<_MomentCard> {
+  bool _pressed = false;
+
+  void _setPressed(bool value) {
+    if (_pressed == value || !mounted) return;
+    setState(() => _pressed = value);
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return ZBlock(
-      radius: 24,
-      padding: const EdgeInsets.all(10),
-      onTap: onTap,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (post.fileUrl.isNotEmpty)
-            LikeablePostMedia(
-              postId: post.id,
-              onTap: onTap,
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(18),
-                child: AspectRatio(
-                  aspectRatio: 4 / 5,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      CachedNetworkImage(
-                        imageUrl: post.fileUrl,
-                        fit: BoxFit.cover,
-                        errorWidget: (_, error, _) {
-                          debugPrint(
-                            'Moment image failed: post=${post.id}, '
-                            'url=${post.fileUrl}, error=$error',
-                          );
-                          return Container(
-                            color: Z.artGradient(0).colors.first,
-                            child: Icon(
-                              Icons.broken_image_outlined,
-                              color: Z.artInk,
-                              size: 34,
-                            ),
-                          );
-                        },
-                        placeholder: (context, url) => const ZShimmer(
-                          child: ZSkeleton(
-                            width: double.infinity,
-                            height: double.infinity,
-                            radius: 0,
+    final vk = Z.isVk;
+    final post = widget.post;
+    final content = vk ? _buildVkContent(context, post) : _buildZestContent(context, post);
+
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTapDown: (_) => _setPressed(true),
+      onTapUp: (_) => _setPressed(false),
+      onTapCancel: () => _setPressed(false),
+      onTap: () {
+        Z.hapticTap();
+        widget.onTap();
+      },
+      child: AnimatedScale(
+        scale: _pressed ? 0.99 : 1,
+        duration: Z.motionFast,
+        curve: Z.motionCurve,
+        child: Container(
+          width: double.infinity,
+          padding: vk
+              ? const EdgeInsets.fromLTRB(14, 12, 14, 10)
+              : const EdgeInsets.fromLTRB(14, 12, 14, 12),
+          decoration: BoxDecoration(
+            color: Z.surface,
+            border: vk
+                ? Border(
+                    top: BorderSide(color: Z.cardBorder, width: 0.7),
+                    bottom: BorderSide(color: Z.cardBorder, width: 0.7),
+                  )
+                : Border(
+                    top: BorderSide(color: Z.outline, width: 1.5),
+                    bottom: BorderSide(color: Z.outline, width: 2.5),
+                  ),
+          ),
+          child: content,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildZestContent(BuildContext context, MomentPost post) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (post.fileUrl.isNotEmpty)
+          LikeablePostMedia(
+            postId: post.id,
+            onTap: widget.onTap,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(18),
+              child: AspectRatio(
+                aspectRatio: 4 / 5,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    CachedNetworkImage(
+                      imageUrl: post.fileUrl,
+                      fit: BoxFit.cover,
+                      errorWidget: (_, error, _) {
+                        debugPrint(
+                          'Moment image failed: post=${post.id}, '
+                          'url=${post.fileUrl}, error=$error',
+                        );
+                        return Container(
+                          color: Z.artGradient(0).colors.first,
+                          child: Icon(
+                            Icons.broken_image_outlined,
+                            color: Z.artInk,
+                            size: 34,
+                          ),
+                        );
+                      },
+                      placeholder: (context, url) => const ZShimmer(
+                        child: ZSkeleton(
+                          width: double.infinity,
+                          height: double.infinity,
+                          radius: 0,
+                        ),
+                      ),
+                    ),
+                    if (post.isPrivate)
+                      Positioned(
+                        top: 10,
+                        right: 10,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Z.inverse,
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(color: Z.surface, width: 1.5),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.lock_outline_rounded,
+                                size: 13,
+                                color: Z.onInverse,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                'Private',
+                                style: Z.text(
+                                  11,
+                                  w: FontWeight.w800,
+                                  color: Z.onInverse,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ),
-                      if (post.isPrivate)
-                        Positioned(
-                          top: 10,
-                          right: 10,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 5,
-                            ),
-                            decoration: BoxDecoration(
-                              color: Z.inverse,
-                              borderRadius: BorderRadius.circular(999),
-                              border: Border.all(color: Z.surface, width: 1.5),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  Icons.lock_outline_rounded,
-                                  size: 13,
-                                  color: Z.onInverse,
-                                ),
-                                const SizedBox(width: 4),
-                                Text(
-                                  'Private',
-                                  style: Z.text(
-                                    11,
-                                    w: FontWeight.w800,
-                                    color: Z.onInverse,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        if (post.description.trim().isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Text(
+            post.description,
+            style: Z.text(13.5, w: FontWeight.w600),
+          ),
+        ],
+        const SizedBox(height: 10),
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: post.userId.trim().isEmpty
+              ? null
+              : () => UserProfileScreen.open(context, uid: post.userId),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 2),
+            child: Row(
+              children: [
+                ZUserAvatar(uid: post.userId, size: 28, tone: 1),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    post.authorName.trim().isNotEmpty
+                        ? post.authorName.trim()
+                        : post.userId.isEmpty
+                            ? 'Setlog'
+                            : post.userId,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Z.text(12, w: FontWeight.w700, color: Z.ink2),
+                  ),
+                ),
+                if (post.uploadedTime != null)
+                  Text(
+                    context.formatRelativeTime(
+                      post.uploadedTime!,
+                      now: DateTime.now(),
+                    ),
+                    style: Z.text(11, w: FontWeight.w600, color: Z.ink3),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        PostActionsBar(post: post, onCommentsTap: widget.onTap),
+      ],
+    );
+  }
+
+  /// Карточка поста в новом дизайне VK («Контент в квадрате»):
+  /// шапка автора сверху, чистый текст, сквиркл-медиа и нижняя панель реакций.
+  Widget _buildVkContent(BuildContext context, MomentPost post) {
+    final authorLabel = post.authorName.trim().isNotEmpty
+        ? post.authorName.trim()
+        : post.userId.isEmpty
+            ? 'Setlog'
+            : post.userId;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: post.userId.trim().isEmpty
+              ? null
+              : () => UserProfileScreen.open(context, uid: post.userId),
+          child: Row(
+            children: [
+              ZUserAvatar(uid: post.userId, size: 38, tone: 1),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      authorLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Z.text(14.5, w: FontWeight.w700),
+                    ),
+                    if (post.uploadedTime != null) ...[
+                      const SizedBox(height: 1),
+                      Text(
+                        context.formatRelativeTime(
+                          post.uploadedTime!,
+                          now: DateTime.now(),
                         ),
+                        style: Z.text(11.5, w: FontWeight.w500, color: Z.ink2),
+                      ),
                     ],
+                  ],
+                ),
+              ),
+              if (post.isPrivate)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Z.surface2,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.lock_outline_rounded,
+                        size: 12,
+                        color: Z.ink2,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        'Private',
+                        style: Z.text(10.5, w: FontWeight.w600, color: Z.ink2),
+                      ),
+                    ],
+                  ),
+                )
+              else
+                Icon(Icons.more_horiz_rounded, size: 20, color: Z.ink3),
+            ],
+          ),
+        ),
+        if (post.description.trim().isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Text(
+            post.description,
+            style: Z.text(14.5, w: FontWeight.w500, height: 1.4),
+          ),
+        ],
+        if (post.fileUrl.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          LikeablePostMedia(
+            postId: post.id,
+            onTap: widget.onTap,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(14),
+              child: AspectRatio(
+                aspectRatio: 4 / 5,
+                child: CachedNetworkImage(
+                  imageUrl: post.fileUrl,
+                  fit: BoxFit.cover,
+                  errorWidget: (_, error, _) {
+                    debugPrint(
+                      'Moment image failed: post=${post.id}, '
+                      'url=${post.fileUrl}, error=$error',
+                    );
+                    return Container(
+                      color: Z.surface2,
+                      child: Icon(
+                        Icons.broken_image_outlined,
+                        color: Z.ink3,
+                        size: 34,
+                      ),
+                    );
+                  },
+                  placeholder: (context, url) => const ZShimmer(
+                    child: ZSkeleton(
+                      width: double.infinity,
+                      height: double.infinity,
+                      radius: 0,
+                    ),
                   ),
                 ),
               ),
             ),
-          if (post.description.trim().isNotEmpty) ...[
-            const SizedBox(height: 10),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-              child: Text(
-                post.description,
-                style: Z.text(13.5, w: FontWeight.w600),
-              ),
-            ),
-          ],
-          const SizedBox(height: 10),
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: post.userId.trim().isEmpty
-                ? null
-                : () => UserProfileScreen.open(context, uid: post.userId),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-              child: Row(
-                children: [
-                  const ZAvatar(size: 28, tone: 1),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      post.authorName.trim().isNotEmpty
-                          ? post.authorName.trim()
-                          : post.userId.isEmpty
-                              ? 'Setlog'
-                              : post.userId,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Z.text(12, w: FontWeight.w700, color: Z.ink2),
-                    ),
-                  ),
-                  if (post.uploadedTime != null)
-                    Text(
-                      context.formatRelativeTime(
-                        post.uploadedTime!,
-                        now: DateTime.now(),
-                      ),
-                      style: Z.text(11, w: FontWeight.w600, color: Z.ink3),
-                    ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: PostActionsBar(post: post, onCommentsTap: onTap),
           ),
         ],
-      ),
+        const SizedBox(height: 10),
+        PostActionsBar(post: post, onCommentsTap: widget.onTap),
+      ],
     );
   }
 }
@@ -719,6 +914,62 @@ class _TabPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (Z.isVk) {
+      return GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: Z.motionFast,
+          curve: Z.motionCurve,
+          height: 36,
+          padding: const EdgeInsets.symmetric(horizontal: 13),
+          decoration: BoxDecoration(
+            color: on ? Z.surface : Z.surface2.withValues(alpha: 0.7),
+            borderRadius: BorderRadius.circular(11),
+            border: on ? Border.all(color: Z.cardBorder, width: 0.8) : null,
+            boxShadow: on
+                ? [
+                    BoxShadow(
+                      color: Z.glassShadow,
+                      blurRadius: 8,
+                      offset: const Offset(0, 2),
+                    ),
+                  ]
+                : null,
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                label,
+                style: Z.text(
+                  13.5,
+                  w: on ? FontWeight.w700 : FontWeight.w600,
+                  color: on ? Z.ink : Z.ink2,
+                ),
+              ),
+              const SizedBox(width: 6),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                decoration: BoxDecoration(
+                  color: on ? Z.primarySoft : Z.surface3,
+                  borderRadius: BorderRadius.circular(7),
+                ),
+                child: Text(
+                  count,
+                  style: Z.text(
+                    11,
+                    w: FontWeight.w700,
+                    color: on ? Z.onPrimarySoft : Z.ink2,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
     final inner = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Row(

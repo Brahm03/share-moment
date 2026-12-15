@@ -197,18 +197,65 @@ class _MainAppState extends State<MainApp> {
                       }
                     });
                   }
-                }
-              },
-            ),
-          ],
-          child: MaterialApp(
-            navigatorKey: _navigatorKey,
-            debugShowCheckedModeBanner: false,
-            theme: Z.lightTheme(),
-            home: const AuthGate(),
+                });
+              }
+            }
+          },
+          child: BlocBuilder<SettingsBloc, SettingsState>(
+            builder: (context, settingsState) {
+              final mode = settingsState.data.themeMode;
+              // Скин и яркость — глобальные токены Z; выставляем их до
+              // построения темы, чтобы палитра, геометрия и анимации сразу
+              // применились ко всему дереву.
+              Z.brightness = _brightnessFor(mode);
+              Z.skin = settingsState.data.appDesign;
+
+              return ZLogoStyleScope(
+    style: settingsState.data.logoStyle,
+    child: MaterialApp(
+      navigatorKey: _navigatorKey,
+      debugShowCheckedModeBanner: false,
+      theme: Z.lightTheme(),
+      darkTheme: Z.darkTheme(),
+      themeMode: _themeModeFor(mode),
+      themeAnimationDuration: const Duration(milliseconds: 260),
+      themeAnimationCurve: Curves.easeOutCubic,
+      // Общий фон под всем приложением: плавно анимируется при смене скина и темы.
+      builder: (context, child) => AnimatedContainer(
+        duration: const Duration(milliseconds: 260),
+        curve: Curves.easeOutCubic,
+        decoration: BoxDecoration(gradient: Z.ambientGradient),
+        child: child ?? const SizedBox.shrink(),
+      ),
+      home: const AuthGate(),
+    ),
+  );
+            },
           ),
         ),
       ),
     );
+  }
+
+  Brightness _brightnessFor(AppThemeMode mode) {
+    switch (mode) {
+      case AppThemeMode.light:
+        return Brightness.light;
+      case AppThemeMode.dark:
+        return Brightness.dark;
+      case AppThemeMode.system:
+        return WidgetsBinding.instance.platformDispatcher.platformBrightness;
+    }
+  }
+
+  ThemeMode _themeModeFor(AppThemeMode mode) {
+    switch (mode) {
+      case AppThemeMode.light:
+        return ThemeMode.light;
+      case AppThemeMode.dark:
+        return ThemeMode.dark;
+      case AppThemeMode.system:
+        return ThemeMode.system;
+    }
   }
 }

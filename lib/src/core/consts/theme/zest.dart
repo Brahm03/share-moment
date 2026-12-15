@@ -1,8 +1,30 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 /// Tones used by buttons, tiles and chips.
 enum ZTone { primary, secondary, tertiary, soft, plain }
+
+/// Оформление (скин) приложения целиком. Переключается пользователем в
+/// настройках и меняет палитру, геометрию и анимации разом, не требуя правок
+/// на отдельных экранах — все они читают токены [Z].
+enum AppSkin {
+  zest('Zest', 'Фирменный стиль Setlog'),
+  vk('Lumen', 'Чистый авторский стиль Setlog с мягким стеклом и фокусом на моментах');
+
+  const AppSkin(this.label, this.description);
+
+  final String label;
+  final String description;
+
+  static AppSkin fromName(String? value) {
+    for (final s in AppSkin.values) {
+      if (s.name == value) return s;
+    }
+    // Для всех новых пользователей темой по умолчанию является Lumen.
+    return AppSkin.vk;
+  }
+}
 
 /// Стили фирменного логотипа, между которыми может переключаться пользователь.
 ///
@@ -10,25 +32,50 @@ enum ZTone { primary, secondary, tertiary, soft, plain }
 /// [ZLogo] вписывает в скруглённую плитку. Выбор хранится в настройках и
 /// управляет логотипом по всему приложению.
 enum ZLogoStyle {
-  glass(
-    'Glass',
-    'assets/images/setlog_logo.png',
-    'Глянцевый объёмный знак — фирменный стиль',
+  classic(
+    'Classic',
+    'assets/images/logo_classic.png',
+    'Фирменный стеклянный знак на ярко-синем градиенте',
   ),
-  sticker(
-    'Sticker',
-    'assets/images/logo_sticker.png',
-    'Плотный знак с чернильной обводкой',
+  papercraft(
+    'Papercraft',
+    'assets/images/logo_papercraft.png',
+    'Объёмная бумажная аппликация с мягкими тенями',
+  ),
+  darkMode(
+    'Dark Mode',
+    'assets/images/logo_dark_mode.png',
+    'Светящееся голубое стекло на глубоком тёмном фоне',
+  ),
+  premiumGold(
+    'Premium Gold',
+    'assets/images/logo_premium_gold.png',
+    'Шлифованное золото на чёрном с металлической рамкой',
   ),
   neon(
     'Neon',
     'assets/images/logo_neon.png',
-    'Жидкий неоновый свет на тёмном',
+    'Яркие неоновые контуры на фиолетово-розовом градиенте',
   ),
-  mono(
-    'Mono',
-    'assets/images/logo_mono.png',
-    'Минималистичный одноцветный знак',
+  stealth(
+    'Stealth',
+    'assets/images/logo_stealth.png',
+    'Тёмный хром и карбоновая текстура в строгом стиле',
+  ),
+  sunset(
+    'Sunset',
+    'assets/images/logo_sunset.png',
+    'Тёплый закатный градиент с полупрозрачными рамками',
+  ),
+  aquaEmerald(
+    'Aqua Emerald',
+    'assets/images/logo_aqua_emerald.png',
+    'Свежий бирюзово-изумрудный градиент со стеклянным эффектом',
+  ),
+  vintage(
+    'Vintage',
+    'assets/images/logo_vintage.png',
+    'Ретро-открытка с потёртой бумагой и винтажной камерой',
   );
 
   const ZLogoStyle(this.label, this.asset, this.description);
@@ -42,13 +89,22 @@ enum ZLogoStyle {
   /// Пояснение в одну строку для экрана выбора.
   final String description;
 
+  /// Короткий ключ стиля (`classic`, `dark_mode`, …). Им нативные части
+  /// Android/iOS переключают иконку приложения на рабочем столе.
+  String get iconKey => asset
+      .split('/')
+      .last
+      .replaceFirst('logo_', '')
+      .replaceAll('.png', '');
+
   static ZLogoStyle fromName(String? value) {
     for (final s in ZLogoStyle.values) {
       if (s.name == value) return s;
     }
-    return ZLogoStyle.glass;
+    return ZLogoStyle.classic;
   }
 }
+
 
 /// "Zest" design tokens.
 ///
@@ -69,6 +125,19 @@ class Z {
 
   /// Задаётся корнем приложения перед сборкой дерева при смене темы.
   static set brightness(Brightness value) => _brightness = value;
+
+  // ---- Текущий скин -------------------------------------------------------
+  // По умолчанию — Lumen: для всех новых пользователей при первом входе
+  // активной темой интерфейса становится именно Lumen, а не Zest.
+  static AppSkin _skin = AppSkin.vk;
+
+  static AppSkin get skin => _skin;
+
+  static bool get isVk => _skin == AppSkin.vk;
+
+  /// Задаётся корнем приложения перед сборкой дерева при смене скина.
+  /// Палитра, геометрия и анимации ветвятся по этому значению.
+  static set skin(AppSkin value) => _skin = value;
 
   // ---- Светлая палитра ----------------------------------------------------
   static const _bgL = Color(0xFFF2F7FF);
@@ -128,41 +197,136 @@ class Z {
   static const _outlineD = Color(0xFF42506F);
   static const _onInverseD = Color(0xFF162137);
 
-  static Color _pick(Color light, Color dark) => isDark ? dark : light;
+  // ---- Палитра скина VK («Контент в квадрате») ---------------------------
+  // Токены VKUI нового редизайна: чистый нейтральный фон, белые/графитовые
+  // карточки, тонкие разделители без обводок, фирменный синий #0077FF для CTA
+  // и алый #FF3347 для лайков и реакций.
+  // Светлая.
+  static const _vkBgL = Color(0xFFF2F3F5);
+  static const _vkSurfaceL = Color(0xFFFFFFFF);
+  static const _vkSurface2L = Color(0xFFF0F2F5);
+  static const _vkSurface3L = Color(0xFFE1E3E6);
+  static const _vkInkL = Color(0xFF0A0A0B);
+  static const _vkInk2L = Color(0xFF6D7885);
+  static const _vkInk3L = Color(0xFF99A2AD);
+  static const _vkLineL = Color(0xFFDCE1E6);
+  static const _vkLine2L = Color(0xFFEBEDF0);
+  static const _vkPrimary2L = Color(0xFF0062CC);
+  static const _vkPrimaryL = Color(0xFF0077FF);
+  static const _vkOnPrimaryL = Color(0xFFFFFFFF);
+  static const _vkPrimarySoftL = Color(0xFFE8F2FF);
+  static const _vkOnPrimarySoftL = Color(0xFF0077FF);
+  static const _vkSecondaryL = Color(0xFFFF3347);
+  static const _vkOnSecondaryL = Color(0xFFFFFFFF);
+  static const _vkSecondarySoftL = Color(0xFFFFE8EA);
+  static const _vkOnSecondarySoftL = Color(0xFFFF3347);
+  static const _vkTertiaryL = Color(0xFF4BB34B);
+  static const _vkOnTertiaryL = Color(0xFFFFFFFF);
+  static const _vkTertiarySoftL = Color(0xFFE1F3E1);
+  static const _vkOnTertiarySoftL = Color(0xFF2F7D32);
+  static const _vkDangerL = Color(0xFFE64646);
+  static const _vkInverseL = Color(0xFF1E1F22);
+  static const _vkArtInkL = Color(0xFF818C99);
+  static const _vkOutlineL = Color(0xFFE1E3E6);
+  static const _vkOnInverseL = Color(0xFFFFFFFF);
 
-  static Color get bg => _pick(_bgL, _bgD);
-  static Color get surface => _pick(_surfaceL, _surfaceD);
-  static Color get surface2 => _pick(_surface2L, _surface2D);
-  static Color get surface3 => _pick(_surface3L, _surface3D);
-  static Color get ink => _pick(_inkL, _inkD);
-  static Color get ink2 => _pick(_ink2L, _ink2D);
-  static Color get ink3 => _pick(_ink3L, _ink3D);
-  static Color get line => _pick(_lineL, _lineD);
-  static Color get line2 => _pick(_line2L, _line2D);
-  static Color get primary2 => _pick(_primary2L, _primary2D);
-  static Color get primary => _pick(_primaryL, _primaryD);
-  static Color get onPrimary => _pick(_onPrimaryL, _onPrimaryD);
-  static Color get primarySoft => _pick(_primarySoftL, _primarySoftD);
-  static Color get onPrimarySoft => _pick(_onPrimarySoftL, _onPrimarySoftD);
-  static Color get secondary => _pick(_secondaryL, _secondaryD);
-  static Color get onSecondary => _pick(_onSecondaryL, _onSecondaryD);
-  static Color get secondarySoft => _pick(_secondarySoftL, _secondarySoftD);
-  static Color get onSecondarySoft => _pick(_onSecondarySoftL, _onSecondarySoftD);
-  static Color get tertiary => _pick(_tertiaryL, _tertiaryD);
-  static Color get onTertiary => _pick(_onTertiaryL, _onTertiaryD);
-  static Color get tertiarySoft => _pick(_tertiarySoftL, _tertiarySoftD);
-  static Color get onTertiarySoft => _pick(_onTertiarySoftL, _onTertiarySoftD);
-  static Color get danger => _pick(_dangerL, _dangerD);
-  static Color get inverse => _pick(_inverseL, _inverseD);
-  static Color get artInk => _pick(_artInkL, _artInkD);
+  // Тёмная — глубокий VK Dark (#0A0A0A / #19191A).
+  static const _vkBgD = Color(0xFF0A0A0A);
+  static const _vkSurfaceD = Color(0xFF19191A);
+  static const _vkSurface2D = Color(0xFF232325);
+  static const _vkSurface3D = Color(0xFF2C2C2E);
+  static const _vkInkD = Color(0xFFE1E3E6);
+  static const _vkInk2D = Color(0xFF8E9399);
+  static const _vkInk3D = Color(0xFF6B7076);
+  static const _vkLineD = Color(0xFF2C2D30);
+  static const _vkLine2D = Color(0xFF232426);
+  static const _vkPrimary2D = Color(0xFF1F6FD0);
+  static const _vkPrimaryD = Color(0xFF2688EB);
+  static const _vkOnPrimaryD = Color(0xFFFFFFFF);
+  static const _vkPrimarySoftD = Color(0xFF17273B);
+  static const _vkOnPrimarySoftD = Color(0xFF6EB0FF);
+  static const _vkSecondaryD = Color(0xFFFF4557);
+  static const _vkOnSecondaryD = Color(0xFFFFFFFF);
+  static const _vkSecondarySoftD = Color(0xFF3A1A1E);
+  static const _vkOnSecondarySoftD = Color(0xFFFF5C6C);
+  static const _vkTertiaryD = Color(0xFF5FCE5F);
+  static const _vkOnTertiaryD = Color(0xFF0A2A0A);
+  static const _vkTertiarySoftD = Color(0xFF1B3320);
+  static const _vkOnTertiarySoftD = Color(0xFF9FE0A0);
+  static const _vkDangerD = Color(0xFFFF5C5C);
+  static const _vkInverseD = Color(0xFFE9EAEC);
+  static const _vkArtInkD = Color(0xFF909499);
+  static const _vkOutlineD = Color(0xFF2C2D30);
+  static const _vkOnInverseD = Color(0xFF0A0A0A);
 
-  /// Цвет контуров и «лип» (тень-подложка) блоков Zest. В светлой теме
-  /// совпадает с [ink]; в тёмной — приглушённый сланец вместо белого, чтобы
-  /// светлые рамки не резали глаза.
-  static Color get outline => _pick(_outlineL, _outlineD);
+  /// Выбирает значение токена по текущему скину и переданной яркости.
+  /// Используется и геттерами (с текущей яркостью), и построением [ThemeData]
+  /// (с явной яркостью), поэтому смена скина меняет и палитру, и тему сразу.
+  static Color _skinPick(
+    Brightness b,
+    Color zestLight,
+    Color zestDark,
+    Color vkLight,
+    Color vkDark,
+  ) {
+    if (_skin == AppSkin.vk) {
+      return b == Brightness.dark ? vkDark : vkLight;
+    }
+    return b == Brightness.dark ? zestDark : zestLight;
+  }
 
-  /// Цвет текста и иконок на [inverse]-поверхности (снекбары, выбранные чипы).
-  static Color get onInverse => _pick(_onInverseL, _onInverseD);
+  static Color get bg => _skinPick(_brightness, _bgL, _bgD, _vkBgL, _vkBgD);
+  static Color get surface =>
+      _skinPick(_brightness, _surfaceL, _surfaceD, _vkSurfaceL, _vkSurfaceD);
+  static Color get surface2 =>
+      _skinPick(_brightness, _surface2L, _surface2D, _vkSurface2L, _vkSurface2D);
+  static Color get surface3 =>
+      _skinPick(_brightness, _surface3L, _surface3D, _vkSurface3L, _vkSurface3D);
+  static Color get ink => _skinPick(_brightness, _inkL, _inkD, _vkInkL, _vkInkD);
+  static Color get ink2 =>
+      _skinPick(_brightness, _ink2L, _ink2D, _vkInk2L, _vkInk2D);
+  static Color get ink3 =>
+      _skinPick(_brightness, _ink3L, _ink3D, _vkInk3L, _vkInk3D);
+  static Color get line =>
+      _skinPick(_brightness, _lineL, _lineD, _vkLineL, _vkLineD);
+  static Color get line2 =>
+      _skinPick(_brightness, _line2L, _line2D, _vkLine2L, _vkLine2D);
+  static Color get primary2 =>
+      _skinPick(_brightness, _primary2L, _primary2D, _vkPrimary2L, _vkPrimary2D);
+  static Color get primary =>
+      _skinPick(_brightness, _primaryL, _primaryD, _vkPrimaryL, _vkPrimaryD);
+  static Color get onPrimary =>
+      _skinPick(_brightness, _onPrimaryL, _onPrimaryD, _vkOnPrimaryL, _vkOnPrimaryD);
+  static Color get primarySoft =>
+      _skinPick(_brightness, _primarySoftL, _primarySoftD, _vkPrimarySoftL, _vkPrimarySoftD);
+  static Color get onPrimarySoft =>
+      _skinPick(_brightness, _onPrimarySoftL, _onPrimarySoftD, _vkOnPrimarySoftL, _vkOnPrimarySoftD);
+  static Color get secondary =>
+      _skinPick(_brightness, _secondaryL, _secondaryD, _vkSecondaryL, _vkSecondaryD);
+  static Color get onSecondary =>
+      _skinPick(_brightness, _onSecondaryL, _onSecondaryD, _vkOnSecondaryL, _vkOnSecondaryD);
+  static Color get secondarySoft =>
+      _skinPick(_brightness, _secondarySoftL, _secondarySoftD, _vkSecondarySoftL, _vkSecondarySoftD);
+  static Color get onSecondarySoft =>
+      _skinPick(_brightness, _onSecondarySoftL, _onSecondarySoftD, _vkOnSecondarySoftL, _vkOnSecondarySoftD);
+  static Color get tertiary =>
+      _skinPick(_brightness, _tertiaryL, _tertiaryD, _vkTertiaryL, _vkTertiaryD);
+  static Color get onTertiary =>
+      _skinPick(_brightness, _onTertiaryL, _onTertiaryD, _vkOnTertiaryL, _vkOnTertiaryD);
+  static Color get tertiarySoft =>
+      _skinPick(_brightness, _tertiarySoftL, _tertiarySoftD, _vkTertiarySoftL, _vkTertiarySoftD);
+  static Color get onTertiarySoft =>
+      _skinPick(_brightness, _onTertiarySoftL, _onTertiarySoftD, _vkOnTertiarySoftL, _vkOnTertiarySoftD);
+  static Color get danger =>
+      _skinPick(_brightness, _dangerL, _dangerD, _vkDangerL, _vkDangerD);
+  static Color get inverse =>
+      _skinPick(_brightness, _inverseL, _inverseD, _vkInverseL, _vkInverseD);
+  static Color get artInk =>
+      _skinPick(_brightness, _artInkL, _artInkD, _vkArtInkL, _vkArtInkD);
+  static Color get outline =>
+      _skinPick(_brightness, _outlineL, _outlineD, _vkOutlineL, _vkOutlineD);
+  static Color get onInverse =>
+      _skinPick(_brightness, _onInverseL, _onInverseD, _vkOnInverseL, _vkOnInverseD);
 
   /// Placeholder artwork gradients (blue→peach, peach, teal, purple, blue).
   /// Декоративные заливки-заглушки: одинаково уместны в обеих темах.
@@ -223,14 +387,27 @@ class Z {
 
   // ---- Type ---------------------------------------------------------------
   /// Bricolage Grotesque, chunky: headings and figures.
-  static TextStyle display(double size, {Color? color}) =>
-      GoogleFonts.bricolageGrotesque(
+  ///
+  /// В скине VK заголовки набираются гротеском Plus Jakarta Sans — ближе к
+  /// нейтральной типографике нового дизайна VK, без «чункового» характера.
+  static TextStyle display(double size, {Color? color}) {
+    if (skin == AppSkin.vk) {
+      return GoogleFonts.plusJakartaSans(
         fontSize: size,
         fontWeight: FontWeight.w800,
-        letterSpacing: -size * 0.035,
-        height: 1.05,
+        letterSpacing: -size * 0.02,
+        height: 1.12,
         color: color ?? ink,
       );
+    }
+    return GoogleFonts.bricolageGrotesque(
+      fontSize: size,
+      fontWeight: FontWeight.w800,
+      letterSpacing: -size * 0.035,
+      height: 1.05,
+      color: color ?? ink,
+    );
+  }
 
   /// Plus Jakarta Sans: body copy.
   static TextStyle text(
@@ -245,6 +422,118 @@ class Z {
     height: height,
   );
 
+  // ---- Движение (анимации) и тактильный отклик ----------------------------
+  /// Базовая длительность переходов интерфейса.
+  static Duration get motionBase => skin == AppSkin.vk
+      ? const Duration(milliseconds: 240)
+      : const Duration(milliseconds: 340);
+
+  /// Быстрая длительность: нажатия и микро-отклики.
+  static Duration get motionFast => skin == AppSkin.vk
+      ? const Duration(milliseconds: 130)
+      : const Duration(milliseconds: 110);
+
+  /// Основная кривая движения. VK — стремительный easeOut, Zest — мягкий.
+  static Curve get motionCurve => skin == AppSkin.vk
+      ? const Cubic(0.22, 1.0, 0.36, 1.0)
+      : Curves.easeInOutCubic;
+
+  /// Кривая появления «с отскоком» (таб-бар, реакции, листы). VK — упругая.
+  static Curve get motionSpring => skin == AppSkin.vk
+      ? const Cubic(0.34, 1.48, 0.64, 1.0)
+      : Curves.easeOutCubic;
+
+  /// Тактильный отклик для микровзаимодействий нового дизайна VK.
+  static void hapticTap() {
+    if (isVk) HapticFeedback.selectionClick();
+  }
+
+  static void hapticImpact() {
+    if (isVk) HapticFeedback.lightImpact();
+  }
+
+  static void hapticMedium() {
+    if (isVk) HapticFeedback.mediumImpact();
+  }
+
+  // ---- Стекло и фон скина VK ----------------------------------------------
+  static const _vkGlassL = Color(0xD4FFFFFF);
+  static const _vkGlassD = Color(0xCC19191A);
+
+  /// Полупрозрачная заливка панелей и наложений скина VK.
+  static Color get glass => skin == AppSkin.vk
+      ? (isDark ? _vkGlassD : _vkGlassL)
+      : surface;
+
+  /// Тонкая граница стекла/карточек в скине VK.
+  static Color get glassBorder => skin == AppSkin.vk
+      ? (isDark ? const Color(0x16FFFFFF) : const Color(0x12000000))
+      : outline;
+
+  /// Ненавязчивая граница обычных карточек в VK.
+  static Color get cardBorder => skin == AppSkin.vk
+      ? (isDark ? const Color(0x14FFFFFF) : const Color(0x0A000000))
+      : outline;
+
+  /// Мягкая тень поверхностей.
+  static Color get glassShadow => skin == AppSkin.vk
+      ? (isDark ? const Color(0x4D000000) : const Color(0x0D000000))
+      : outline;
+
+  /// Сила размытия фона под «хромом» (док, шапка, листы). 0 — без размытия.
+  static double get glassBlur => skin == AppSkin.vk ? 20 : 0;
+
+  /// Палитра фона страницы (в VK — чистый нейтральный фон без синевы,
+  /// чтобы контент и медиа оставались на первом плане).
+  static List<Color> get ambient => skin == AppSkin.vk
+      ? (isDark
+          ? const [Color(0xFF0A0A0A), Color(0xFF101012), Color(0xFF0A0A0A)]
+          : const [Color(0xFFF2F3F5), Color(0xFFF4F5F7), Color(0xFFEBEDF0)])
+      : [bg, bg, bg];
+
+  /// Градиент фона под всем приложением (в Zest вырождается в сплошной фон).
+  static LinearGradient get ambientGradient => LinearGradient(
+    begin: Alignment.topCenter,
+    end: Alignment.bottomCenter,
+    colors: ambient,
+  );
+
+  /// Фон Scaffold. В скине VK прозрачный, чтобы просвечивал общий фон.
+  static Color get canvas => skin == AppSkin.vk ? Colors.transparent : bg;
+
+  /// Непрозрачный фон страницы: тот же градиент, что и у корня приложения.
+  ///
+  /// Нужен там, где на экране одновременно оказываются два экрана — скольжение
+  /// между вкладками и переходы между страницами. Экраны скина VK прозрачны
+  /// (см. [canvas]), поэтому без собственного фона они просвечивали бы друг
+  /// сквозь друга и корневой градиент — при каждом переходе появлялась бы серая
+  /// «пелена». Обёртка делает каждую страницу плотной, а поскольку градиент
+  /// совпадает с корневым, в статике вид не меняется.
+  static Widget backdrop({required Widget child}) => DecoratedBox(
+    decoration: BoxDecoration(gradient: ambientGradient),
+    child: child,
+  );
+
+  // ---- Геометрия скина VK («Контент в квадрате») -------------------------
+  /// Радиус кнопок, поиска и чипов.
+  static double get radiusPill => skin == AppSkin.vk ? 12 : 999;
+
+  /// Радиус карточек и панелей (значение по умолчанию у [ZBlock]).
+  static double get radiusCard => skin == AppSkin.vk ? 18 : 28;
+
+  /// Радиус полей ввода.
+  static double get radiusField => skin == AppSkin.vk ? 12 : 20;
+
+  /// Сквиркл-форма (непрерывная кривая скругления, как в новом VK).
+  static ContinuousRectangleBorder squircleShape(
+    double radius, {
+    BorderSide side = BorderSide.none,
+  }) =>
+      ContinuousRectangleBorder(
+        borderRadius: BorderRadius.circular(radius * 1.35),
+        side: side,
+      );
+
   /// Светлая тема приложения.
   static ThemeData lightTheme() => _theme(Brightness.light);
 
@@ -252,14 +541,17 @@ class Z {
   static ThemeData darkTheme() => _theme(Brightness.dark);
 
   static ThemeData _theme(Brightness brightness) {
-    final dark = brightness == Brightness.dark;
-    final bg = dark ? _bgD : _bgL;
-    final surface = dark ? _surfaceD : _surfaceL;
-    final surface2 = dark ? _surface2D : _surface2L;
-    final primary = dark ? _primaryD : _primaryL;
-    final onPrimary = dark ? _onPrimaryD : _onPrimaryL;
-    final ink = dark ? _inkD : _inkL;
-    final ink2 = dark ? _ink2D : _ink2L;
+    final bg = _skinPick(brightness, _bgL, _bgD, _vkBgL, _vkBgD);
+    final surface =
+        _skinPick(brightness, _surfaceL, _surfaceD, _vkSurfaceL, _vkSurfaceD);
+    final surface2 =
+        _skinPick(brightness, _surface2L, _surface2D, _vkSurface2L, _vkSurface2D);
+    final primary =
+        _skinPick(brightness, _primaryL, _primaryD, _vkPrimaryL, _vkPrimaryD);
+    final onPrimary =
+        _skinPick(brightness, _onPrimaryL, _onPrimaryD, _vkOnPrimaryL, _vkOnPrimaryD);
+    final ink = _skinPick(brightness, _inkL, _inkD, _vkInkL, _vkInkD);
+    final ink2 = _skinPick(brightness, _ink2L, _ink2D, _vkInk2L, _vkInk2D);
 
     final scheme =
         ColorScheme.fromSeed(seedColor: primary, brightness: brightness)
@@ -277,14 +569,14 @@ class Z {
       brightness: brightness,
       scaffoldBackgroundColor: bg,
       colorScheme: scheme,
-      pageTransitionsTheme: const PageTransitionsTheme(
+      pageTransitionsTheme: PageTransitionsTheme(
         builders: {
-          TargetPlatform.android: _SoftFadePageTransitionsBuilder(),
-          TargetPlatform.iOS: _SoftFadePageTransitionsBuilder(),
-          TargetPlatform.linux: _SoftFadePageTransitionsBuilder(),
-          TargetPlatform.macOS: _SoftFadePageTransitionsBuilder(),
-          TargetPlatform.windows: _SoftFadePageTransitionsBuilder(),
-          TargetPlatform.fuchsia: _SoftFadePageTransitionsBuilder(),
+          TargetPlatform.android: _SkinAwarePageTransitionsBuilder(),
+          TargetPlatform.iOS: _SkinAwarePageTransitionsBuilder(),
+          TargetPlatform.linux: _SkinAwarePageTransitionsBuilder(),
+          TargetPlatform.macOS: _SkinAwarePageTransitionsBuilder(),
+          TargetPlatform.windows: _SkinAwarePageTransitionsBuilder(),
+          TargetPlatform.fuchsia: _SkinAwarePageTransitionsBuilder(),
         },
       ),
       splashFactory: NoSplash.splashFactory,
@@ -293,8 +585,11 @@ class Z {
   }
 }
 
-class _SoftFadePageTransitionsBuilder extends PageTransitionsBuilder {
-  const _SoftFadePageTransitionsBuilder();
+/// Skin-aware page transitions builder:
+/// в VK — плавный нативный слайд с параллаксом и лёгким затемнением,
+/// в Zest — мягкое проявление с небольшим сдвигом.
+class _SkinAwarePageTransitionsBuilder extends PageTransitionsBuilder {
+  const _SkinAwarePageTransitionsBuilder();
 
   @override
   Widget buildTransitions<T>(
@@ -304,25 +599,65 @@ class _SoftFadePageTransitionsBuilder extends PageTransitionsBuilder {
     Animation<double> secondaryAnimation,
     Widget child,
   ) {
-    final incoming = animation.drive(CurveTween(curve: Curves.easeInOutCubic));
-    final outgoing = secondaryAnimation.drive(
-      CurveTween(curve: Curves.easeInOutCubic),
-    );
-    final offset = Tween<Offset>(
-      begin: const Offset(0.025, 0),
+    final isVk = Z.skin == AppSkin.vk;
+    if (isVk) {
+      final curve = const Cubic(0.22, 1.0, 0.36, 1.0);
+      final incoming = CurvedAnimation(parent: animation, curve: curve);
+      final outgoing = CurvedAnimation(parent: secondaryAnimation, curve: curve);
+      final slideIn = Tween<Offset>(
+        begin: const Offset(1.0, 0.0),
+        end: Offset.zero,
+      ).animate(incoming);
+      final slideOut = Tween<Offset>(
+        begin: Offset.zero,
+        end: const Offset(-0.28, 0.0),
+      ).animate(outgoing);
+
+      return SlideTransition(
+        position: slideOut,
+        child: SlideTransition(
+          position: slideIn,
+          child: DecoratedBox(
+            decoration: const BoxDecoration(
+              boxShadow: [
+                BoxShadow(
+                  color: Color(0x22000000),
+                  blurRadius: 24,
+                  offset: Offset(-6, 0),
+                ),
+              ],
+            ),
+            // Входящая страница плотная (см. [Z.backdrop]): иначе во время
+            // слайда сквозь неё просвечивал бы предыдущий экран и корневой фон.
+            child: Z.backdrop(child: child),
+          ),
+        ),
+      );
+    }
+
+    // Zest: без проявления «из прозрачности». Экраны непрозрачные, и пока
+    // входящий экран прозрачен, сквозь него просвечивает предыдущий — при
+    // каждом переходе получается серо-мутная пелена. Держим оба экрана
+    // плотными: входящий мягко подъезжает, уходящий чуть уходит в сторону.
+    const curve = Curves.easeInOutCubic;
+    final incoming = animation.drive(CurveTween(curve: curve));
+    final outgoing = secondaryAnimation.drive(CurveTween(curve: curve));
+    final slideIn = Tween<Offset>(
+      begin: const Offset(0.08, 0),
       end: Offset.zero,
     ).animate(incoming);
+    final slideOut = Tween<Offset>(
+      begin: Offset.zero,
+      end: const Offset(-0.02, 0),
+    ).animate(outgoing);
 
-    return AnimatedBuilder(
-      animation: outgoing,
-      child: FadeTransition(
-        opacity: incoming,
-        child: SlideTransition(position: offset, child: child),
-      ),
-      builder: (context, transitionedChild) => Transform.scale(
-        scale: 1 - 0.012 * outgoing.value,
-        alignment: Alignment.center,
-        child: transitionedChild,
+    return SlideTransition(
+      position: slideOut,
+      child: SlideTransition(
+        position: slideIn,
+        // Плотная подложка: экраны непрозрачные (см. [Z.canvas]),
+        // иначе во время перехода просвечивал бы предыдущий экран.
+        child: Z.backdrop(child: child),
       ),
     );
   }
