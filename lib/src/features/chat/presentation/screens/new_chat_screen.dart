@@ -6,7 +6,6 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
 import 'package:share_moment/src/core/models/user_model.dart';
 import 'package:share_moment/src/core/service/user_firestore_service.dart';
-import 'package:share_moment/src/core/utils/zest_snackbar.dart';
 import 'package:share_moment/src/features/chat/model/chat_conversation.dart';
 import 'package:share_moment/src/features/chat/presentation/screens/chat_room_screen.dart';
 import 'package:share_moment/src/features/chat/presentation/widgets/chat_widgets.dart';
@@ -14,6 +13,9 @@ import 'package:share_moment/src/features/chat/repository/chat_repository.dart';
 import 'package:share_moment/widgets/zest_widgets.dart';
 
 /// Поиск человека, чтобы начать с ним личную переписку.
+///
+/// Сам документ диалога в Firestore создаётся только при отправке первого
+/// сообщения, чтобы в списке чатов не копились пустые диалоги.
 class NewChatScreen extends StatefulWidget {
   const NewChatScreen({super.key});
 
@@ -25,11 +27,12 @@ class _NewChatScreenState extends State<NewChatScreen> {
   final TextEditingController _query = TextEditingController();
   Timer? _debounce;
   late Future<List<UserModel>> _future;
-  bool _opening = false;
+  String _myUid = '';
 
   @override
   void initState() {
     super.initState();
+    _myUid = FirebaseAuth.instance.currentUser?.uid ?? '';
     _future = _loadSuggestions();
   }
 
@@ -42,8 +45,15 @@ class _NewChatScreenState extends State<NewChatScreen> {
 
   Future<List<UserModel>> _loadSuggestions() {
     final service = context.read<UserFirestoreService>();
-    final myUid = FirebaseAuth.instance.currentUser?.uid ?? '';
-    return service.randomSuggestedUsers(excludeUids: {myUid}, limit: 24);
+    return service.randomSuggestedUsers(excludeUids: {_myUid}, limit: 24);
+  }
+
+  Future<List<UserModel>> _searchPeople(String term) async {
+    final service = context.read<UserFirestoreService>();
+    final results = await service.searchUsers(term);
+    return results
+        .where((u) => u.uid.isNotEmpty && u.uid != _myUid)
+        .toList(growable: false);
   }
 
   void _onQueryChanged(String value) {
@@ -51,16 +61,14 @@ class _NewChatScreenState extends State<NewChatScreen> {
     _debounce = Timer(const Duration(milliseconds: 280), () {
       if (!mounted) return;
       final term = value.trim();
-      final service = context.read<UserFirestoreService>();
       setState(() {
-        _future = term.isEmpty ? _loadSuggestions() : service.searchUsers(term);
+        _future = term.isEmpty ? _loadSuggestions() : _searchPeople(term);
       });
     });
   }
 
-  Future<void> _startChat(UserModel user) async {
-    if (_opening || user.uid.isEmpty) return;
-    setState(() => _opening = true);
+  void _openChat(UserModel user) {
+    if (user.uid.isEmpty || user.uid == _myUid) return;
 
     final me = currentChatMember(context);
     final other = ChatMember(
@@ -69,32 +77,24 @@ class _NewChatScreenState extends State<NewChatScreen> {
       handle: user.handle,
       photoUrl: user.photoUrl,
     );
+    final id = ChatRepository.idFor(me.uid, other.uid);
 
-    try {
-      final id = await context.read<ChatRepository>().ensureConversation(
-        me: me,
-        other: other,
-      );
-      if (!mounted) return;
-      await Navigator.of(context).pushReplacement(
-        MaterialPageRoute<void>(
-          builder: (_) => ChatRoomScreen(
-            conversation: ChatConversation(id: id, members: [me, other]),
-          ),
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute<void>(
+        builder: (_) => ChatRoomScreen(
+          conversation: ChatConversation(id: id, members: [me, other]),
         ),
-      );
-    } catch (e) {
-      if (!mounted) return;
-      setState(() => _opening = false);
-      ZSnackBar.error(context, 'Could not open chat: $e');
-    }
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Z.bg,
-      body: SafeArea(
+      backgroundColor: Z.canvas,
+      // В скине VK системная зона сверху не резервируется — ZHeader сам
+      // добавляет отступ под статус-бар.
+      body: ZSafeArea(
         child: Column(
           children: [
             const ZHeader(title: 'New message', showBack: true),
@@ -117,16 +117,46 @@ class _NewChatScreenState extends State<NewChatScreen> {
                     );
                   }
 
+                  if (snapshot.hasError) {
+                    return Center(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 24),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              'Could not load people',
+                              style: Z.text(
+                                14,
+                                w: FontWeight.w700,
+                                color: Z.ink2,
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            ZButton(
+                              label: 'Retry',
+                              tone: ZTone.primary,
+                              small: true,
+                              block: false,
+                              onTap: () => setState(() {
+                                final term = _query.text.trim();
+                                _future = term.isEmpty
+                                    ? _loadSuggestions()
+                                    : _searchPeople(term);
+                              }),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  }
+
                   final users = snapshot.data ?? const <UserModel>[];
                   if (users.isEmpty) {
                     return Center(
                       child: Text(
                         'No people found',
-                        style: Z.text(
-                          14,
-                          w: FontWeight.w700,
-                          color: Z.ink2,
-                        ),
+                        style: Z.text(14, w: FontWeight.w700, color: Z.ink2),
                       ),
                     );
                   }
@@ -136,7 +166,7 @@ class _NewChatScreenState extends State<NewChatScreen> {
                     itemCount: users.length,
                     itemBuilder: (context, index) => _UserTile(
                       user: users[index],
-                      onTap: () => _startChat(users[index]),
+                      onTap: () => _openChat(users[index]),
                     ),
                   );
                 },

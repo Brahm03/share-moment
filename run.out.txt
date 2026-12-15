@@ -1,0 +1,35 @@
+Launching lib\main.dart on LM V510N in debug mode...
+Running Gradle task 'assembleDebug'...                          
+
+┌─ Shader Warning ─────────────────────────────────────────────────────────────────────────────────┐
+│ [WARNING]                                                                                        │
+│ "C:\\Users\\Firdavs\\AppData\\Local\\Pub\\Cache\\hosted\\pub.dev\\liquid_glass_easy-4.3.4\\lib\\ │
+│ assets\\shaders\\liquid_glass_border.frag": Fragment shader uses texture samplers alongside      │
+│ multiple 'return' statements in `main()`. This has the potential to cause compilation errors     │
+│ during shader compilation on Windows.                                                            │
+│ To avoid crashes on Windows, consider removing multiple 'return;' statements in `main()`.See     │
+│ https://github.com/flutter/flutter/issues/190809 for details.                                    │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+
+┌─ Shader Warning ─────────────────────────────────────────────────────────────────────────────────┐
+│ [WARNING]                                                                                        │
+│ "C:\\Users\\Firdavs\\AppData\\Local\\Pub\\Cache\\hosted\\pub.dev\\liquid_glass_easy-4.3.4\\lib\\ │
+│ assets\\shaders\\liquid_glass.frag": Fragment shader uses texture samplers alongside multiple    │
+│ 'return' statements in `main()`. This has the potential to cause compilation errors during       │
+│ shader compilation on Windows.                                                                   │
+│ To avoid crashes on Windows, consider removing multiple 'return;' statements in `main()`.See     │
+│ https://github.com/flutter/flutter/issues/190809 for details.                                    │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+
+┌─ Shader Warning ─────────────────────────────────────────────────────────────────────────────────┐
+│ [WARNING]                                                                                        │
+│ "C:\\Users\\Firdavs\\AppData\\Local\\Pub\\Cache\\hosted\\pub.dev\\liquid_glass_easy-4.3.4\\lib\\ │
+│ assets\\shaders\\metaball_glass.frag": Fragment shader uses texture samplers alongside multiple  │
+│ 'return' statements in `main()`. This has the potential to cause compilation errors during       │
+│ shader compilation on Windows.                                                                   │
+│ To avoid crashes on Windows, consider removing multiple 'return;' statements in `main()`.See     │
+│ https://github.com/flutter/flutter/issues/190809 for details.                                    │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+Running Gradle task 'assembleDebug'...                            531,8s
+√ Built build\app\outputs\flutter-apk\app-debug.apk
+Installing build\app\outputs\flutter-apk\app-debug.apk...          17,8s

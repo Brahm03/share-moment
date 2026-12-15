@@ -8,10 +8,10 @@ import 'package:share_moment/src/features/chat/presentation/screens/chat_room_sc
 import 'package:share_moment/src/features/chat/presentation/screens/new_chat_screen.dart';
 import 'package:share_moment/src/features/chat/presentation/widgets/chat_widgets.dart';
 import 'package:share_moment/src/features/chat/repository/chat_repository.dart';
+import 'package:share_moment/widgets/zest_shimmer.dart';
 import 'package:share_moment/widgets/zest_widgets.dart';
 
-/// Вкладка чата: список диалогов и вход в новый чат. Занимает место бывшей
-/// вкладки настроек в нижнем доке.
+/// Вкладка чата: список диалогов и вход в новый чат.
 class ChatScreen extends StatelessWidget {
   const ChatScreen({super.key, this.refreshSignal});
 
@@ -92,13 +92,28 @@ class _ChatViewState extends State<_ChatView> {
             if (state.conversations.isEmpty) {
               if (state.status == ChatStatus.loading ||
                   state.status == ChatStatus.initial) {
-                return const Padding(
-                  padding: EdgeInsets.only(top: 80),
-                  child: Center(
-                    child: SizedBox(
-                      width: 26,
-                      height: 26,
-                      child: CircularProgressIndicator(strokeWidth: 2.6),
+                return const ZCardListSkeleton(rows: 5);
+              }
+              if (state.status == ChatStatus.failure) {
+                return Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+                  child: ZBlock(
+                    radius: 22,
+                    padding: const EdgeInsets.all(16),
+                    onTap: () =>
+                        context.read<ChatBloc>().add(const ChatStarted()),
+                    child: Row(
+                      children: [
+                        Icon(Icons.refresh_rounded, color: Z.primary),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            state.errorMessage ??
+                                'Could not load chats. Tap to retry.',
+                            style: Z.text(13, w: FontWeight.w600, color: Z.ink2),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 );
@@ -107,25 +122,37 @@ class _ChatViewState extends State<_ChatView> {
             }
 
             return Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+              padding: EdgeInsets.fromLTRB(
+                Z.isVk ? 10 : 16,
+                4,
+                Z.isVk ? 10 : 16,
+                16,
+              ),
               child: ZBlock(
-                radius: 28,
+                radius: Z.isVk ? 18 : 28,
+                lip: Z.isVk ? 0 : 4,
                 padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
                 child: Column(
                   children: [
                     for (int i = 0; i < state.conversations.length; i++) ...[
                       if (i > 0)
-                        const Padding(
-                          padding: EdgeInsets.symmetric(horizontal: 14),
-                          child: ZDash(),
+                        Padding(
+                          padding: EdgeInsets.only(
+                            left: Z.isVk ? 74 : 14,
+                            right: 14,
+                          ),
+                          child: const ZDash(),
                         ),
                       _ConversationTile(
                         conversation: state.conversations[i],
                         myUid: myUid,
-                        onTap: () => ChatRoomScreen.open(
-                          context,
-                          state.conversations[i],
-                        ),
+                        onTap: () {
+                          Z.hapticTap();
+                          ChatRoomScreen.open(
+                            context,
+                            state.conversations[i],
+                          );
+                        },
                       ),
                     ],
                   ],
@@ -154,9 +181,14 @@ class _ConversationTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final other = conversation.otherThan(myUid);
     final hasUnread = conversation.unreadCount > 0;
+    final isMineLast =
+        conversation.lastMessage.isNotEmpty &&
+        conversation.lastSenderUid == myUid;
+    final isSeen = conversation.isLastMessageSeenByOther(myUid);
+
     final preview = conversation.lastMessage.isEmpty
         ? 'Say hello'
-        : (conversation.lastSenderUid == myUid
+        : (isMineLast
               ? 'You: ${conversation.lastMessage}'
               : conversation.lastMessage);
 
@@ -167,7 +199,11 @@ class _ConversationTile extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
         child: Row(
           children: [
-            ChatAvatar(photoUrl: other.photoUrl, size: 50, tone: other.uid.hashCode),
+            ChatAvatar(
+              photoUrl: other.photoUrl,
+              size: 50,
+              tone: other.uid.hashCode,
+            ),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -180,15 +216,31 @@ class _ConversationTile extends StatelessWidget {
                     style: Z.text(14.5, w: FontWeight.w800),
                   ),
                   const SizedBox(height: 3),
-                  Text(
-                    preview,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Z.text(
-                      12.5,
-                      w: hasUnread ? FontWeight.w700 : FontWeight.w600,
-                      color: hasUnread ? Z.ink : Z.ink2,
-                    ),
+                  Row(
+                    children: [
+                      if (isMineLast) ...[
+                        Icon(
+                          isSeen
+                              ? Icons.done_all_rounded
+                              : Icons.done_rounded,
+                          size: 14,
+                          color: isSeen ? Z.primary : Z.ink3,
+                        ),
+                        const SizedBox(width: 4),
+                      ],
+                      Expanded(
+                        child: Text(
+                          preview,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Z.text(
+                            12.5,
+                            w: hasUnread ? FontWeight.w700 : FontWeight.w600,
+                            color: hasUnread ? Z.ink : Z.ink2,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -210,14 +262,20 @@ class _ConversationTile extends StatelessWidget {
                     decoration: BoxDecoration(
                       color: Z.primary,
                       borderRadius: BorderRadius.circular(999),
-                      border: Border.all(color: Z.outline, width: 1.5),
+                      border: Z.isVk
+                          ? null
+                          : Border.all(color: Z.outline, width: 1.5),
                     ),
                     alignment: Alignment.center,
                     child: Text(
                       conversation.unreadCount > 99
                           ? '99+'
                           : '${conversation.unreadCount}',
-                      style: Z.text(10.5, w: FontWeight.w800, color: Z.onPrimary),
+                      style: Z.text(
+                        10.5,
+                        w: FontWeight.w800,
+                        color: Z.onPrimary,
+                      ),
                     ),
                   )
                 else

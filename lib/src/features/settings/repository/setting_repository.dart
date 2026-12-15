@@ -36,6 +36,22 @@ enum AppThemeMode {
   }
 }
 
+/// Режим подписей нижней навигации: с текстом под иконкой или только иконки.
+enum NavLabelMode {
+  labelAndIcon('Labels'),
+  iconOnly('Icons');
+
+  const NavLabelMode(this.label);
+  final String label;
+
+  static NavLabelMode fromName(String? value) {
+    for (final m in NavLabelMode.values) {
+      if (m.name == value) return m;
+    }
+    return NavLabelMode.labelAndIcon;
+  }
+}
+
 class BlockedUser {
   const BlockedUser({
     required this.id,
@@ -73,7 +89,11 @@ class SettingsData {
     this.themeMode = AppThemeMode.system,
     this.videoQuality = VideoQuality.fhd60,
     this.blockedUsers = const [],
-    this.logoStyle = ZLogoStyle.glass,
+    this.logoStyle = ZLogoStyle.classic,
+    // Для всех новых пользователей темой по умолчанию является Lumen.
+    // Сохраняется в настройках пользователя и применяется в последующих сессиях.
+    this.appDesign = AppSkin.vk,
+    this.navLabelMode = NavLabelMode.labelAndIcon,
   });
 
   final bool pushNotifications;
@@ -91,6 +111,12 @@ class SettingsData {
 
   /// Выбранный пользователем стиль фирменного логотипа.
   final ZLogoStyle logoStyle;
+
+  /// Выбранное оформление (скин) приложения целиком.
+  final AppSkin appDesign;
+
+  /// Режим подписей нижней навигации: «иконка + текст» или «только иконки».
+  final NavLabelMode navLabelMode;
 
   factory SettingsData.fromMap(Map<String, dynamic> map) {
     final rawBlocked = map['blockedUsers'] as List? ?? const [];
@@ -110,6 +136,8 @@ class SettingsData {
       videoQuality: VideoQuality.fromName(map['videoQuality'] as String?),
       blockedUsers: blocked,
       logoStyle: ZLogoStyle.fromName(map['logoStyle'] as String?),
+      appDesign: AppSkin.fromName(map['appDesign'] as String?),
+      navLabelMode: NavLabelMode.fromName(map['navLabelMode'] as String?),
     );
   }
 
@@ -123,6 +151,8 @@ class SettingsData {
       'videoQuality': videoQuality.name,
       'blockedUsers': blockedUsers.map((u) => u.toMap()).toList(),
       'logoStyle': logoStyle.name,
+      'appDesign': appDesign.name,
+      'navLabelMode': navLabelMode.name,
     };
   }
 
@@ -135,6 +165,8 @@ class SettingsData {
     VideoQuality? videoQuality,
     List<BlockedUser>? blockedUsers,
     ZLogoStyle? logoStyle,
+    AppSkin? appDesign,
+    NavLabelMode? navLabelMode,
   }) {
     return SettingsData(
       pushNotifications: pushNotifications ?? this.pushNotifications,
@@ -145,6 +177,8 @@ class SettingsData {
       videoQuality: videoQuality ?? this.videoQuality,
       blockedUsers: blockedUsers ?? this.blockedUsers,
       logoStyle: logoStyle ?? this.logoStyle,
+      appDesign: appDesign ?? this.appDesign,
+      navLabelMode: navLabelMode ?? this.navLabelMode,
     );
   }
 }

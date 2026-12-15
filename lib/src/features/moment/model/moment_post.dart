@@ -15,7 +15,7 @@ enum MomentVisibility {
 
 /// Один пост («момент»).
 ///
-/// Сам файл хранится в Appwrite ([fileUrl] ведёт на него), а метаданные —
+/// Сам файл хранится в ImageKit ([fileUrl] ведёт на него), а метаданные —
 /// в Firebase Firestore:
 /// - `public` пишется сразу в `overall` и `users/{uid}/moments` с одним id;
 /// - `private` (только followers / following) пишется только в `users/{uid}/moments`.
@@ -23,6 +23,7 @@ class MomentPost {
   const MomentPost({
     required this.id,
     required this.fileUrl,
+    required this.fileId,
     required this.description,
     required this.userId,
     this.authorName = '',
@@ -38,6 +39,10 @@ class MomentPost {
 
   final String id;
   final String fileUrl;
+
+  /// Идентификатор файла в ImageKit (нужен для удаления из хранилища).
+  final String fileId;
+
   final String description;
   final String userId;
   final String authorName;
@@ -56,6 +61,7 @@ class MomentPost {
   MomentPost copyWith({
     String? id,
     String? fileUrl,
+    String? fileId,
     String? description,
     String? userId,
     String? authorName,
@@ -67,6 +73,7 @@ class MomentPost {
     return MomentPost(
       id: id ?? this.id,
       fileUrl: fileUrl ?? this.fileUrl,
+      fileId: fileId ?? this.fileId,
       description: description ?? this.description,
       userId: userId ?? this.userId,
       authorName: authorName ?? this.authorName,
@@ -101,6 +108,7 @@ class MomentPost {
     return MomentPost(
       id: id,
       fileUrl: (map['file_url'] as String?) ?? '',
+      fileId: (map['file_id'] as String?) ?? '',
       description: (map['description'] as String?) ?? '',
       userId: (map['user'] as String?) ?? fallbackUserId ?? '',
       authorName: (map['user_name'] as String?) ?? '',
@@ -119,6 +127,7 @@ class MomentPost {
   Map<String, dynamic> toMap() {
     return {
       'file_url': fileUrl,
+      'file_id': fileId,
       'description': description,
       'uploaded_time': uploadedTime == null
           ? FieldValue.serverTimestamp()
@@ -135,6 +144,7 @@ class MomentPost {
   Map<String, dynamic> toUserMap() {
     return {
       'file_url': fileUrl,
+      'file_id': fileId,
       'description': description,
       'uploaded_time': uploadedTime == null
           ? FieldValue.serverTimestamp()

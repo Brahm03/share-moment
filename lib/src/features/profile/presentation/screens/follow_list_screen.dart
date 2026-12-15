@@ -59,8 +59,10 @@ class _FollowListScreenState extends State<FollowListScreen> {
     final currentUid = FirebaseAuth.instance.currentUser?.uid ?? '';
 
     return Scaffold(
-      backgroundColor: Z.bg,
-      body: SafeArea(
+      backgroundColor: Z.canvas,
+      // В скине VK системная зона сверху не резервируется — ZHeader сам
+      // добавляет отступ под статус-бар.
+      body: ZSafeArea(
         bottom: false,
         child: Column(
           children: [
@@ -172,10 +174,7 @@ class _FollowListTab extends StatelessWidget {
 }
 
 class _FollowListBody extends StatefulWidget {
-  const _FollowListBody({
-    required this.currentUid,
-    required this.type,
-  });
+  const _FollowListBody({required this.currentUid, required this.type});
 
   final String currentUid;
   final FollowListType type;
@@ -251,9 +250,9 @@ class _FollowListBodyState extends State<_FollowListBody> {
                     tone: ZTone.primary,
                     small: true,
                     block: false,
-                    onTap: () => context
-                        .read<FollowListBloc>()
-                        .add(const FollowListStarted()),
+                    onTap: () => context.read<FollowListBloc>().add(
+                      const FollowListStarted(),
+                    ),
                   ),
                 ],
               ),
@@ -310,9 +309,9 @@ class _FollowListBodyState extends State<_FollowListBody> {
                 isFollowing: isFollowing,
                 isPending: isPending,
                 onTap: () => UserProfileScreen.open(context, uid: user.uid),
-                onToggleFollow: () => context
-                    .read<FollowListBloc>()
-                    .add(FollowListUserFollowToggled(user.uid)),
+                onToggleFollow: () => context.read<FollowListBloc>().add(
+                  FollowListUserFollowToggled(user.uid),
+                ),
               );
             },
           ),

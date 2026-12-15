@@ -1,12 +1,16 @@
+import 'dart:ui' show ImageFilter;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
+import 'package:share_moment/src/core/utils/zest_snackbar.dart';
 import 'package:share_moment/src/features/moment/repository/moment_repository.dart';
 import 'package:share_moment/src/features/profile/repository/profile_repository.dart';
 import 'package:share_moment/widgets/zest_widgets.dart';
+import 'package:share_plus/share_plus.dart';
 
 class ProfileBigAvatar extends StatelessWidget {
   const ProfileBigAvatar({
@@ -25,6 +29,7 @@ class ProfileBigAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final vk = Z.isVk;
     final fallback = Icon(
       Icons.person_outline,
       size: size * 0.55,
@@ -32,29 +37,50 @@ class ProfileBigAvatar extends StatelessWidget {
     );
     final badge = size * 0.35;
 
+    final image = photoUrl != null && photoUrl!.isNotEmpty
+        ? Image.network(
+            photoUrl!,
+            fit: BoxFit.cover,
+            errorBuilder: (_, _, _) => fallback,
+          )
+        : fallback;
+
     final avatar = Container(
       width: size,
       height: size,
       decoration: BoxDecoration(
         color: Z.avatarFills[1],
-        shape: BoxShape.circle,
-        border: Border.all(color: Z.outline, width: 2.5),
+        shape: vk ? BoxShape.rectangle : BoxShape.circle,
+        borderRadius: vk ? BorderRadius.circular(size * 0.28) : null,
+        border: Border.all(
+          color: vk ? Z.surface : Z.outline,
+          width: vk ? 3.5 : 2.5,
+        ),
+        boxShadow: vk
+            ? [
+                BoxShadow(
+                  color: Z.glassShadow,
+                  blurRadius: 14,
+                  offset: const Offset(0, 4),
+                ),
+              ]
+            : null,
       ),
-      child: ClipOval(
-        child: photoUrl != null && photoUrl!.isNotEmpty
-            ? Image.network(
-                photoUrl!,
-                fit: BoxFit.cover,
-                errorBuilder: (_, _, _) => fallback,
-              )
-            : fallback,
-      ),
+      child: vk
+          ? ClipRRect(
+              borderRadius: BorderRadius.circular((size * 0.28) - 2),
+              child: image,
+            )
+          : ClipOval(child: image),
     );
 
     if (onTap == null) return avatar;
 
     return GestureDetector(
-      onTap: onTap,
+      onTap: () {
+        Z.hapticTap();
+        onTap?.call();
+      },
       behavior: HitTestBehavior.opaque,
       child: Stack(
         clipBehavior: Clip.none,
@@ -68,7 +94,8 @@ class ProfileBigAvatar extends StatelessWidget {
               height: badge,
               decoration: BoxDecoration(
                 color: Z.primary,
-                shape: BoxShape.circle,
+                shape: vk ? BoxShape.rectangle : BoxShape.circle,
+                borderRadius: vk ? BorderRadius.circular(badge * 0.32) : null,
                 border: Border.all(color: Z.surface, width: 2.5),
               ),
               child: Icon(
@@ -98,29 +125,39 @@ class ProfileUserAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final vk = Z.isVk;
     final fallback = Icon(
       Icons.person_outline,
       size: size * 0.55,
       color: Z.artInk,
     );
 
+    final image = photoUrl != null && photoUrl!.isNotEmpty
+        ? Image.network(
+            photoUrl!,
+            fit: BoxFit.cover,
+            errorBuilder: (_, _, _) => fallback,
+          )
+        : fallback;
+
     return Container(
       width: size,
       height: size,
       decoration: BoxDecoration(
         color: Z.avatarFills[tone % Z.avatarFills.length],
-        shape: BoxShape.circle,
-        border: Border.all(color: Z.outline, width: 2),
+        shape: vk ? BoxShape.rectangle : BoxShape.circle,
+        borderRadius: vk ? BorderRadius.circular(size * 0.28) : null,
+        border: Border.all(
+          color: vk ? Z.cardBorder : Z.outline,
+          width: vk ? 0.8 : 2,
+        ),
       ),
-      child: ClipOval(
-        child: photoUrl != null && photoUrl!.isNotEmpty
-            ? Image.network(
-                photoUrl!,
-                fit: BoxFit.cover,
-                errorBuilder: (_, _, _) => fallback,
-              )
-            : fallback,
-      ),
+      child: vk
+          ? ClipRRect(
+              borderRadius: BorderRadius.circular(size * 0.28),
+              child: image,
+            )
+          : ClipOval(child: image),
     );
   }
 }
@@ -260,8 +297,8 @@ class ProfileLinkedRow extends StatelessWidget {
             height: 48,
             decoration: BoxDecoration(
               gradient: Z.artGradient(tone * 2),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: Z.outline, width: 2),
+              borderRadius: BorderRadius.circular(Z.isVk ? 12 : 14),
+              border: Z.isVk ? null : Border.all(color: Z.outline, width: 2),
             ),
             child: Icon(icon, size: 22, color: Z.artInk),
           ),
@@ -606,32 +643,58 @@ class ProfileAppBarBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(left: 7),
-      child: Semantics(
-        button: true,
-        label: tooltip,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: onTap,
-          child: Container(
-            width: 36,
-            height: 36,
-            decoration: BoxDecoration(
-              color: Z.surface.withValues(alpha: 0.92),
-              shape: BoxShape.circle,
-              border: Border.all(color: Z.outline, width: 1.8),
-              boxShadow: [
-                BoxShadow(
-                  color: Z.outline.withValues(alpha: 0.22),
-                  offset: const Offset(0, 2),
-                  blurRadius: 0,
+    Theme.of(context);
+    final vk = Z.isVk;
+    final iconColor = Z.ink;
+    return Semantics(
+      button: true,
+      label: tooltip,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap == null
+            ? null
+            : () {
+                Z.hapticTap();
+                onTap!();
+              },
+        child: vk
+            ? ClipRRect(
+                borderRadius: BorderRadius.circular(11),
+                child: BackdropFilter(
+                  filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+                  child: Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: Z.surface2.withValues(alpha: 0.92),
+                      borderRadius: BorderRadius.circular(11),
+                      border: Border.all(color: Z.glassBorder, width: 0.9),
+                    ),
+                    child: Icon(
+                      icon,
+                      size: 18,
+                      color: iconColor,
+                    ),
+                  ),
                 ),
-              ],
-            ),
-            child: Icon(icon, size: 18, color: onTap == null ? Z.ink3 : Z.ink),
-          ),
-        ),
+              )
+            : Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: Z.surface.withValues(alpha: 0.94),
+                  shape: BoxShape.circle,
+                  border: Border.all(color: Z.outline, width: 1.8),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Z.outline.withValues(alpha: 0.22),
+                      offset: const Offset(0, 2),
+                      blurRadius: 0,
+                    ),
+                  ],
+                ),
+                child: Icon(icon, size: 18, color: iconColor),
+              ),
       ),
     );
   }
@@ -848,6 +911,7 @@ class ProfileSliverAppBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final vk = Z.isVk;
     return ValueListenableBuilder<bool>(
       valueListenable: collapsed,
       builder: (context, isCollapsed, _) {
@@ -857,10 +921,14 @@ class ProfileSliverAppBar extends StatelessWidget {
           expandedHeight: _expandedHeight,
           elevation: 0,
           scrolledUnderElevation: 0,
-          backgroundColor: isCollapsed ? Z.surface : Z.bg,
+          backgroundColor: isCollapsed
+              ? (vk ? Colors.transparent : Z.surface)
+              : (vk ? Colors.transparent : Z.bg),
           surfaceTintColor: Colors.transparent,
           systemOverlayStyle: isCollapsed
-              ? SystemUiOverlayStyle.dark
+              ? (Z.isDark
+                    ? SystemUiOverlayStyle.light
+                    : SystemUiOverlayStyle.dark)
               : SystemUiOverlayStyle.light,
           automaticallyImplyLeading: false,
           leading: leading,
@@ -876,7 +944,6 @@ class ProfileSliverAppBar extends StatelessWidget {
               style: Z.display(19),
             ),
           ),
-          actions: actions,
           flexibleSpace: Stack(
             clipBehavior: Clip.none,
             fit: StackFit.expand,
@@ -897,14 +964,24 @@ class ProfileSliverAppBar extends StatelessWidget {
                   ),
                 ),
               ),
-              // Плавный переход в компактный AppBar: при сворачивании поверх
-              // баннера проявляется однотонная подложка.
+              // Плавный переход в компактный AppBar: в VK — матовое стекло,
+              // в Zest — однотонная подложка.
               IgnorePointer(
                 ignoring: !isCollapsed,
                 child: AnimatedOpacity(
                   opacity: isCollapsed ? 1 : 0,
                   duration: const Duration(milliseconds: 220),
-                  child: ColoredBox(color: Z.surface),
+                  child: vk
+                      ? ClipRect(
+                          child: BackdropFilter(
+                            filter: ImageFilter.blur(
+                              sigmaX: Z.glassBlur,
+                              sigmaY: Z.glassBlur,
+                            ),
+                            child: ColoredBox(color: Z.glass),
+                          ),
+                        )
+                      : ColoredBox(color: Z.surface),
                 ),
               ),
               // Аватар живёт внутри шапки, а не в следующем sliver: при
@@ -933,6 +1010,30 @@ class ProfileSliverAppBar extends StatelessWidget {
                   },
                 ),
               ),
+              // Кнопки действий (поиск, уведомления, правка, поделиться) —
+              // внизу справа, на уровне нижней части аватара. При
+              // сворачивании шапки растворяются вместе с аватаром.
+              if (actions.isNotEmpty)
+                Positioned(
+                  right: 20,
+                  bottom: 6,
+                  child: ValueListenableBuilder<double>(
+                    valueListenable: collapseProgress,
+                    builder: (context, progress, _) {
+                      final opacity = (1 - progress * 1.8).clamp(0.0, 1.0);
+                      return IgnorePointer(
+                        ignoring: opacity < 0.05,
+                        child: Opacity(
+                          opacity: opacity,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: actions,
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
             ],
           ),
         );
@@ -1045,6 +1146,47 @@ class ProfileStatsRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (Z.isVk) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+        child: ZBlock(
+          radius: 16,
+          lip: 0,
+          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 6),
+          child: Row(
+            children: [
+              Expanded(child: _VkStatColumn(value: uploads, label: 'Uploads')),
+              const _MetricDivider(),
+              Expanded(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: onFollowersTap == null
+                      ? null
+                      : () {
+                          Z.hapticTap();
+                          onFollowersTap!();
+                        },
+                  child: _VkStatColumn(value: followers, label: 'Followers'),
+                ),
+              ),
+              const _MetricDivider(),
+              Expanded(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: onFollowingTap == null
+                      ? null
+                      : () {
+                          Z.hapticTap();
+                          onFollowingTap!();
+                        },
+                  child: _VkStatColumn(value: following, label: 'Following'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
       child: Row(
@@ -1083,6 +1225,28 @@ class ProfileStatsRow extends StatelessWidget {
   }
 }
 
+class _VkStatColumn extends StatelessWidget {
+  const _VkStatColumn({required this.value, required this.label});
+
+  final String value;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(value, style: Z.display(18)),
+        const SizedBox(height: 2),
+        Text(
+          label,
+          style: Z.text(11.5, w: FontWeight.w600, color: Z.ink2),
+        ),
+      ],
+    );
+  }
+}
+
 /// Компактная карточка аналитики: публикации, просмотры и (опционально)
 /// вовлечённость в одну аккуратную строку.
 class ProfileAnalyticsCard extends StatelessWidget {
@@ -1103,11 +1267,12 @@ class ProfileAnalyticsCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final vk = Z.isVk;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+      padding: EdgeInsets.fromLTRB(vk ? 16 : 20, 14, vk ? 16 : 20, 0),
       child: ZBlock(
-        radius: 22,
-        lip: 3,
+        radius: vk ? 16 : 22,
+        lip: vk ? 0 : 3,
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 14),
         child: Row(
           children: [
@@ -1179,8 +1344,9 @@ class _MiniMetric extends StatelessWidget {
           height: 30,
           decoration: BoxDecoration(
             color: Z.fill(tone),
-            shape: BoxShape.circle,
-            border: Border.all(color: Z.outline, width: 2),
+            shape: Z.isVk ? BoxShape.rectangle : BoxShape.circle,
+            borderRadius: Z.isVk ? BorderRadius.circular(9) : null,
+            border: Z.isVk ? null : Border.all(color: Z.outline, width: 2),
           ),
           child: Icon(icon, size: 15, color: Z.on(tone)),
         ),
@@ -1262,14 +1428,15 @@ class ProfileMomentsGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final vk = Z.isVk;
     return SliverPadding(
-      padding: const EdgeInsets.symmetric(horizontal: 20),
+      padding: EdgeInsets.symmetric(horizontal: vk ? 10 : 20),
       sliver: SliverGrid(
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
           crossAxisCount: 3,
-          mainAxisSpacing: 10,
-          crossAxisSpacing: 10,
-          childAspectRatio: 0.82,
+          mainAxisSpacing: vk ? 3 : 10,
+          crossAxisSpacing: vk ? 3 : 10,
+          childAspectRatio: vk ? 0.85 : 0.82,
         ),
         delegate: SliverChildBuilderDelegate((context, index) {
           final moment = moments[index];
@@ -1301,20 +1468,27 @@ class ProfileMomentTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final imageUrl = moment.imageUrl;
+    final vk = Z.isVk;
+    final radius = vk ? 8.0 : 16.0;
 
     return GestureDetector(
-      onTap: onTap,
+      onTap: () {
+        Z.hapticTap();
+        onTap();
+      },
       onLongPress: onLongPress,
       child: Container(
         clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
           color: Z.surface2,
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(radius),
         ),
-        foregroundDecoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: Z.outline, width: 2),
-        ),
+        foregroundDecoration: vk
+            ? null
+            : BoxDecoration(
+                borderRadius: BorderRadius.circular(radius),
+                border: Border.all(color: Z.outline, width: 2),
+              ),
         child: Stack(
           fit: StackFit.expand,
           children: [
@@ -1466,6 +1640,32 @@ String formatProfileCount(int count) {
   if (count >= 1000000) return '${(count / 1000000).toStringAsFixed(1)}M';
   if (count >= 1000) return '${(count / 1000).toStringAsFixed(1)}K';
   return '$count';
+}
+
+/// Системный шаринг профиля: имя и @handle. Используется кнопкой «Поделиться»
+/// и в своём, и в чужом профиле. При ошибке шаринга показывает снекбар.
+Future<void> shareProfile(
+  BuildContext context, {
+  required String displayName,
+  required String handle,
+}) async {
+  final name = displayName.trim();
+  final rawTag = handle.trim();
+  final tag = rawTag.isEmpty
+      ? ''
+      : (rawTag.startsWith('@') ? rawTag : '@$rawTag');
+
+  final subject = name.isEmpty ? 'Профиль в Setlog' : name;
+  final identity = [if (name.isNotEmpty) name, if (tag.isNotEmpty) tag].join(' · ');
+  final text =
+      '${identity.isEmpty ? 'Профиль' : identity} — профиль в Setlog';
+
+  try {
+    await SharePlus.instance.share(ShareParams(text: text, subject: subject));
+  } catch (e) {
+    if (!context.mounted) return;
+    ZSnackBar.error(context, 'Не удалось поделиться: $e');
+  }
 }
 
 /// Лист настройки обложки профиля: загрузка фото, выбор цвета из палитры и

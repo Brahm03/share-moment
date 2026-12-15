@@ -42,6 +42,7 @@ class ChatConversation {
     this.lastMessageAt,
     this.lastSenderUid = '',
     this.unreadCount = 0,
+    this.otherUnreadCount = 0,
   });
 
   final String id;
@@ -52,6 +53,15 @@ class ChatConversation {
 
   /// Число непрочитанных сообщений для текущего пользователя.
   final int unreadCount;
+
+  /// Число непрочитанных сообщений у собеседника (0 → последнее наше сообщение прочитано).
+  final int otherUnreadCount;
+
+  /// Прочитано ли последнее сообщение собеседником.
+  bool isLastMessageSeenByOther(String currentUid) =>
+      lastMessage.isNotEmpty &&
+      lastSenderUid == currentUid &&
+      otherUnreadCount == 0;
 
   /// Собеседник относительно [currentUid].
   ChatMember otherThan(String currentUid) {
@@ -77,10 +87,20 @@ class ChatConversation {
       }
     }
 
+    int myUnread = 0;
+    int otherUnread = 0;
     final unreadMap = data['unreadCounts'];
-    final unread = unreadMap is Map && unreadMap[currentUid] is num
-        ? (unreadMap[currentUid] as num).toInt()
-        : 0;
+    if (unreadMap is Map) {
+      final rawMine = unreadMap[currentUid];
+      if (rawMine is num) myUnread = rawMine.toInt();
+
+      for (final entry in unreadMap.entries) {
+        if (entry.key != currentUid && entry.value is num) {
+          otherUnread = (entry.value as num).toInt();
+          break;
+        }
+      }
+    }
 
     return ChatConversation(
       id: doc.id,
@@ -88,7 +108,8 @@ class ChatConversation {
       lastMessage: (data['lastMessage'] as String?) ?? '',
       lastMessageAt: (data['lastMessageAt'] as Timestamp?)?.toDate(),
       lastSenderUid: (data['lastSenderUid'] as String?) ?? '',
-      unreadCount: unread,
+      unreadCount: myUnread,
+      otherUnreadCount: otherUnread,
     );
   }
 }

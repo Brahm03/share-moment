@@ -429,6 +429,7 @@ class _MusicPickerSheetState extends State<MusicPickerSheet> {
             onSelect: () =>
                 Navigator.of(context).pop(MusicPickerResult(_toMusic(track))),
             onToggle: () => _togglePreview(track),
+            onTrim: () => _openTrim(track),
           ),
         );
       },
@@ -475,7 +476,7 @@ class _MusicPickerSheetState extends State<MusicPickerSheet> {
     );
   }
 
-  MomentMusic _toMusic(MusicTrack track) {
+  MomentMusic _toMusic(MusicTrack track, {int startMs = 0, int endMs = 0}) {
     return MomentMusic(
       id: track.id,
       title: track.title,
@@ -484,6 +485,31 @@ class _MusicPickerSheetState extends State<MusicPickerSheet> {
       previewUrl: track.previewUrl,
       spotifyUrl: track.trackUrl,
       durationMs: track.durationMs,
+      startMs: startMs,
+      endMs: endMs,
+    );
+  }
+
+  /// Открывает панель выбора отрезка превью: слайдер начала/конца с
+  /// прослушиванием выбранной части. При подтверждении трек добавляется
+  /// уже с сохранённым отрезком.
+  Future<void> _openTrim(MusicTrack track) async {
+    final current = widget.current;
+    final result = await showModalBottomSheet<_TrimResult>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      barrierColor: Colors.black.withValues(alpha: 0.45),
+      builder: (_) => _TrimSheet(
+        track: track,
+        initial: current?.id == track.id ? current : null,
+      ),
+    );
+    if (result == null || !mounted) return;
+    Navigator.of(context).pop(
+      MusicPickerResult(
+        _toMusic(track, startMs: result.startMs, endMs: result.endMs),
+      ),
     );
   }
 }
@@ -558,6 +584,7 @@ class _TrackTile extends StatelessWidget {
     required this.playing,
     required this.onSelect,
     required this.onToggle,
+    required this.onTrim,
   });
 
   final MusicTrack track;
@@ -565,6 +592,7 @@ class _TrackTile extends StatelessWidget {
   final bool playing;
   final VoidCallback onSelect;
   final VoidCallback onToggle;
+  final VoidCallback onTrim;
 
   @override
   Widget build(BuildContext context) {
@@ -610,6 +638,7 @@ class _TrackTile extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
+              if (track.hasPreview) _TrimButton(onTap: onTrim),
               _PreviewButton(
                 enabled: track.hasPreview,
                 playing: playing,
@@ -737,6 +766,233 @@ class _PreviewButton extends StatelessWidget {
               size: 20,
               color: !enabled ? Z.ink3 : (playing ? Z.onPrimary : Z.ink),
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Результат выбора отрезка превью (в миллисекундах).
+class _TrimResult {
+  const _TrimResult(this.startMs, this.endMs);
+
+  final int startMs;
+  final int endMs;
+}
+
+/// Форматирует миллисекунды в `м:сс`.
+String _fmtMs(int ms) {
+  final total = (ms / 1000).round();
+  final m = total ~/ 60;
+  final s = total % 60;
+  return '$m:${s.toString().padLeft(2, '0')}';
+}
+
+/// Компактная кнопка «ножницы» — открыть выбор отрезка превью.
+class _TrimButton extends StatelessWidget {
+  const _TrimButton({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Container(
+        width: 38,
+        height: 38,
+        decoration: BoxDecoration(
+          color: Z.surface,
+          shape: BoxShape.circle,
+          border: Border.all(color: Z.outline, width: 1.6),
+        ),
+        child: Center(child: Icon(Icons.content_cut_rounded, size: 18, color: Z.ink)),
+      ),
+    );
+  }
+}
+
+/// Панель выбора отрезка превью: слайдер начала/конца с прослушиванием
+/// выбранной части. Возвращает [_TrimResult] или `null` при отмене.
+class _TrimSheet extends StatefulWidget {
+  const _TrimSheet({required this.track, this.initial});
+
+  final MusicTrack track;
+  final MomentMusic? initial;
+
+  @override
+  State<_TrimSheet> createState() => _TrimSheetState();
+}
+
+class _TrimSheetState extends State<_TrimSheet> {
+  static const int _clipMs = 30000; // Deezer отдаёт ~30-секундное превью.
+
+  final AudioPlayer _player = AudioPlayer();
+  StreamSubscription<PlayerState>? _sub;
+
+  int _totalMs = _clipMs;
+  late double _startMs;
+  late double _endMs;
+  bool _playing = false;
+  bool _ready = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _startMs = (widget.initial?.startMs ?? 0).toDouble();
+    final end = widget.initial?.endMs ?? 0;
+    _endMs = end > 0 ? end.toDouble() : _clipMs.toDouble();
+    _sub = _player.playerStateStream.listen(_onState);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+  }
+
+  Future<void> _load() async {
+    final url = widget.track.previewUrl;
+    if (url == null || url.isEmpty) return;
+    try {
+      final duration = await _player.setUrl(url);
+      if (!mounted) return;
+      final total = duration?.inMilliseconds ?? 0;
+      setState(() {
+        if (total > 0) _totalMs = total;
+        if (_endMs > _totalMs) _endMs = _totalMs.toDouble();
+        if (_startMs >= _endMs) _startMs = 0;
+        _ready = true;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _ready = true);
+    }
+  }
+
+  void _onState(PlayerState state) {
+    if (!mounted) return;
+    if (state.processingState == ProcessingState.completed) {
+      _player.pause();
+      if (_playing) setState(() => _playing = false);
+      return;
+    }
+    if (state.playing != _playing) setState(() => _playing = state.playing);
+  }
+
+  Future<void> _toggle() async {
+    if (!_ready) return;
+    try {
+      if (_player.playing) {
+        await _player.pause();
+        return;
+      }
+      await _player.setClip(
+        start: Duration(milliseconds: _startMs.round()),
+        end: Duration(milliseconds: _endMs.round()),
+      );
+      await _player.seek(Duration.zero);
+      await _player.play();
+    } catch (_) {
+      if (mounted) setState(() => _playing = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    _sub?.cancel();
+    _player.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+        child: ZBlock(
+          radius: 26,
+          fill: Z.bg,
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 42,
+                  height: 5,
+                  decoration: BoxDecoration(
+                    color: Z.outline,
+                    borderRadius: BorderRadius.circular(99),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text('Часть трека', style: Z.display(21)),
+              const SizedBox(height: 4),
+              Text(
+                'Выберите момент, который заиграет в публикации.',
+                style: Z.text(12.5, w: FontWeight.w600, color: Z.ink2),
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      widget.track.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Z.text(14, w: FontWeight.w800),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Text(
+                    '${_fmtMs(_startMs.round())} – ${_fmtMs(_endMs.round())}',
+                    style: Z.text(12.5, w: FontWeight.w800, color: Z.primary),
+                  ),
+                ],
+              ),
+              RangeSlider(
+                min: 0,
+                max: _totalMs.toDouble(),
+                values: RangeValues(_startMs, _endMs),
+                onChanged: _ready
+                    ? (v) => setState(() {
+                          _startMs = v.start;
+                          _endMs = v.end;
+                        })
+                    : null,
+              ),
+              const SizedBox(height: 6),
+              ZButton(
+                label: _playing ? 'Пауза' : 'Прослушать',
+                tone: ZTone.soft,
+                icon: _playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                onTap: _toggle,
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Expanded(
+                    child: ZButton(
+                      label: 'Отмена',
+                      tone: ZTone.soft,
+                      onTap: () => Navigator.pop(context),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: ZButton(
+                      label: 'Готово',
+                      tone: ZTone.primary,
+                      icon: Icons.check_rounded,
+                      onTap: () => Navigator.pop(
+                        context,
+                        _TrimResult(_startMs.round(), _endMs.round()),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ),
         ),
       ),

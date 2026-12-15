@@ -64,7 +64,7 @@ class _SignInScreenState extends State<SignInScreen> {
         final isLoading = state is AuthLoading;
 
         return Scaffold(
-          backgroundColor: Z.bg,
+          backgroundColor: Z.canvas,
           body: Stack(
             children: [
               SafeArea(

@@ -1,4 +1,5 @@
-import 'package:appwrite/appwrite.dart' show AppwriteException;
+import 'dart:ui' show ImageFilter;
+
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -9,7 +10,9 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
+import 'package:share_moment/src/core/service/imagekit_storage_service.dart';
 import 'package:share_moment/src/core/utils/curse_words_check.dart';
+import 'package:share_moment/src/core/utils/zest_snackbar.dart';
 import 'package:share_moment/src/features/moment/model/moment_music.dart';
 import 'package:share_moment/src/features/moment/model/moment_post.dart';
 import 'package:share_moment/src/features/moment/repository/moment_repository.dart';
@@ -129,9 +132,9 @@ class _ShareMomentScreenState extends State<ShareMomentScreen> {
       if (shot == null) return;
       await _appendFiles([shot]);
     } on PlatformException catch (e) {
-      _showMessage('Не удалось открыть камеру: ${e.message ?? e.code}');
+      ZSnackBar.error(context, 'Не удалось открыть камеру: ${e.message ?? e.code}');
     } catch (e) {
-      _showMessage('Не удалось сделать фото: $e');
+      ZSnackBar.error(context, 'Не удалось сделать фото: $e');
     }
   }
 
@@ -143,9 +146,9 @@ class _ShareMomentScreenState extends State<ShareMomentScreen> {
       final List<XFile> picked = await _picker.pickMultiImage(imageQuality: 88);
       await _appendFiles(picked);
     } on PlatformException catch (e) {
-      _showMessage('Не удалось открыть галерею: ${e.message ?? e.code}');
+      ZSnackBar.error(context, 'Не удалось открыть галерею: ${e.message ?? e.code}');
     } catch (e) {
-      _showMessage('Не удалось выбрать файл: $e');
+      ZSnackBar.error(context, 'Не удалось выбрать файл: $e');
     }
   }
 
@@ -156,9 +159,9 @@ class _ShareMomentScreenState extends State<ShareMomentScreen> {
       );
       await _appendFiles(picked.map((f) => f.xFile).toList());
     } on PlatformException catch (e) {
-      _showMessage('Не удалось открыть файлы: ${e.message ?? e.code}');
+      ZSnackBar.error(context, 'Не удалось открыть файлы: ${e.message ?? e.code}');
     } catch (e) {
-      _showMessage('Не удалось выбрать файл: $e');
+      ZSnackBar.error(context, 'Не удалось выбрать файл: $e');
     }
   }
 
@@ -194,7 +197,7 @@ class _ShareMomentScreenState extends State<ShareMomentScreen> {
       setState(() => _attachments.addAll(accepted));
     }
     if (rejected.isNotEmpty) {
-      _showMessage('Файлы больше 10 МБ не добавлены: ${rejected.join(', ')}');
+      ZSnackBar.warning(context, 'Файлы больше 10 МБ не добавлены: ${rejected.join(', ')}');
     }
   }
 
@@ -225,7 +228,7 @@ class _ShareMomentScreenState extends State<ShareMomentScreen> {
           added.any((t) => t.toLowerCase() == tag.toLowerCase());
       if (exists) continue;
       if (_tags.length + added.length >= _maxTags) {
-        _showMessage('Можно добавить не больше $_maxTags хештегов');
+        ZSnackBar.warning(context, 'Можно добавить не больше $_maxTags хештегов');
         break;
       }
       added.add(tag);
@@ -248,7 +251,7 @@ class _ShareMomentScreenState extends State<ShareMomentScreen> {
     if (tag.isEmpty) return;
     if (_tags.any((t) => t.toLowerCase() == tag.toLowerCase())) return;
     if (_tags.length >= _maxTags) {
-      _showMessage('Можно добавить не больше $_maxTags хештегов');
+      ZSnackBar.warning(context, 'Можно добавить не больше $_maxTags хештегов');
       return;
     }
     setState(() => _tags.add(tag));
@@ -264,7 +267,7 @@ class _ShareMomentScreenState extends State<ShareMomentScreen> {
       '${_caption.text} ${_tags.join(' ')}',
     );
     if (rejection != null) {
-      _showMessage(rejection);
+      ZSnackBar.warning(context, rejection);
       return;
     }
 
@@ -272,13 +275,13 @@ class _ShareMomentScreenState extends State<ShareMomentScreen> {
     final hasRemoteImage =
         _remoteImageUrl != null && _remoteImageUrl!.isNotEmpty;
     if (images.isEmpty && !hasRemoteImage) {
-      _showMessage('Добавьте фото для публикации');
+      ZSnackBar.warning(context, 'Добавьте фото для публикации');
       return;
     }
 
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) {
-      _showMessage('Нужно войти в аккаунт');
+      ZSnackBar.error(context, 'Нужно войти в аккаунт');
       return;
     }
     final uid = user.uid;
@@ -312,22 +315,25 @@ class _ShareMomentScreenState extends State<ShareMomentScreen> {
           postId: post.id,
           authorName: authorName,
           fileUrl: fileUrl,
+          fileId: uploadedFileId ?? post.fileId,
           description: _caption.text.trim(),
           visibility: _selectedVisibility,
           music: _music,
           tags: List<String>.unmodifiable(_tags),
         );
-        // Фото заменили — удаляем прежний файл из хранилища.
+        // Фото заменили — удаляем прежний файл из ImageKit.
         if (uploadedFileUrl != null &&
             post.fileUrl.isNotEmpty &&
-            post.fileUrl != uploadedFileUrl) {
-          await repository.deletePhotoByUrl(post.fileUrl);
+            post.fileUrl != uploadedFileUrl &&
+            post.fileId.isNotEmpty) {
+          await repository.deletePhoto(post.fileId);
         }
       } else {
         await repository.createMomentPost(
           uid: uid,
           authorName: authorName,
           fileUrl: fileUrl,
+          fileId: uploadedFileId!,
           description: _caption.text.trim(),
           visibility: _selectedVisibility,
           music: _music,
@@ -335,26 +341,20 @@ class _ShareMomentScreenState extends State<ShareMomentScreen> {
         );
       }
       if (!mounted) return;
-      _showMessage(_isEditing ? 'Момент обновлён' : 'Момент опубликован');
+      ZSnackBar.show(
+        context,
+        message: _isEditing ? 'Момент обновлён' : 'Момент опубликован',
+        type: ZSnackType.success,
+      );
       Navigator.of(context).maybePop(true);
-    } on AppwriteException catch (e) {
+    } on ImageKitException catch (e) {
       if (uploadedFileId != null) {
         try {
           await repository.deleteUploadedFile(uploadedFileId);
         } catch (_) {}
       }
       if (mounted) {
-        final message = switch (e.type) {
-          'storage_bucket_not_found' =>
-            'Appwrite bucket не найден. Проверьте его ID в Appwrite Console.',
-          'user_unauthorized' =>
-            'Нет права загрузки: Appwrite Console → Storage → Moments → '
-                'Security → Permissions → Create → Any.',
-          _ =>
-            'Ошибка Appwrite (${e.type ?? e.code ?? 'unknown'}): '
-                '${e.message ?? 'не удалось загрузить фото'}',
-        };
-        _showMessage(message);
+        ZSnackBar.error(context, 'Ошибка ImageKit: ${e.message}');
       }
     } on FirebaseException catch (e) {
       if (uploadedFileId != null) {
@@ -367,7 +367,7 @@ class _ShareMomentScreenState extends State<ShareMomentScreen> {
             ? 'Firestore запретил операцию. Примените правила командой '
                   'firebase deploy --only firestore:rules.'
             : 'Ошибка Firebase (${e.code}): ${e.message ?? 'неизвестная ошибка'}';
-        _showMessage(message);
+        ZSnackBar.error(context, message);
       }
     } catch (e) {
       if (uploadedFileId != null) {
@@ -376,7 +376,7 @@ class _ShareMomentScreenState extends State<ShareMomentScreen> {
         } catch (_) {}
       }
       if (mounted) {
-        _showMessage('Не удалось опубликовать: $e');
+        ZSnackBar.error(context, 'Не удалось опубликовать: $e');
       }
     } finally {
       if (mounted) setState(() => _publishing = false);
@@ -412,7 +412,7 @@ class _ShareMomentScreenState extends State<ShareMomentScreen> {
     if (status.isPermanentlyDenied) {
       await _showPermissionDialog(label);
     } else {
-      _showMessage('Доступ к $label не предоставлен');
+      ZSnackBar.error(context, 'Доступ к $label не предоставлен');
     }
     return false;
   }
@@ -456,35 +456,19 @@ class _ShareMomentScreenState extends State<ShareMomentScreen> {
     if (openSettings == true) await openAppSettings();
   }
 
-  void _showMessage(String message) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          behavior: SnackBarBehavior.floating,
-          backgroundColor: Z.inverse,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-          ),
-          content: Text(
-            message,
-            style: Z.text(13, w: FontWeight.w600, color: Z.onInverse),
-          ),
-        ),
-      );
-  }
-
   // ---- Build --------------------------------------------------------------
 
   @override
   Widget build(BuildContext context) {
+    final vk = Z.isVk;
+    final cardRadius = vk ? 20.0 : 28.0;
     final isPrivate = _selectedVisibility == MomentVisibility.private;
     final images = _attachments.where((a) => a.isImage).toList();
     final cover = images.isEmpty ? null : images.first;
+    final bottomSafe = MediaQuery.paddingOf(context).bottom;
 
     return Scaffold(
-      backgroundColor: Z.bg,
+      backgroundColor: Z.canvas,
       body: ZPage(
         children: [
           ZHeader(
@@ -499,6 +483,7 @@ class _ShareMomentScreenState extends State<ShareMomentScreen> {
                 _PreviewCard(
                   attachment: cover,
                   remoteUrl: _remoteImageUrl,
+                  photoCount: images.length,
                   music: _music,
                   picking: _picking,
                   onPickPhoto: _onAttachTap,
@@ -518,11 +503,41 @@ class _ShareMomentScreenState extends State<ShareMomentScreen> {
                 const SizedBox(height: 16),
 
                 ZBlock(
-                  radius: 26,
+                  radius: cardRadius,
+                  lip: vk ? 0 : 3,
                   padding: const EdgeInsets.all(16),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      Row(
+                        children: [
+                          const ZIconTile(
+                            icon: Icons.edit_note_rounded,
+                            tone: ZTone.soft,
+                            size: 30,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              'Описание и теги',
+                              style: Z.text(14.5, w: FontWeight.w800),
+                            ),
+                          ),
+                          ValueListenableBuilder<TextEditingValue>(
+                            valueListenable: _caption,
+                            builder: (_, value, _) {
+                              final len = value.text.trim().length;
+                              return ZBadge(
+                                '$len симв.',
+                                fill: Z.surface2,
+                                color: Z.ink2,
+                                size: 10.5,
+                              );
+                            },
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
                       ZField(
                         label: 'Caption',
                         hint: 'Golden hour filming behind the scenes on set today...',
@@ -531,43 +546,57 @@ class _ShareMomentScreenState extends State<ShareMomentScreen> {
                         controller: _caption,
                       ),
                       const SizedBox(height: 16),
+                      const ZDash(),
+                      const SizedBox(height: 14),
                       _HashtagEditor(
                         controller: _tagInput,
                         tags: _tags,
+                        maxTags: _maxTags,
                         suggestions: _suggestedTags,
                         onAdd: _commitTags,
                         onRemove: _removeTag,
                         onSuggestion: _addTag,
                       ),
-                      const SizedBox(height: 16),
-                      const ZDash(),
-                      const SizedBox(height: 14),
+                    ],
+                  ),
+                ),
+
+                const SizedBox(height: 12),
+
+                ZBlock(
+                  radius: cardRadius,
+                  lip: vk ? 0 : 3,
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
                       Row(
                         children: [
-                          Text(
-                            'Audience',
-                            style: Z.text(12.5, w: FontWeight.w800),
-                          ),
-                          const Spacer(),
-                          Icon(
-                            isPrivate
-                                ? Icons.lock_rounded
+                          ZIconTile(
+                            icon: isPrivate
+                                ? Icons.lock_outline_rounded
                                 : Icons.public_rounded,
-                            size: 13,
-                            color: Z.ink3,
+                            tone: isPrivate ? ZTone.secondary : ZTone.tertiary,
+                            size: 30,
                           ),
-                          const SizedBox(width: 5),
-                          Text(
-                            isPrivate ? 'Only followers' : 'Everyone',
-                            style: Z.text(
-                              11.5,
-                              w: FontWeight.w700,
-                              color: Z.ink3,
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              'Audience',
+                              style: Z.text(14.5, w: FontWeight.w800),
                             ),
+                          ),
+                          ZBadge(
+                            isPrivate ? 'Only followers' : 'Everyone',
+                            fill: isPrivate ? Z.secondarySoft : Z.primarySoft,
+                            color: isPrivate
+                                ? Z.onSecondarySoft
+                                : Z.onPrimarySoft,
+                            size: 10.5,
                           ),
                         ],
                       ),
-                      const SizedBox(height: 8),
+                      const SizedBox(height: 12),
                       Row(
                         children: [
                           Expanded(
@@ -576,10 +605,13 @@ class _ShareMomentScreenState extends State<ShareMomentScreen> {
                               label: 'Public',
                               subtitle: 'Everyone',
                               selected: !isPrivate,
-                              onTap: () => setState(
-                                () => _selectedVisibility =
-                                    MomentVisibility.public,
-                              ),
+                              onTap: () {
+                                Z.hapticTap();
+                                setState(
+                                  () => _selectedVisibility =
+                                      MomentVisibility.public,
+                                );
+                              },
                             ),
                           ),
                           const SizedBox(width: 10),
@@ -587,12 +619,15 @@ class _ShareMomentScreenState extends State<ShareMomentScreen> {
                             child: _AudienceOption(
                               icon: Icons.lock_outline_rounded,
                               label: 'Private',
-                              subtitle: 'Followers & Following',
+                              subtitle: 'Followers',
                               selected: isPrivate,
-                              onTap: () => setState(
-                                () => _selectedVisibility =
-                                    MomentVisibility.private,
-                              ),
+                              onTap: () {
+                                Z.hapticTap();
+                                setState(
+                                  () => _selectedVisibility =
+                                      MomentVisibility.private,
+                                );
+                              },
                             ),
                           ),
                         ],
@@ -601,10 +636,11 @@ class _ShareMomentScreenState extends State<ShareMomentScreen> {
                   ),
                 ),
 
-                const SizedBox(height: 14),
+                const SizedBox(height: 12),
 
                 ZBlock(
-                  radius: 26,
+                  radius: vk ? 18 : 24,
+                  lip: vk ? 0 : 3,
                   child: _ActionRow(
                     icon: Icons.branding_watermark_outlined,
                     tone: ZTone.secondary,
@@ -621,26 +657,80 @@ class _ShareMomentScreenState extends State<ShareMomentScreen> {
 
                 const SizedBox(height: 20),
 
-                IgnorePointer(
-                  ignoring: _publishing,
-                  child: Opacity(
-                    opacity: _publishing ? 0.65 : 1,
-                    child: ZButton(
-                      label: _publishing
-                          ? (_isEditing ? 'Saving...' : 'Publishing...')
-                          : (_isEditing ? 'Save Changes' : 'Publish Now'),
-                      trailingIcon: _isEditing
-                          ? Icons.check_rounded
-                          : Icons.arrow_forward,
-                      tone: ZTone.primary,
-                      onTap: _publishing ? null : _publish,
-                    ),
-                  ),
+                _PublishButton(
+                  publishing: _publishing,
+                  isEditing: _isEditing,
+                  onTap: _publish,
                 ),
+                SizedBox(height: bottomSafe + 8),
               ],
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _PublishButton extends StatelessWidget {
+  const _PublishButton({
+    required this.publishing,
+    required this.isEditing,
+    required this.onTap,
+  });
+
+  final bool publishing;
+  final bool isEditing;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final vk = Z.isVk;
+    final label = publishing
+        ? (isEditing ? 'Saving...' : 'Publishing...')
+        : (isEditing ? 'Save Changes' : 'Publish Now');
+
+    return IgnorePointer(
+      ignoring: publishing,
+      child: Opacity(
+        opacity: publishing ? 0.78 : 1,
+        child: ZBlock(
+          radius: Z.radiusPill,
+          lip: vk ? 0 : 3,
+          fill: Z.primary,
+          onTap: publishing ? null : onTap,
+          child: SizedBox(
+            height: vk ? 50 : 54,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                if (publishing) ...[
+                  SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.2,
+                      color: Z.onPrimary,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                ],
+                Text(
+                  label,
+                  style: Z.text(15.5, w: FontWeight.w800, color: Z.onPrimary),
+                ),
+                if (!publishing) ...[
+                  const SizedBox(width: 8),
+                  Icon(
+                    isEditing ? Icons.check_rounded : Icons.arrow_forward_rounded,
+                    size: 19,
+                    color: Z.onPrimary,
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -663,24 +753,26 @@ class _AudienceOption extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final vk = Z.isVk;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 140),
+        duration: Z.motionFast,
+        curve: Z.motionCurve,
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
         decoration: BoxDecoration(
-          color: selected ? Z.primarySoft : Z.surface,
-          borderRadius: BorderRadius.circular(18),
+          color: selected ? Z.primarySoft : Z.surface2.withValues(alpha: 0.65),
+          borderRadius: BorderRadius.circular(vk ? 14 : 18),
           border: Border.all(
-            color: selected ? Z.outline : Z.line,
-            width: selected ? 2 : 1.5,
+            color: selected ? (vk ? Z.primary : Z.outline) : Z.line,
+            width: selected ? (vk ? 1.5 : 2) : 1,
           ),
-          boxShadow: selected
+          boxShadow: selected && !vk
               ? [
                   BoxShadow(
                     color: Z.outline,
-                    offset: Offset(0, 2),
+                    offset: const Offset(0, 2),
                     blurRadius: 0,
                   ),
                 ]
@@ -688,7 +780,26 @@ class _AudienceOption extends StatelessWidget {
         ),
         child: Row(
           children: [
-            Icon(icon, size: 19, color: selected ? Z.onPrimarySoft : Z.ink2),
+            AnimatedContainer(
+              duration: Z.motionFast,
+              width: 32,
+              height: 32,
+              decoration: BoxDecoration(
+                color: selected ? Z.primary : Z.surface,
+                borderRadius: BorderRadius.circular(vk ? 10 : 999),
+                border: !vk
+                    ? Border.all(
+                        color: selected ? Z.outline : Z.line,
+                        width: 1.5,
+                      )
+                    : null,
+              ),
+              child: Icon(
+                icon,
+                size: 16,
+                color: selected ? Z.onPrimary : Z.ink2,
+              ),
+            ),
             const SizedBox(width: 9),
             Expanded(
               child: Column(
@@ -718,6 +829,12 @@ class _AudienceOption extends StatelessWidget {
                 ],
               ),
             ),
+            if (selected)
+              Icon(
+                Icons.check_circle_rounded,
+                size: 17,
+                color: Z.primary,
+              ),
           ],
         ),
       ),
@@ -731,6 +848,7 @@ class _HashtagEditor extends StatelessWidget {
   const _HashtagEditor({
     required this.controller,
     required this.tags,
+    required this.maxTags,
     required this.suggestions,
     required this.onAdd,
     required this.onRemove,
@@ -739,6 +857,7 @@ class _HashtagEditor extends StatelessWidget {
 
   final TextEditingController controller;
   final List<String> tags;
+  final int maxTags;
   final List<String> suggestions;
   final VoidCallback onAdd;
   final ValueChanged<String> onRemove;
@@ -754,8 +873,21 @@ class _HashtagEditor extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        Row(
+          children: [
+            Text(
+              'Hashtags',
+              style: Z.text(12.5, w: Z.isVk ? FontWeight.w700 : FontWeight.w800),
+            ),
+            const Spacer(),
+            Text(
+              '${tags.length} / $maxTags',
+              style: Z.text(11, w: FontWeight.w700, color: Z.ink3),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
         ZField(
-          label: 'Hashtags',
           hint: 'travel sunset behindthescenes',
           icon: Icons.tag_rounded,
           controller: controller,
@@ -826,7 +958,7 @@ class _HashtagEditor extends StatelessWidget {
   }
 }
 
-/// Подсказка-хештег: пунктирный чип, который добавляется по тапу.
+/// Подсказка-хештег: чип, который добавляется по тапу.
 class _SuggestionChip extends StatelessWidget {
   const _SuggestionChip({super.key, required this.tag, required this.onTap});
 
@@ -835,6 +967,7 @@ class _SuggestionChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final vk = Z.isVk;
     return TweenAnimationBuilder<double>(
       tween: Tween<double>(begin: 0, end: 1),
       duration: const Duration(milliseconds: 300),
@@ -852,9 +985,12 @@ class _SuggestionChip extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.fromLTRB(9, 6, 11, 6),
           decoration: BoxDecoration(
-            color: Z.surface,
-            borderRadius: BorderRadius.circular(999),
-            border: Border.all(color: Z.line, width: 1.5),
+            color: vk ? Z.surface2 : Z.surface,
+            borderRadius: BorderRadius.circular(vk ? 10 : 999),
+            border: Border.all(
+              color: vk ? Z.cardBorder : Z.line,
+              width: vk ? 1 : 1.5,
+            ),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -882,6 +1018,7 @@ class _TagChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final vk = Z.isVk;
     return TweenAnimationBuilder<double>(
       tween: Tween<double>(begin: 0, end: 1),
       duration: const Duration(milliseconds: 340),
@@ -898,11 +1035,17 @@ class _TagChip extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(12, 7, 8, 7),
         decoration: BoxDecoration(
           color: Z.primarySoft,
-          borderRadius: BorderRadius.circular(999),
-          border: Border.all(color: Z.outline, width: 1.5),
-          boxShadow: [
-            BoxShadow(color: Z.outline, offset: Offset(0, 2), blurRadius: 0),
-          ],
+          borderRadius: BorderRadius.circular(vk ? 10 : 999),
+          border: vk ? null : Border.all(color: Z.outline, width: 1.5),
+          boxShadow: vk
+              ? null
+              : [
+                  BoxShadow(
+                    color: Z.outline,
+                    offset: const Offset(0, 2),
+                    blurRadius: 0,
+                  ),
+                ],
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -998,6 +1141,7 @@ class _PreviewCard extends StatelessWidget {
   const _PreviewCard({
     required this.attachment,
     required this.remoteUrl,
+    required this.photoCount,
     required this.music,
     required this.picking,
     required this.onPickPhoto,
@@ -1010,6 +1154,7 @@ class _PreviewCard extends StatelessWidget {
   /// URL уже загруженного фото (режим редактирования) — показывается, если
   /// пользователь ещё не выбрал новое.
   final String? remoteUrl;
+  final int photoCount;
   final MomentMusic? music;
   final bool picking;
   final VoidCallback onPickPhoto;
@@ -1018,14 +1163,15 @@ class _PreviewCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final vk = Z.isVk;
     final thumb = attachment?.thumb;
     final hasRemote =
         thumb == null && remoteUrl != null && remoteUrl!.isNotEmpty;
     final hasImage = thumb != null || hasRemote;
 
     return ZBlock(
-      radius: 30,
-      lip: 4,
+      radius: vk ? 20 : 28,
+      lip: vk ? 0 : 4,
       child: AspectRatio(
         aspectRatio: 4 / 5,
         child: Stack(
@@ -1049,6 +1195,68 @@ class _PreviewCard extends StatelessWidget {
               )
             else
               _EmptyPreview(picking: picking, onPick: onPickPhoto),
+            if (hasImage) ...[
+              const Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                height: 76,
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [Color(0x66000000), Color(0x00000000)],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                height: 110,
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.bottomCenter,
+                        end: Alignment.topCenter,
+                        colors: [Color(0x73000000), Color(0x00000000)],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+            if (hasImage && photoCount > 1)
+              Positioned(
+                top: 12,
+                left: 12,
+                child: _GlassPill(
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.photo_library_rounded,
+                        size: 13,
+                        color: Colors.white,
+                      ),
+                      const SizedBox(width: 5),
+                      Text(
+                        '1 / $photoCount',
+                        style: Z.text(
+                          11.5,
+                          w: FontWeight.w800,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             if (hasImage)
               Positioned(
                 top: 12,
@@ -1101,64 +1309,185 @@ class _EmptyPreview extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final vk = Z.isVk;
+    final dark = Z.isDark;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: picking ? null : onPick,
       child: DecoratedBox(
-        decoration: BoxDecoration(gradient: Z.artGradient(0)),
-        child: Center(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(24, 0, 24, 76),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 74,
-                  height: 74,
-                  decoration: BoxDecoration(
-                    color: Z.surface,
-                    shape: BoxShape.circle,
-                    border: Border.all(color: Z.outline, width: 2),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Z.outline,
-                        offset: Offset(0, 3),
-                        blurRadius: 0,
-                      ),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: dark
+                ? [Z.surface2, Z.surface]
+                : [Z.primarySoft.withValues(alpha: 0.55), Z.surface],
+          ),
+        ),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            // Мягкое декоративное свечение в углу
+            Positioned(
+              top: -40,
+              right: -40,
+              child: Container(
+                width: 180,
+                height: 180,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: RadialGradient(
+                    colors: [
+                      Z.primary.withValues(alpha: dark ? 0.18 : 0.12),
+                      Z.primary.withValues(alpha: 0),
                     ],
                   ),
-                  child: picking
-                      ? Center(
-                          child: SizedBox(
-                            width: 22,
-                            height: 22,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2.4,
-                              color: Z.primary,
-                            ),
-                          ),
-                        )
-                      : Icon(
-                          Icons.add_a_photo_rounded,
-                          size: 30,
-                          color: Z.ink,
-                        ),
                 ),
-                const SizedBox(height: 14),
-                Text('Добавьте фото', style: Z.display(20)),
-                const SizedBox(height: 6),
-                Text(
-                  'Нажмите, чтобы выбрать из галереи, камеры или файлов',
-                  textAlign: TextAlign.center,
-                  style: Z.text(12, color: Z.ink2, height: 1.35),
-                ),
-              ],
+              ),
             ),
-          ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 18, 18, 76),
+              child: CustomPaint(
+                painter: _DashedRRectPainter(
+                  color: Z.primary.withValues(alpha: dark ? 0.32 : 0.28),
+                  radius: vk ? 14 : 22,
+                ),
+                child: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 72,
+                          height: 72,
+                          decoration: BoxDecoration(
+                            color: Z.primarySoft,
+                            shape: vk ? BoxShape.rectangle : BoxShape.circle,
+                            borderRadius: vk ? BorderRadius.circular(22) : null,
+                            border: Border.all(
+                              color: vk
+                                  ? Z.primary.withValues(alpha: 0.28)
+                                  : Z.outline,
+                              width: vk ? 1.5 : 2,
+                            ),
+                            boxShadow: vk
+                                ? [
+                                    BoxShadow(
+                                      color: Z.primary.withValues(alpha: 0.16),
+                                      blurRadius: 18,
+                                      offset: const Offset(0, 6),
+                                    ),
+                                  ]
+                                : [
+                                    BoxShadow(
+                                      color: Z.outline,
+                                      offset: const Offset(0, 3),
+                                      blurRadius: 0,
+                                    ),
+                                  ],
+                          ),
+                          child: picking
+                              ? Center(
+                                  child: SizedBox(
+                                    width: 24,
+                                    height: 24,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2.4,
+                                      color: Z.primary,
+                                    ),
+                                  ),
+                                )
+                              : Icon(
+                                  Icons.add_photo_alternate_rounded,
+                                  size: 32,
+                                  color: Z.onPrimarySoft,
+                                ),
+                        ),
+                        const SizedBox(height: 16),
+                        Text('Добавьте фото', style: Z.display(21)),
+                        const SizedBox(height: 6),
+                        Text(
+                          'Галерея, камера или файлы • до 10 МБ',
+                          textAlign: TextAlign.center,
+                          style: Z.text(12.5, color: Z.ink2, height: 1.35),
+                        ),
+                        const SizedBox(height: 14),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 7,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Z.primary,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.upload_rounded,
+                                size: 15,
+                                color: Z.onPrimary,
+                              ),
+                              const SizedBox(width: 6),
+                              Text(
+                                'Выбрать фото',
+                                style: Z.text(
+                                  12,
+                                  w: FontWeight.w800,
+                                  color: Z.onPrimary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
+}
+
+class _DashedRRectPainter extends CustomPainter {
+  const _DashedRRectPainter({required this.color, required this.radius});
+
+  final Color color;
+  final double radius;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = 1.4
+      ..style = PaintingStyle.stroke;
+
+    final rrect = RRect.fromRectAndRadius(
+      Offset.zero & size,
+      Radius.circular(radius),
+    );
+    final path = Path()..addRRect(rrect);
+    const dash = 7.0;
+    const gap = 5.0;
+    for (final metric in path.computeMetrics()) {
+      double distance = 0;
+      while (distance < metric.length) {
+        final next = (distance + dash).clamp(0.0, metric.length);
+        canvas.drawPath(metric.extractPath(distance, next), paint);
+        distance += dash + gap;
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _DashedRRectPainter oldDelegate) =>
+      oldDelegate.color != color || oldDelegate.radius != radius;
 }
 
 /// Полупрозрачная «стеклянная» таблетка поверх фото.
@@ -1171,18 +1500,24 @@ class _GlassPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final box = Container(
-      padding:
-          padding ?? const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
-      decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.5),
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(
-          color: Colors.white.withValues(alpha: 0.28),
-          width: 1.2,
+    final box = ClipRRect(
+      borderRadius: BorderRadius.circular(999),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+        child: Container(
+          padding:
+              padding ?? const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+          decoration: BoxDecoration(
+            color: Colors.black.withValues(alpha: 0.46),
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(
+              color: Colors.white.withValues(alpha: 0.24),
+              width: 1,
+            ),
+          ),
+          child: child,
         ),
       ),
-      child: child,
     );
     if (onTap == null) return box;
     return GestureDetector(
@@ -1392,6 +1727,7 @@ class _PhotoStrip extends StatelessWidget {
           }
           return _ThumbTile(
             attachment: photos[i],
+            isCover: i == 0,
             onRemove: () => onRemove(photos[i]),
           );
         },
@@ -1401,13 +1737,19 @@ class _PhotoStrip extends StatelessWidget {
 }
 
 class _ThumbTile extends StatelessWidget {
-  const _ThumbTile({required this.attachment, required this.onRemove});
+  const _ThumbTile({
+    required this.attachment,
+    required this.isCover,
+    required this.onRemove,
+  });
 
   final _Attachment attachment;
+  final bool isCover;
   final VoidCallback onRemove;
 
   @override
   Widget build(BuildContext context) {
+    final vk = Z.isVk;
     final thumb = attachment.thumb;
     return SizedBox(
       width: 66,
@@ -1419,8 +1761,11 @@ class _ThumbTile extends StatelessWidget {
               clipBehavior: Clip.antiAlias,
               decoration: BoxDecoration(
                 color: Z.surface2,
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: Z.outline, width: 2),
+                borderRadius: BorderRadius.circular(vk ? 14 : 18),
+                border: Border.all(
+                  color: isCover ? Z.primary : (vk ? Z.cardBorder : Z.outline),
+                  width: isCover ? 2.2 : (vk ? 1 : 2),
+                ),
               ),
               child: thumb != null
                   ? Image.memory(
@@ -1467,6 +1812,7 @@ class _AddTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final vk = Z.isVk;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: picking ? null : onTap,
@@ -1475,8 +1821,11 @@ class _AddTile extends StatelessWidget {
         height: 66,
         decoration: BoxDecoration(
           color: Z.primarySoft,
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: Z.outline, width: 2),
+          borderRadius: BorderRadius.circular(vk ? 14 : 18),
+          border: Border.all(
+            color: vk ? Z.primary.withValues(alpha: 0.35) : Z.outline,
+            width: vk ? 1.2 : 2,
+          ),
         ),
         child: picking
             ? Center(

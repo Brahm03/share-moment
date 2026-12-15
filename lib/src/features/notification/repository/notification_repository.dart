@@ -1,13 +1,23 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:share_moment/src/core/models/app_notification.dart';
+import 'package:share_moment/src/core/service/cloudflare_push_service.dart';
 
 class NotificationRepository {
-  NotificationRepository({FirebaseFirestore? firestore})
-      : _firestore = firestore ?? FirebaseFirestore.instance;
+  NotificationRepository({
+    FirebaseFirestore? firestore,
+    CloudflarePushService? pushService,
+  })  : _firestore = firestore ?? FirebaseFirestore.instance,
+        _pushService = pushService ??
+            CloudflarePushService(
+              firestore: firestore ?? FirebaseFirestore.instance,
+            );
 
   final FirebaseFirestore _firestore;
+  final CloudflarePushService _pushService;
 
- CollectionReference _notifCol(String uid) =>
+  CollectionReference _notifCol(String uid) =>
       _firestore.collection('users').doc(uid).collection('notifications');
 
   Stream<List<AppNotification>> watchNotifications(
@@ -58,8 +68,8 @@ class NotificationRepository {
 
     final actorDoc = await _firestore.collection('users').doc(actorUid).get();
     final actorData = actorDoc.data() ?? const <String, dynamic>{};
-    final actorName =
-        (actorData['displayName'] as String?)?.trim() ?? 'Setlog User';
+    final rawName = (actorData['displayName'] as String?)?.trim() ?? '';
+    final actorName = rawName.isEmpty ? 'Setlog User' : rawName;
     final actorPhoto = (actorData['photoUrl'] as String?)?.trim();
 
     final docId = type == NotificationType.like && postId != null
@@ -75,7 +85,7 @@ class NotificationRepository {
     await ref.set({
       'type': type.name,
       'actorUid': actorUid,
-      'actorName': actorName.isEmpty ? 'Setlog User' : actorName,
+      'actorName': actorName,
       if (actorPhoto != null && actorPhoto.isNotEmpty) 'actorPhoto': actorPhoto,
       if (postId != null) 'postId': postId,
       if (postPreviewUrl != null && postPreviewUrl.isNotEmpty)
@@ -85,5 +95,47 @@ class NotificationRepository {
       'isRead': false,
       'createdAt': FieldValue.serverTimestamp(),
     });
+
+    // Ilova yopiq paytda ham telefonga push yuborish
+    final pushBody = _buildPushBody(
+      actorName: actorName,
+      type: type,
+      commentText: commentText,
+    );
+
+    unawaited(
+      _pushService.sendPushToUser(
+        targetUid: targetUid,
+        title: 'Setlog',
+        body: pushBody,
+        data: {
+          'type': type.name,
+          'actorUid': actorUid,
+          if (postId != null && postId.isNotEmpty) 'postId': postId,
+        },
+      ),
+    );
+  }
+
+  String _buildPushBody({
+    required String actorName,
+    required NotificationType type,
+    String? commentText,
+  }) {
+    final comment = commentText?.trim() ?? '';
+    switch (type.name) {
+      case 'like':
+        return '$actorName postingizga layk bosdi';
+      case 'follow':
+        return '$actorName sizga obuna bo‘ldi';
+      case 'comment':
+        return comment.isNotEmpty
+            ? '$actorName izoh qoldirdi: $comment'
+            : '$actorName postingizga izoh qoldirdi';
+      default:
+        return comment.isNotEmpty
+            ? '$actorName: $comment'
+            : '$actorName yangi bildirishnoma yubordi';
+    }
   }
 }

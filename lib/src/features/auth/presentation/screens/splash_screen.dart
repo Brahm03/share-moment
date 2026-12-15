@@ -92,7 +92,7 @@ class _SplashScreenState extends State<SplashScreen>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Z.bg,
+      backgroundColor: Z.canvas,
       body: Stack(
         children: [
           // Лёгкое фирменное свечение за логотипом.
@@ -117,10 +117,10 @@ class _SplashScreenState extends State<SplashScreen>
                   opacity: _logoFade,
                   child: ScaleTransition(
                     scale: _logoScale,
-                    child: const ZLogo(size: 132, rotation: -0.05, lip: 6),
+                    child: const ZLogo(size: 132, rotation: -0.05),
                   ),
                 ),
-                const SizedBox(height: 26),
+                const SizedBox(height: 8),
                 FadeTransition(
                   opacity: _textFade,
                   child: SlideTransition(

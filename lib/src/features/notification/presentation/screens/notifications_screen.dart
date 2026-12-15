@@ -22,14 +22,16 @@ class NotificationsScreen extends StatelessWidget {
   }
 
   Widget _buildLeadingAvatar(AppNotification item, int index) {
+    final vk = Z.isVk;
     if (item.type == NotificationType.security) {
       return Container(
         width: 44,
         height: 44,
         decoration: BoxDecoration(
           color: Z.tertiarySoft,
-          shape: BoxShape.circle,
-          border: Border.all(color: Z.outline, width: 1.5),
+          shape: vk ? BoxShape.rectangle : BoxShape.circle,
+          borderRadius: vk ? BorderRadius.circular(12) : null,
+          border: vk ? null : Border.all(color: Z.outline, width: 1.5),
         ),
         child: Icon(
           Icons.verified_user_outlined,
@@ -45,8 +47,9 @@ class NotificationsScreen extends StatelessWidget {
         height: 44,
         decoration: BoxDecoration(
           color: Z.primarySoft,
-          shape: BoxShape.circle,
-          border: Border.all(color: Z.outline, width: 1.5),
+          shape: vk ? BoxShape.rectangle : BoxShape.circle,
+          borderRadius: vk ? BorderRadius.circular(12) : null,
+          border: vk ? null : Border.all(color: Z.outline, width: 1.5),
         ),
         child: Icon(
           Icons.campaign_rounded,
@@ -58,20 +61,25 @@ class NotificationsScreen extends StatelessWidget {
 
     final photo = item.actorPhoto?.trim() ?? '';
     if (photo.isNotEmpty) {
+      final img = Image.network(
+        photo,
+        fit: BoxFit.cover,
+        errorBuilder: (_, _, _) => ZAvatar(size: 44, tone: index % 5),
+      );
       return Container(
         width: 44,
         height: 44,
         decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          border: Border.all(color: Z.outline, width: 1.5),
-        ),
-        child: ClipOval(
-          child: Image.network(
-            photo,
-            fit: BoxFit.cover,
-            errorBuilder: (_, _, _) => ZAvatar(size: 44, tone: index % 5),
+          shape: vk ? BoxShape.rectangle : BoxShape.circle,
+          borderRadius: vk ? BorderRadius.circular(12) : null,
+          border: Border.all(
+            color: vk ? Z.cardBorder : Z.outline,
+            width: vk ? 0.8 : 1.5,
           ),
         ),
+        child: vk
+            ? ClipRRect(borderRadius: BorderRadius.circular(12), child: img)
+            : ClipOval(child: img),
       );
     }
 
@@ -84,7 +92,7 @@ class NotificationsScreen extends StatelessWidget {
     final repo = context.read<NotificationRepository>();
 
     return Scaffold(
-      backgroundColor: Z.bg,
+      backgroundColor: Z.canvas,
       body: StreamBuilder<List<AppNotification>>(
         stream: repo.watchNotifications(uid),
         builder: (context, snapshot) {
@@ -128,7 +136,8 @@ class NotificationsScreen extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
                   child: ZBlock(
-                    radius: 28,
+                    radius: Z.isVk ? 18 : 28,
+                    lip: Z.isVk ? 0 : 4,
                     padding: const EdgeInsets.symmetric(vertical: 4),
                     child: Column(
                       children: [

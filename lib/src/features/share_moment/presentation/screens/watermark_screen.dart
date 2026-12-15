@@ -164,7 +164,7 @@ class _WatermarkViewState extends State<_WatermarkView> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Z.bg,
+      backgroundColor: Z.canvas,
       body: BlocBuilder<WatermarkBloc, WatermarkState>(
         builder: (context, state) {
           final canGenerate = state.hasSource && !state.isProcessing;

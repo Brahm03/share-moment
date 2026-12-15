@@ -32,9 +32,9 @@ service cloud.firestore {
         && (isFollow || isUnfollow);
     }
 
-    // Просмотры постов живут в `overall/{postId}.viewsCount` и считаются
-    // владельцем как их сумма — отдельный счётчик `totalViews` в документе
-    // пользователя больше не инкрементируется клиентами.
+    // Postlarning ko'rishlar soni `overall/{postId}.viewsCount` da saqlanadi va
+    // muallifning umumiy ko'rishlari ularning yig'indisi sifatida hisoblanadi —
+    // foydalanuvchi hujjatidagi `totalViews` maydoni mijozlardan to'g'ridan-to'g'ri oshirilmaydi.
 
     match /overall/{postId} {
       allow read: if signedIn();
@@ -43,8 +43,10 @@ service cloud.firestore {
         && request.resource.data.file_url is string
         && request.resource.data.description is string
         && request.resource.data.uploaded_time is timestamp;
-      // Владелец может менять свой пост; любой вошедший — только счётчики
-      // likesCount / commentsCount / sharesCount / viewsCount.
+
+      // Muallif o'z postini tahrirlashi mumkin; qolgan tizimga kirgan
+      // foydalanuvchilar esa faqat likesCount / commentsCount / sharesCount / viewsCount
+      // hisoblagichlarini yangilay oladi.
       allow update: if signedIn() && (
         (resource.data.user == request.auth.uid
           && request.resource.data.user == request.auth.uid)
@@ -54,22 +56,21 @@ service cloud.firestore {
       allow delete: if signedIn()
         && resource.data.user == request.auth.uid;
 
-      // Лайки: `overall/{postId}/likes/{uid}` — каждый управляет только своим.
+      // Layklar: `overall/{postId}/likes/{uid}` — har kim faqat o'z laykini boshqaradi.
       match /likes/{likeUid} {
         allow read: if signedIn();
         allow create, delete: if signedIn() && request.auth.uid == likeUid;
       }
 
-      // Просмотры: `overall/{postId}/views/{uid}` — каждый пишет только свой.
+      // Ko'rishlar: `overall/{postId}/views/{uid}` — har kim faqat o'z ko'rishini yozadi.
       match /views/{viewUid} {
         allow read: if signedIn();
         allow create: if signedIn() && request.auth.uid == viewUid;
       }
 
-      // Комментарии: `overall/{postId}/comments/{commentId}`.
-      // Поддерживают текст, GIF (`gif_url`), фото (`image_url`) и ответы в
-      // ветке (`parent_id`). Отправка разрешена, если есть хоть какое-то
-      // содержимое.
+      // Izohlar (kommentariyalar): `overall/{postId}/comments/{commentId}`.
+      // Matn, GIF (`gif_url`), rasm (`image_url`) va javoblar (`parent_id`) ni qo'llab-quvvatlaydi.
+      // Kamida bitta kontent turi bo'lsa yuborishga ruxsat beriladi.
       match /comments/{commentId} {
         function hasContent() {
           let d = request.resource.data;
@@ -96,15 +97,16 @@ service cloud.firestore {
             || request.resource.data.image_url is string
           )
           && hasContent();
-        // Любой вошедший может менять только счётчик лайков комментария.
+
+        // Tizimga kirgan foydalanuvchi izohda faqat layklar sonini o'zgartira oladi.
         allow update: if signedIn()
           && request.resource.data.diff(resource.data).affectedKeys()
                .hasOnly(['likesCount']);
         allow delete: if signedIn()
           && resource.data.user == request.auth.uid;
 
-        // Лайки комментария: `overall/{postId}/comments/{id}/likes/{uid}` —
-        // каждый управляет только своим.
+        // Izoh layklari: `overall/{postId}/comments/{id}/likes/{uid}` —
+        // har kim faqat o'z laykini boshqaradi.
         match /likes/{likeUid} {
           allow read: if signedIn();
           allow create, delete: if signedIn() && request.auth.uid == likeUid;
@@ -117,16 +119,19 @@ service cloud.firestore {
       allow create, delete: if isOwner(userId);
       allow update: if isOwner(userId) || isFollowCounterUpdate(userId);
 
+      // Foydalanuvchining shaxsiy va ommaviy momentlari.
       match /moments/{postId} {
         allow read: if signedIn();
         allow create, update, delete: if isOwner(userId);
       }
 
+      // Obuna bo'linganlar (following).
       match /following/{targetId} {
         allow read: if signedIn();
         allow create, delete: if isOwner(userId) && userId != targetId;
       }
 
+      // Obunachilar (followers).
       match /followers/{followerId} {
         allow read: if signedIn();
         allow create, delete: if signedIn()
@@ -134,12 +139,12 @@ service cloud.firestore {
           && userId != followerId;
       }
 
-      // Сессии входа: `users/{userId}/sessions/{sessionId}` — только владелец.
+      // Kirish sessiyalari: `users/{userId}/sessions/{sessionId}` — faqat hisob egasi uchun.
       match /sessions/{sessionId} {
         allow read, write: if isOwner(userId);
       }
 
-      // Уведомления: `users/{userId}/notifications/{notifId}`.
+      // Bildirishnomalar: `users/{userId}/notifications/{notifId}`.
       match /notifications/{notifId} {
         allow read, delete: if isOwner(userId);
         allow create: if (signedIn()
@@ -155,61 +160,110 @@ service cloud.firestore {
       }
     }
 
-    // Переписки: `conversations/{conversationId}` — читать и менять может
-    // только участник диалога. `conversationId` собирается из отсортированных
-    // uid собеседников, поэтому у обоих один документ на двоих.
+    // Yozishmalar (chatlar): `conversations/{conversationId}` — faqat suhbat
+    // ishtirokchilari o'qishi va yangilashi mumkin. `conversationId` ikkala
+    // foydalanuvchining tartiblangan UID laridan (`uidA_uidB`) yasaladi.
     match /conversations/{conversationId} {
-      function isParticipant() {
-        return request.auth.uid in resource.data.get('participants', []);
+      function convPath(cid) {
+        return /databases/$(database)/documents/conversations/$(cid);
       }
 
-      // Список чатов читается запросом
-      // `where('participants', arrayContains: uid)` — правило пропускает
-      // только те диалоги, где текущий пользователь есть среди участников.
-      // `resource == null` — это чтение ещё не созданного диалога: клиент
-      // сначала делает get(), чтобы понять, нужно ли создавать документ.
+      function isParticipant() {
+        return signedIn()
+          && request.auth.uid in resource.data.get('participants', []);
+      }
+
+      // Chatlar ro'yxati `where('participants', arrayContains: uid)` bilan o'qiladi.
+      // `resource == null` — hali yaratilmagan chat hujjatini tekshirishga ruxsat beradi.
       allow read: if signedIn() && (
         resource == null
         || request.auth.uid in resource.data.get('participants', [])
       );
 
+      // Yangi 1:1 chat yaratish: aniq 2 ta har xil ishtirokchi va joriy foydalanuvchi ular orasida bo'lishi shart.
       allow create: if signedIn()
+        && request.resource.data.participants is list
+        && request.resource.data.participants.size() == 2
+        && request.resource.data.participants[0] != request.resource.data.participants[1]
         && request.auth.uid in request.resource.data.participants
-        && request.resource.data.participants.size() >= 2
         && request.resource.data.members is list
         && request.resource.data.unreadCounts is map;
 
-      // Участник может обновлять «шапку» диалога и счётчики непрочитанного:
-      // в диалоге по-прежнему ровно двое участников и отправитель среди них.
-      //
-      // ВАЖНО: `diff().affectedKeys().hasOnly(...)` и `keys().hasOnly(...)`
-      // падают с evaluation error на merge-записях (`set(..., merge: true)`),
-      // а именно так пишут `sendMessage`/`markRead`. Поэтому проверяем
-      // итоговый документ напрямую, без diff/hasOnly.
+      // Suhbat sarlavhasi, oxirgi xabar va o'qilmaganlar sonini yangilash.
+      // Ishtirokchilar ro'yxatini boshqa odamga almashtirib yuborish taqiqlangan.
       allow update: if isParticipant()
         && request.resource.data.participants is list
         && request.resource.data.participants.size() == 2
+        && request.resource.data.participants.hasAll(resource.data.participants)
+        && resource.data.participants.hasAll(request.resource.data.participants)
         && request.auth.uid in request.resource.data.participants
         && request.resource.data.members is list
         && request.resource.data.unreadCounts is map;
 
-      // Сообщения: `conversations/{conversationId}/messages/{messageId}` —
-      // доступны только участникам диалога.
+      // Xabarlar: `conversations/{conversationId}/messages/{messageId}` —
+      // faqat shu chat ishtirokchilari uchun ochiq.
       match /messages/{messageId} {
         function isMember(cid) {
           return signedIn()
-            && request.auth.uid in get(
-                 /databases/$(database)/documents/conversations/$(cid)
-               ).data.get('participants', []);
+            && exists(convPath(cid))
+            && request.auth.uid in get(convPath(cid)).data.get('participants', []);
         }
 
-        allow read: if isMember(conversationId);
+        // Birinchi xabar chat hujjati bilan bitta batch ichida yozilganda ishlaydi.
+        function isMemberAfter(cid) {
+          return signedIn()
+            && existsAfter(convPath(cid))
+            && request.auth.uid in getAfter(convPath(cid)).data.get('participants', []);
+        }
 
-        allow create: if isMember(conversationId)
+        // Xabarda matn, rasm, GIF yoki ulashilgan postdan kamida bittasi bo'lishi shart.
+        function hasMessageContent() {
+          let d = request.resource.data;
+          return (d.get('text', '') is string && d.get('text', '').size() > 0)
+            || (d.get('imageUrl', '') is string && d.get('imageUrl', '').size() > 0)
+            || (d.get('gifUrl', '') is string && d.get('gifUrl', '').size() > 0)
+            || (d.get('sharedPost', null) is map
+                && d.sharedPost.get('postId', '') is string
+                && d.sharedPost.get('postId', '').size() > 0);
+        }
+
+        // Chat hali yaratilmagan bo'lsa ham, uning ID sida (`uidA_uidB`)
+        // ko'rsatilgan ishtirokchilarga bo'sh oqimni tinglashga ruxsat beriladi.
+        allow read: if isMember(conversationId)
+          || (signedIn()
+              && !exists(convPath(conversationId))
+              && request.auth.uid in conversationId.split('_'));
+
+        // Yangi xabar yuborish: matn, rasm, GIF, ulashilgan post va javob (replyTo).
+        allow create: if isMemberAfter(conversationId)
           && request.resource.data.senderUid == request.auth.uid
-          && request.resource.data.text is string
-          && request.resource.data.text.size() > 0
-          && request.resource.data.createdAt is timestamp;
+          && request.resource.data.get('text', '') is string
+          && (
+            !request.resource.data.keys().hasAny(['imageUrl'])
+            || request.resource.data.imageUrl == null
+            || request.resource.data.imageUrl is string
+          )
+          && (
+            !request.resource.data.keys().hasAny(['gifUrl'])
+            || request.resource.data.gifUrl == null
+            || request.resource.data.gifUrl is string
+          )
+          && (
+            !request.resource.data.keys().hasAny(['sharedPost'])
+            || request.resource.data.sharedPost == null
+            || request.resource.data.sharedPost is map
+          )
+          && (
+            !request.resource.data.keys().hasAny(['replyTo'])
+            || request.resource.data.replyTo == null
+            || request.resource.data.replyTo is map
+          )
+          && request.resource.data.createdAt is timestamp
+          && hasMessageContent();
+
+        // Foydalanuvchi faqat o'zi yuborgan xabarni o'chira oladi.
+        allow delete: if isMember(conversationId)
+          && resource.data.senderUid == request.auth.uid;
       }
     }
   }

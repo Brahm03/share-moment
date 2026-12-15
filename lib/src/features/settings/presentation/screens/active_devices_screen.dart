@@ -124,7 +124,7 @@ class _ActiveDevicesScreenState extends State<ActiveDevicesScreen> {
     final service = context.read<DeviceSessionService>();
 
     return Scaffold(
-      backgroundColor: Z.bg,
+      backgroundColor: Z.canvas,
       body: StreamBuilder<List<DeviceSession>>(
         stream: service.watchSessions(uid),
         builder: (context, snapshot) {
