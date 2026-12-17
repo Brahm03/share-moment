@@ -11,6 +11,7 @@ import 'package:share_moment/src/core/service/deezer_service.dart';
 import 'package:share_moment/src/core/service/device_session_service.dart';
 import 'package:share_moment/src/core/service/push_notification_service.dart';
 import 'package:share_moment/src/core/service/user_firestore_service.dart';
+import 'package:share_moment/src/core/utils/ad_service.dart';
 import 'package:share_moment/src/core/utils/zest_snackbar.dart';
 import 'package:share_moment/src/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:share_moment/src/features/auth/presentation/screens/auth_gate.dart';
@@ -32,6 +33,10 @@ Future<void> main() async {
   FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
   final pushNotificationService = PushNotificationService();
   await pushNotificationService.init();
+  // Прогреваем Google Mobile Ads SDK заранее, чтобы к моменту показа рекламы
+  // в рилсах баннер успел инициализироваться. На неподдерживаемых платформах
+  // вызов безопасно завершается без рекламы.
+  unawaited(AdService.ensureInitialized());
   runApp(MainApp(pushNotificationService: pushNotificationService));
 }
 
