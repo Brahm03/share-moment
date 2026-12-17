@@ -2,8 +2,10 @@ import 'dart:async';
 
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:share_moment/firebase_options.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
 import 'package:share_moment/src/core/service/auth_service.dart';
@@ -11,6 +13,7 @@ import 'package:share_moment/src/core/service/deezer_service.dart';
 import 'package:share_moment/src/core/service/device_session_service.dart';
 import 'package:share_moment/src/core/service/push_notification_service.dart';
 import 'package:share_moment/src/core/service/user_firestore_service.dart';
+import 'package:share_moment/src/core/utils/display_insets.dart';
 import 'package:share_moment/src/core/utils/zest_snackbar.dart';
 import 'package:share_moment/src/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:share_moment/src/features/auth/presentation/screens/auth_gate.dart';
@@ -31,8 +34,23 @@ Future<void> main() async {
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
   FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
   final pushNotificationService = PushNotificationService();
-  await pushNotificationService.init();
   runApp(MainApp(pushNotificationService: pushNotificationService));
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (!kIsWeb) {
+      unawaited(
+        MobileAds.instance.initialize().then<void>((_) {}).catchError((
+          Object error,
+        ) {
+          debugPrint('Mobile Ads initialization failed: $error');
+        }),
+      );
+    }
+    unawaited(
+      pushNotificationService.init().catchError((Object error) {
+        debugPrint('Push initialization failed: $error');
+      }),
+    );
+  });
 }
 
 class MainApp extends StatefulWidget {
@@ -44,13 +62,14 @@ class MainApp extends StatefulWidget {
   State<MainApp> createState() => _MainAppState();
 }
 
-class _MainAppState extends State<MainApp> {
+class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
   bool _revokedSignOutPending = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     widget.pushNotificationService.onOpenChat = (conversation) {
       _navigatorKey.currentState?.push(
         MaterialPageRoute<void>(
@@ -61,7 +80,14 @@ class _MainAppState extends State<MainApp> {
   }
 
   @override
+  void didChangePlatformBrightness() {
+    super.didChangePlatformBrightness();
+    if (mounted) setState(() {});
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     widget.pushNotificationService.onOpenChat = null;
     super.dispose();
   }
@@ -95,9 +121,7 @@ class _MainAppState extends State<MainApp> {
         RepositoryProvider<SettingsRepository>(
           create: (_) => SettingsRepositoryImpl(),
         ),
-        RepositoryProvider<ChatRepository>(
-          create: (_) => ChatRepositoryImpl(),
-        ),
+        RepositoryProvider<ChatRepository>(create: (_) => ChatRepositoryImpl()),
         RepositoryProvider<ProfileRepository>(
           create: (context) => ProfileRepositoryImpl(
             firestoreService: context.read<UserFirestoreService>(),
@@ -207,9 +231,6 @@ class _MainAppState extends State<MainApp> {
           child: BlocBuilder<SettingsBloc, SettingsState>(
             builder: (context, settingsState) {
               final mode = settingsState.data.themeMode;
-              // Скин и яркость — глобальные токены Z; выставляем их до
-              // построения темы, чтобы палитра, геометрия и анимации сразу
-              // применились ко всему дереву.
               Z.brightness = _brightnessFor(mode);
               Z.skin = settingsState.data.appDesign;
 
@@ -223,13 +244,28 @@ class _MainAppState extends State<MainApp> {
                   themeMode: _themeModeFor(mode),
                   themeAnimationDuration: const Duration(milliseconds: 260),
                   themeAnimationCurve: Curves.easeOutCubic,
-                  // Общий фон под всем приложением: плавно анимируется при смене скина и темы.
-                  builder: (context, child) => AnimatedContainer(
-                    duration: const Duration(milliseconds: 260),
-                    curve: Curves.easeOutCubic,
-                    decoration: BoxDecoration(gradient: Z.ambientGradient),
-                    child: child ?? const SizedBox.shrink(),
-                  ),
+                  builder: (context, child) {
+                    final content = child ?? const SizedBox.shrink();
+                    final hinge = ZDisplayInsets.hingeOf(context);
+                    return AnimatedContainer(
+                      duration: const Duration(milliseconds: 260),
+                      curve: Curves.easeOutCubic,
+                      decoration: BoxDecoration(gradient: Z.ambientGradient),
+                      child: hinge == EdgeInsets.zero
+                          ? content
+                          : Padding(
+                              padding: hinge,
+                              child: MediaQuery.removePadding(
+                                context: context,
+                                removeLeft: hinge.left > 0,
+                                removeTop: hinge.top > 0,
+                                removeRight: hinge.right > 0,
+                                removeBottom: hinge.bottom > 0,
+                                child: content,
+                              ),
+                            ),
+                    );
+                  },
                   home: const AuthGate(),
                 ),
               );

@@ -3,11 +3,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
-import 'package:share_moment/src/core/utils/ad_service.dart';
 import 'package:share_moment/src/core/utils/zest_snackbar.dart';
 import 'package:share_moment/src/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:share_moment/src/features/auth/presentation/extensions/auth_user_x.dart';
@@ -37,38 +35,17 @@ class ProfileScreen extends StatefulWidget {
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
-  /// Высота видимой части баннера (фото/градиента). При скролле вверх он
-  /// сворачивается в компактный закреплённый AppBar.
   static const double _bannerHeight = 200;
-
-  /// Полная высота AppBar: баннер плюс половина аватара, чтобы аватар
-  /// наполовину перекрывал нижнюю границу баннера, оставаясь внутри шапки
-  /// (иначе верхнюю половину аватара перекрывает сам баннер при отрисовке).
   static const double _expandedHeight = _bannerHeight + kProfileAvatarSize / 2;
 
   final ScrollController _scroll = ScrollController();
-
-  /// true, когда баннер уже свернулся в компактный AppBar.
   final ValueNotifier<bool> _collapsed = ValueNotifier<bool>(false);
-
-  /// Прогресс сворачивания баннера: 0 — развёрнут, 1 — компактный AppBar.
-  /// Управляет плавным исчезновением аватара при скролле вверх.
   final ValueNotifier<double> _collapseProgress = ValueNotifier<double>(0);
-
-  BannerAd? _bannerAd;
 
   @override
   void initState() {
     super.initState();
     widget.refreshSignal?.addListener(_onRefreshSignal);
-
-    AdService.instance.showBannerAd(
-      300,
-      onAdLoaded: (ad) {
-        _bannerAd = ad as BannerAd;
-        setState(() {});
-      },
-    );
     _scroll.addListener(_onScroll);
   }
 
@@ -111,8 +88,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   Future<void> _changeAvatar() => _pickAndUpload(isBanner: false);
 
-  /// Открывает лист настройки обложки: загрузка фото либо выбор сплошного
-  /// цвета. Значение уходит в Firestore и в нативный виджет.
   Future<void> _changeBanner() async {
     final data = context.read<ProfileBloc>().state.data;
     await showBannerSheet(
@@ -135,8 +110,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  /// Выбирает фото (галерея/камера), загружает его в хранилище (ImageKit) и
-  /// сохраняет новый URL — аватара либо обложки — в Firestore.
   Future<void> _pickAndUpload({required bool isBanner}) async {
     final source = await showAvatarSourceSheet(context);
     if (source == null || !mounted) return;
@@ -309,6 +282,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ? p.displayName
             : user.displayNameOrFallback;
         final handle = p.handle.isNotEmpty ? p.handle : user.handle;
+        final email = (p.email?.trim().isNotEmpty ?? false)
+            ? p.email!.trim()
+            : (user?.email ?? '');
         final photoUrl = p.photoUrl ?? user?.photoURL;
         final currentUid = p.uid.isNotEmpty ? p.uid : (user?.uid ?? '');
         final dockInset = ZDockInset.of(context);
@@ -368,19 +344,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
             SliverToBoxAdapter(
               child: ProfileIdentityHeader(
                 displayName: displayName,
-                handle: handle,
+                email: email,
                 bio: p.bio,
                 onEditBio: openEditProfile,
               ),
-            ),
-            SliverToBoxAdapter(
-              child: _bannerAd != null
-                  ? SizedBox(
-                      height: _bannerAd?.size.height.toDouble() ?? 0,
-                      width: _bannerAd?.size.width.toDouble() ?? 0,
-                      child: AdWidget(ad: _bannerAd!),
-                    )
-                  : null,
             ),
             SliverToBoxAdapter(
               child: ProfileStatsRow(
@@ -440,8 +407,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   events: p.events,
                 ),
               ),
-            // Вход в настройки — маленькая кнопка в шапке профиля, правее
-            // «Поделиться».
             SliverToBoxAdapter(child: SizedBox(height: 28 + dockInset)),
           ],
         );
@@ -527,7 +492,6 @@ class _ActivitySection extends StatelessWidget {
   }
 }
 
-/// Нижний лист с действиями над собственным моментом: редактировать / удалить.
 class _MomentActionsSheet extends StatelessWidget {
   const _MomentActionsSheet({required this.isPrivate});
 

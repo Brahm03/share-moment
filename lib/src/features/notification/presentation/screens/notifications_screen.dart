@@ -1,3 +1,4 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -5,11 +6,23 @@ import 'package:share_moment/src/core/consts/theme/zest.dart';
 import 'package:share_moment/src/core/models/app_notification.dart';
 import 'package:share_moment/src/features/notification/repository/notification_repository.dart';
 import 'package:share_moment/src/features/profile/presentation/screens/user_profile_screen.dart';
+import '../../../../../widgets/shimmer_box.dart';
 import '../../../../../widgets/zest_shimmer.dart';
 import '../../../../../widgets/zest_widgets.dart';
 
-class NotificationsScreen extends StatelessWidget {
+class NotificationsScreen extends StatefulWidget {
   const NotificationsScreen({super.key});
+
+  @override
+  State<NotificationsScreen> createState() => _NotificationsScreenState();
+}
+
+class _NotificationsScreenState extends State<NotificationsScreen> {
+  late final String _uid = FirebaseAuth.instance.currentUser?.uid ?? '';
+  late final NotificationRepository _repo =
+      context.read<NotificationRepository>();
+  late final Stream < List < AppNotification > > _stream =
+      _repo.watchNotifications(_uid);
 
   String _timeAgo(DateTime? dt) {
     if (dt == null) return 'Just now';
@@ -61,10 +74,14 @@ class NotificationsScreen extends StatelessWidget {
 
     final photo = item.actorPhoto?.trim() ?? '';
     if (photo.isNotEmpty) {
-      final img = Image.network(
-        photo,
+      final radius = vk ? 12.0 : 22.0;
+      final img = CachedNetworkImage(
+        imageUrl: photo,
+        width: 44,
+        height: 44,
         fit: BoxFit.cover,
-        errorBuilder: (_, _, _) => ZAvatar(size: 44, tone: index % 5),
+        placeholder: (_, _) => ShimmerBox(width: 44, height: 44, radius: radius),
+        errorWidget: (_, _, _) => ZAvatar(size: 44, tone: index % 5),
       );
       return Container(
         width: 44,
@@ -88,13 +105,10 @@ class NotificationsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
-    final repo = context.read<NotificationRepository>();
-
     return Scaffold(
       backgroundColor: Z.canvas,
-      body: StreamBuilder<List<AppNotification>>(
-        stream: repo.watchNotifications(uid),
+      body: StreamBuilder < List < AppNotification > > (
+        stream: _stream,
         builder: (context, snapshot) {
           final items = snapshot.data ?? const <AppNotification>[];
           final hasUnread = items.any((e) => !e.isRead);
@@ -108,7 +122,7 @@ class NotificationsScreen extends StatelessWidget {
                   if (hasUnread)
                     ZIconButton(
                       icon: Icons.done_all_rounded,
-                      onTap: () => repo.markAllAsRead(uid),
+                      onTap: () => _repo.markAllAsRead(_uid),
                     ),
                 ],
               ),
@@ -150,7 +164,7 @@ class NotificationsScreen extends StatelessWidget {
                             onTap: () {
                               final item = items[i];
                               if (!item.isRead) {
-                                repo.markAsRead(uid, item.id);
+                                _repo.markAsRead(_uid, item.id);
                               }
                               if (item.actorUid.trim().isNotEmpty) {
                                 UserProfileScreen.open(

@@ -21,6 +21,7 @@ class ChatAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final vk = Z.isVk;
+    final radius = vk ? size * 0.28 : size / 2;
     final fallback = Icon(
       Icons.person_outline,
       size: size * 0.55,
@@ -28,11 +29,15 @@ class ChatAvatar extends StatelessWidget {
     );
     final url = photoUrl?.trim() ?? '';
 
-    final image = photoUrl != null && photoUrl!.isNotEmpty
-        ? Image.network(
-            photoUrl!,
+    final image = url.isNotEmpty
+        ? CachedNetworkImage(
+            imageUrl: url,
+            width: size,
+            height: size,
             fit: BoxFit.cover,
-            errorBuilder: (_, _, _) => fallback,
+            placeholder: (_, _) =>
+                ShimmerBox(width: size, height: size, radius: radius),
+            errorWidget: (_, _, _) => fallback,
           )
         : fallback;
 
@@ -40,9 +45,9 @@ class ChatAvatar extends StatelessWidget {
       width: size,
       height: size,
       decoration: BoxDecoration(
-        color: Z.avatarFills[tone % Z.avatarFills.length],
+        color: Z.avatarFills[tone.abs() % Z.avatarFills.length],
         shape: vk ? BoxShape.rectangle : BoxShape.circle,
-        borderRadius: vk ? BorderRadius.circular(size * 0.28) : null,
+        borderRadius: vk ? BorderRadius.circular(radius) : null,
         border: Border.all(
           color: vk ? Z.cardBorder : Z.outline,
           width: vk ? 0.8 : 2,
@@ -50,7 +55,7 @@ class ChatAvatar extends StatelessWidget {
       ),
       child: vk
           ? ClipRRect(
-              borderRadius: BorderRadius.circular(size * 0.28),
+              borderRadius: BorderRadius.circular(radius),
               child: image,
             )
           : ClipOval(child: image),
