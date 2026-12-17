@@ -129,12 +129,19 @@ class _ShareMomentScreenState extends State<ShareMomentScreen> {
         source: ImageSource.camera,
         imageQuality: 88,
       );
-      if (shot == null) return;
+      if (shot == null || !mounted) return;
       await _appendFiles([shot]);
     } on PlatformException catch (e) {
-      ZSnackBar.error(context, 'Не удалось открыть камеру: ${e.message ?? e.code}');
+      if (mounted) {
+        ZSnackBar.error(
+          context,
+          'Не удалось открыть камеру: ${e.message ?? e.code}',
+        );
+      }
     } catch (e) {
-      ZSnackBar.error(context, 'Не удалось сделать фото: $e');
+      if (mounted) {
+        ZSnackBar.error(context, 'Не удалось сделать фото: $e');
+      }
     }
   }
 
@@ -144,11 +151,19 @@ class _ShareMomentScreenState extends State<ShareMomentScreen> {
     }
     try {
       final List<XFile> picked = await _picker.pickMultiImage(imageQuality: 88);
+      if (!mounted) return;
       await _appendFiles(picked);
     } on PlatformException catch (e) {
-      ZSnackBar.error(context, 'Не удалось открыть галерею: ${e.message ?? e.code}');
+      if (mounted) {
+        ZSnackBar.error(
+          context,
+          'Не удалось открыть галерею: ${e.message ?? e.code}',
+        );
+      }
     } catch (e) {
-      ZSnackBar.error(context, 'Не удалось выбрать файл: $e');
+      if (mounted) {
+        ZSnackBar.error(context, 'Не удалось выбрать файл: $e');
+      }
     }
   }
 
@@ -157,11 +172,19 @@ class _ShareMomentScreenState extends State<ShareMomentScreen> {
       final List<PlatformFile> picked = await FilePicker.pickFiles(
         type: FileType.any,
       );
+      if (!mounted || picked.isEmpty) return;
       await _appendFiles(picked.map((f) => f.xFile).toList());
     } on PlatformException catch (e) {
-      ZSnackBar.error(context, 'Не удалось открыть файлы: ${e.message ?? e.code}');
+      if (mounted) {
+        ZSnackBar.error(
+          context,
+          'Не удалось открыть файлы: ${e.message ?? e.code}',
+        );
+      }
     } catch (e) {
-      ZSnackBar.error(context, 'Не удалось выбрать файл: $e');
+      if (mounted) {
+        ZSnackBar.error(context, 'Не удалось выбрать файл: $e');
+      }
     }
   }
 
@@ -197,7 +220,10 @@ class _ShareMomentScreenState extends State<ShareMomentScreen> {
       setState(() => _attachments.addAll(accepted));
     }
     if (rejected.isNotEmpty) {
-      ZSnackBar.warning(context, 'Файлы больше 10 МБ не добавлены: ${rejected.join(', ')}');
+      ZSnackBar.warning(
+        context,
+        'Файлы больше 10 МБ не добавлены: ${rejected.join(', ')}',
+      );
     }
   }
 
@@ -215,8 +241,6 @@ class _ShareMomentScreenState extends State<ShareMomentScreen> {
 
   // ---- Hashtags -----------------------------------------------------------
 
-  /// Разбирает ввод (пробелы/запятые → несколько тегов), чистит и добавляет
-  /// новые хештеги, пропуская дубликаты и соблюдая лимит.
   void _commitTags() {
     final raw = _tagInput.text;
     final added = <String>[];
@@ -244,8 +268,6 @@ class _ShareMomentScreenState extends State<ShareMomentScreen> {
     setState(() => _tags.remove(tag));
   }
 
-  /// Добавляет один хештег напрямую (например, из подсказок). Пропускает
-  /// пустые значения, дубликаты и соблюдает лимит.
   void _addTag(String raw) {
     final tag = MomentPost.sanitizeTag(raw);
     if (tag.isEmpty) return;
@@ -262,7 +284,6 @@ class _ShareMomentScreenState extends State<ShareMomentScreen> {
   Future<void> _publish() async {
     if (_publishing) return;
 
-    // Проверяем и подпись, и хештеги — иначе мат можно протащить через них.
     final rejection = ProfanityFilter.rejectionMessage(
       '${_caption.text} ${_tags.join(' ')}',
     );
@@ -293,7 +314,6 @@ class _ShareMomentScreenState extends State<ShareMomentScreen> {
     final repository = context.read<MomentRepository>();
     String? uploadedFileId;
     try {
-      // Загружаем новое фото, только если пользователь его выбрал или заменил.
       String? uploadedFileUrl;
       if (images.isNotEmpty) {
         final first = images.first;
@@ -321,12 +341,18 @@ class _ShareMomentScreenState extends State<ShareMomentScreen> {
           music: _music,
           tags: List<String>.unmodifiable(_tags),
         );
-        // Фото заменили — удаляем прежний файл из ImageKit.
+        // Firestore обновлён — новый файл уже используется, не удаляем его при ошибках ниже.
+        uploadedFileId = null;
+
         if (uploadedFileUrl != null &&
             post.fileUrl.isNotEmpty &&
             post.fileUrl != uploadedFileUrl &&
             post.fileId.isNotEmpty) {
-          await repository.deletePhoto(post.fileId);
+          try {
+            await repository.deletePhoto(post.fileId);
+          } catch (e) {
+            debugPrint('Failed to delete previous image (${post.fileId}): $e');
+          }
         }
       } else {
         await repository.createMomentPost(
@@ -339,6 +365,7 @@ class _ShareMomentScreenState extends State<ShareMomentScreen> {
           music: _music,
           tags: List<String>.unmodifiable(_tags),
         );
+        uploadedFileId = null;
       }
       if (!mounted) return;
       ZSnackBar.show(
@@ -411,7 +438,7 @@ class _ShareMomentScreenState extends State<ShareMomentScreen> {
 
     if (status.isPermanentlyDenied) {
       await _showPermissionDialog(label);
-    } else {
+    } else if (mounted) {
       ZSnackBar.error(context, 'Доступ к $label не предоставлен');
     }
     return false;
@@ -499,9 +526,7 @@ class _ShareMomentScreenState extends State<ShareMomentScreen> {
                     onRemove: _removeAttachment,
                   ),
                 ],
-
                 const SizedBox(height: 16),
-
                 ZBlock(
                   radius: cardRadius,
                   lip: vk ? 0 : 3,
@@ -560,9 +585,7 @@ class _ShareMomentScreenState extends State<ShareMomentScreen> {
                     ],
                   ),
                 ),
-
                 const SizedBox(height: 12),
-
                 ZBlock(
                   radius: cardRadius,
                   lip: vk ? 0 : 3,
@@ -635,9 +658,7 @@ class _ShareMomentScreenState extends State<ShareMomentScreen> {
                     ],
                   ),
                 ),
-
                 const SizedBox(height: 12),
-
                 ZBlock(
                   radius: vk ? 18 : 24,
                   lip: vk ? 0 : 3,
@@ -654,9 +675,7 @@ class _ShareMomentScreenState extends State<ShareMomentScreen> {
                     ),
                   ),
                 ),
-
                 const SizedBox(height: 20),
-
                 _PublishButton(
                   publishing: _publishing,
                   isEditing: _isEditing,
@@ -842,8 +861,6 @@ class _AudienceOption extends StatelessWidget {
   }
 }
 
-/// Ввод хештегов: поле + «+», ниже — плавно появляющиеся чипы и быстрые
-/// подсказки, которые добавляются одним тапом.
 class _HashtagEditor extends StatelessWidget {
   const _HashtagEditor({
     required this.controller,
@@ -958,7 +975,6 @@ class _HashtagEditor extends StatelessWidget {
   }
 }
 
-/// Подсказка-хештег: чип, который добавляется по тапу.
 class _SuggestionChip extends StatelessWidget {
   const _SuggestionChip({super.key, required this.tag, required this.onTap});
 
@@ -1009,7 +1025,6 @@ class _SuggestionChip extends StatelessWidget {
   }
 }
 
-/// Чип одного хештега с анимацией появления и кнопкой удаления.
 class _TagChip extends StatelessWidget {
   const _TagChip({super.key, required this.tag, required this.onRemove});
 
@@ -1134,9 +1149,6 @@ class _Attachment {
   final Uint8List? thumb;
 }
 
-// ---- Preview --------------------------------------------------------------
-
-/// Крупное превью публикуемого фото с «музыкальным стикером» снизу.
 class _PreviewCard extends StatelessWidget {
   const _PreviewCard({
     required this.attachment,
@@ -1150,9 +1162,6 @@ class _PreviewCard extends StatelessWidget {
   });
 
   final _Attachment? attachment;
-
-  /// URL уже загруженного фото (режим редактирования) — показывается, если
-  /// пользователь ещё не выбрал новое.
   final String? remoteUrl;
   final int photoCount;
   final MomentMusic? music;
@@ -1327,7 +1336,6 @@ class _EmptyPreview extends StatelessWidget {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            // Мягкое декоративное свечение в углу
             Positioned(
               top: -40,
               right: -40,
@@ -1490,7 +1498,6 @@ class _DashedRRectPainter extends CustomPainter {
       oldDelegate.color != color || oldDelegate.radius != radius;
 }
 
-/// Полупрозрачная «стеклянная» таблетка поверх фото.
 class _GlassPill extends StatelessWidget {
   const _GlassPill({super.key, required this.child, this.onTap, this.padding});
 
@@ -1528,7 +1535,6 @@ class _GlassPill extends StatelessWidget {
   }
 }
 
-/// Стикер музыки: либо выбранный трек, либо приглашение добавить (опционально).
 class _MusicSticker extends StatelessWidget {
   const _MusicSticker({
     required this.music,
@@ -1698,7 +1704,6 @@ class _MusicThumbFallback extends StatelessWidget {
   }
 }
 
-/// Горизонтальная лента загруженных фото с кнопкой добавления.
 class _PhotoStrip extends StatelessWidget {
   const _PhotoStrip({
     required this.photos,

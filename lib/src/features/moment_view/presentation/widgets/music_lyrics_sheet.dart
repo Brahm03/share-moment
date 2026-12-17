@@ -175,15 +175,10 @@ class _MusicLyricsSheetState extends State<MusicLyricsSheet>
   }
 
   /// Автоматически выравнивает текст под превью.
-  ///
-  /// Deezer отдаёт ~30 секунд из середины трека — как правило, это припев.
-  /// Припев находим в тексте как самый часто повторяющийся блок идущих подряд
-  /// строк, а сдвигом считаем время его ПЕРВОГО появления. Если явного припева
-  /// нет — сдвиг остаётся нулевым, и строки можно выровнять тапом по звучащей.
   int _estimateOffsetMs(List<LyricLine> lines) {
     if (lines.length < 4) return 0;
     for (final length in const [4, 3, 2]) {
-      final blocks = <String, List<int>>{};
+      final blocks = <String, List < int > >{};
       for (var i = 0; i + length <= lines.length; i++) {
         final parts = <String>[];
         var valid = true;
@@ -199,7 +194,7 @@ class _MusicLyricsSheetState extends State<MusicLyricsSheet>
         blocks.putIfAbsent(parts.join('|'), () => <int>[]).add(i);
       }
 
-      MapEntry<String, List<int>>? best;
+      MapEntry < String, List < int > >? best;
       for (final entry in blocks.entries) {
         if (entry.value.length < 2) continue;
         if (best == null || entry.value.length > best.value.length) {
@@ -437,7 +432,9 @@ class _MusicLyricsSheetState extends State<MusicLyricsSheet>
         stops: [0.0, 0.2, 0.8, 1.0],
       ).createShader(rect),
       child: SingleChildScrollView(
-        physics: const NeverScrollableScrollPhysics(),
+        physics: const BouncingScrollPhysics(
+          parent: AlwaysScrollableScrollPhysics(),
+        ),
         padding: EdgeInsets.fromLTRB(28, verticalPad, 28, verticalPad),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,

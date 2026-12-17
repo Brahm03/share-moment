@@ -25,7 +25,7 @@ import 'package:share_moment/src/features/profile/presentation/screens/user_prof
 import 'package:share_moment/widgets/shimmer_box.dart';
 import 'package:share_moment/widgets/zest_widgets.dart';
 
-/// Экран переписки 1:1: текст, фото (Appwrite), GIF (KLIPY), шаринг постов,
+/// Экран переписки 1:1: текст, фото (ImageKit), GIF (KLIPY), шаринг постов,
 /// ответы (reply), удаление своих сообщений и статус прочтения.
 class ChatRoomScreen extends StatefulWidget {
   const ChatRoomScreen({super.key, required this.conversation});
@@ -51,14 +51,15 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   static const int _pageStep = 50;
 
   PushNotificationService? _pushService;
+  MomentRepository? _momentRepo;
   final TextEditingController _input = TextEditingController();
   final FocusNode _focus = FocusNode();
   final ScrollController _scroll = ScrollController();
   final ImagePicker _picker = ImagePicker();
 
   final List<ChatMessage> _messages = [];
-  StreamSubscription<List<ChatMessage>>? _messagesSub;
-  StreamSubscription<ChatConversation?>? _conversationSub;
+  StreamSubscription < List < ChatMessage > >? _messagesSub;
+  StreamSubscription < ChatConversation? >? _conversationSub;
 
   late ChatConversation _conversation = widget.conversation;
   String _myUid = '';
@@ -88,6 +89,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     _input.addListener(_onInputChanged);
     _scroll.addListener(_onScroll);
     _pushService = context.read<PushNotificationService>();
+    _momentRepo = context.read<MomentRepository>();
     _pushService?.setActiveConversation(widget.conversation.id);
     _subscribeConversation();
     _subscribeMessages();
@@ -103,6 +105,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
 
   @override
   void dispose() {
+    _deleteOrphanImage();
     _messagesSub?.cancel();
     _conversationSub?.cancel();
     _input.removeListener(_onInputChanged);
@@ -112,6 +115,14 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     _scroll.dispose();
     _pushService?.clearActiveConversation(widget.conversation.id);
     super.dispose();
+  }
+
+  void _deleteOrphanImage() {
+    final orphanId = _uploadedImageId;
+    _uploadedImageId = null;
+    if (orphanId != null && orphanId.isNotEmpty) {
+      unawaited(_momentRepo?.deleteUploadedFile(orphanId));
+    }
   }
 
   void _onInputChanged() {
@@ -176,11 +187,11 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   Future<void> _pickGif() async {
     final gif = await showKlipyPicker(context);
     if (gif == null || !mounted) return;
+    _deleteOrphanImage();
     setState(() {
       _gif = gif;
       _imageBytes = null;
       _uploadedImageUrl = null;
-      _uploadedImageId = null;
       _uploading = false;
     });
   }
@@ -190,7 +201,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     final source = await _showPhotoSourceSheet(context);
     if (source == null || !mounted) return;
 
-    final momentRepo = context.read<MomentRepository>();
+    final momentRepo = _momentRepo ?? context.read<MomentRepository>();
     try {
       final picked = await _picker.pickImage(
         source: source,
@@ -201,11 +212,11 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
 
       final bytes = await picked.readAsBytes();
       if (!mounted) return;
+      _deleteOrphanImage();
       setState(() {
         _uploading = true;
         _imageBytes = bytes;
         _uploadedImageUrl = null;
-        _uploadedImageId = null;
         _gif = null;
       });
 
@@ -214,7 +225,10 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         filename: picked.name.isEmpty ? 'chat_photo.jpg' : picked.name,
         contentType: picked.mimeType,
       );
-      if (!mounted) return;
+      if (!mounted || !_uploading) {
+        unawaited(momentRepo.deleteUploadedFile(stored.id));
+        return;
+      }
       setState(() {
         _uploadedImageUrl = stored.url;
         _uploadedImageId = stored.id;
@@ -242,17 +256,13 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   }
 
   void _clearAttachment() {
-    final orphanId = _uploadedImageId;
+    _deleteOrphanImage();
     setState(() {
       _gif = null;
       _imageBytes = null;
       _uploadedImageUrl = null;
-      _uploadedImageId = null;
       _uploading = false;
     });
-    if (orphanId != null && orphanId.isNotEmpty) {
-      unawaited(context.read<MomentRepository>().deleteUploadedFile(orphanId));
-    }
   }
 
   // ---- Send / Reply / Delete ----------------------------------------------
@@ -279,6 +289,8 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       senderName: _replyTo!.isMine(me.uid) ? me.displayName : other.displayName,
     );
 
+    // Сбрасываем ID до отправки, чтобы dispose() не удалил отправляемый файл.
+    _uploadedImageId = null;
     setState(() => _sending = true);
     try {
       await context.read<ChatRepository>().sendMessage(
@@ -297,10 +309,16 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         _gif = null;
         _imageBytes = null;
         _uploadedImageUrl = null;
-        _uploadedImageId = null;
       });
     } catch (e) {
-      if (mounted) ZSnackBar.error(context, 'Could not send: $e');
+      if (mounted) {
+        if (_uploadedImageUrl == imageUrl) {
+          _uploadedImageId = imageId;
+        }
+        ZSnackBar.error(context, 'Could not send: $e');
+      } else if (imageId != null && imageId.isNotEmpty) {
+        unawaited(_momentRepo?.deleteUploadedFile(imageId));
+      }
     } finally {
       if (mounted) setState(() => _sending = false);
     }
@@ -335,13 +353,9 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         conversationId: _conversation.id,
         messageId: message.id,
       );
-      if (mounted) {
-        final fileId = message.imageFileId;
-        if (fileId != null && fileId.isNotEmpty) {
-          unawaited(
-            context.read<MomentRepository>().deleteUploadedFile(fileId),
-          );
-        }
+      final fileId = message.imageFileId;
+      if (fileId != null && fileId.isNotEmpty) {
+        unawaited(_momentRepo?.deleteUploadedFile(fileId));
       }
     } catch (e) {
       if (mounted) ZSnackBar.error(context, 'Could not delete: $e');
@@ -609,9 +623,7 @@ class _MessageBubble extends StatelessWidget {
     final bool vk = Z.skin == AppSkin.vk;
     final bool vkLightMine = vk && isMine && !Z.isDark;
 
-    final textColor = vkLightMine
-        ? Z.ink
-        : (isMine ? Z.onPrimary : Z.ink);
+    final textColor = vkLightMine ? Z.ink : (isMine ? Z.onPrimary : Z.ink);
     final metaColor = vkLightMine
         ? Z.ink3
         : (isMine ? Z.onPrimary.withValues(alpha: 0.78) : Z.ink3);

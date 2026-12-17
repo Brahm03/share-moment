@@ -11,7 +11,7 @@ import 'package:share_moment/src/features/moment/repository/moment_repository.da
 part 'feed_event.dart';
 part 'feed_state.dart';
 
-/// Постраничная загрузка ленты `overall` и подбор авторов для рекомендаций.
+/// Постраничная загрузка ленты `overall` (Discover) и живой поток `Following`.
 class FeedBloc extends Bloc<FeedEvent, FeedState> {
   FeedBloc({
     required MomentRepository momentRepository,
@@ -23,7 +23,6 @@ class FeedBloc extends Bloc<FeedEvent, FeedState> {
         super(const FeedState()) {
     on<FeedStarted>(_onStarted);
     on<FeedTabChanged>(_onTabChanged);
-    on<_FeedDiscoverUpdated>(_onDiscoverUpdated);
     on<_FeedFollowingUpdated>(_onFollowingUpdated);
     on<_FeedFailed>(_onFailed);
     on<FeedRefreshed>(_onRefreshed);
@@ -36,7 +35,6 @@ class FeedBloc extends Bloc<FeedEvent, FeedState> {
   final UserFirestoreService _users;
   final String? _providedUserId;
 
-  StreamSubscription<List<MomentPost>>? _discoverSub;
   StreamSubscription<List<MomentPost>>? _followingSub;
 
   MomentFeedCursor? _cursor;
@@ -57,6 +55,7 @@ class FeedBloc extends Bloc<FeedEvent, FeedState> {
       state.copyWith(
         status: FeedStatus.loading,
         posts: const [],
+        discoverPosts: const [],
         suggestions: const {},
         isLoadingMore: false,
         hasMore: true,
@@ -68,11 +67,6 @@ class FeedBloc extends Bloc<FeedEvent, FeedState> {
     await _cancelSubscriptions();
 
     final uid = event.currentUid.isNotEmpty ? event.currentUid : _currentUserId;
-
-    _discoverSub = _repository.reelsFeedStream().listen(
-      (posts) => add(_FeedDiscoverUpdated(posts)),
-      onError: (error) => add(_FeedFailed(error)),
-    );
 
     if (uid.isNotEmpty) {
       _followingSub = _repository.followingFeedStream(uid).listen(
@@ -115,20 +109,7 @@ class FeedBloc extends Bloc<FeedEvent, FeedState> {
   }
 
   void _onTabChanged(FeedTabChanged event, Emitter<FeedState> emit) {
-    emit(state.copyWith(tabIndex: event.tabIndex));
-  }
-
-  void _onDiscoverUpdated(
-    _FeedDiscoverUpdated event,
-    Emitter<FeedState> emit,
-  ) {
-    emit(
-      state.copyWith(
-        status: FeedStatus.loaded,
-        discoverPosts: event.posts,
-        posts: event.posts,
-      ),
-    );
+    emit(state.copyWith(tabIndex: event.tabIndex, clearPageError: true));
   }
 
   void _onFollowingUpdated(
@@ -165,12 +146,12 @@ class FeedBloc extends Bloc<FeedEvent, FeedState> {
     Emitter<FeedState> emit,
   ) async {
     final generation = ++_generation;
+    _isFetchingPage = false;
     try {
       final page = await _repository.reelsFeedPage(limit: pageSize);
       if (generation != _generation) return;
       _cursor = page.cursor;
       _hasMore = page.hasMore;
-      _isFetchingPage = false;
       final suggestions = await _suggestionsForFirstPage(generation);
       if (generation != _generation) return;
       emit(
@@ -190,7 +171,6 @@ class FeedBloc extends Bloc<FeedEvent, FeedState> {
       );
     } catch (_) {
       if (generation != _generation) return;
-      // Посты оставляем на экране — просто сообщаем, что обновить не вышло.
       emit(
         state.copyWith(
           refreshTick: state.refreshTick + 1,
@@ -205,7 +185,11 @@ class FeedBloc extends Bloc<FeedEvent, FeedState> {
     FeedNextPageRequested event,
     Emitter<FeedState> emit,
   ) async {
-    if (_isFetchingPage || !_hasMore || state.status != FeedStatus.loaded) {
+    // Пагинация относится только к Discover (Following — живой поток).
+    if (state.tabIndex == 0 ||
+        _isFetchingPage ||
+        !_hasMore ||
+        state.status != FeedStatus.loaded) {
       return;
     }
 
@@ -220,18 +204,24 @@ class FeedBloc extends Bloc<FeedEvent, FeedState> {
       if (generation != _generation) return;
       _cursor = page.cursor;
       _hasMore = page.hasMore;
-      final posts = [...state.posts, ...page.posts];
+
+      final existingIds = state.discoverPosts.map((p) => p.id).toSet();
+      final nextPosts = [
+        ...state.discoverPosts,
+        for (final p in page.posts)
+          if (!existingIds.contains(p.id)) p,
+      ];
 
       emit(
         state.copyWith(
-          posts: posts,
-          discoverPosts: posts,
+          posts: nextPosts,
+          discoverPosts: nextPosts,
           hasMore: _hasMore,
           isLoadingMore: false,
           clearPageError: true,
         ),
       );
-    } catch (error) {
+    } catch (_) {
       if (generation != _generation) return;
       emit(
         state.copyWith(
@@ -257,9 +247,7 @@ class FeedBloc extends Bloc<FeedEvent, FeedState> {
   }
 
   Future<void> _cancelSubscriptions() async {
-    await _discoverSub?.cancel();
     await _followingSub?.cancel();
-    _discoverSub = null;
     _followingSub = null;
   }
 
@@ -268,11 +256,6 @@ class FeedBloc extends Bloc<FeedEvent, FeedState> {
     await _cancelSubscriptions();
     return super.close();
   }
-}
-
-final class _FeedDiscoverUpdated extends FeedEvent {
-  const _FeedDiscoverUpdated(this.posts);
-  final List<MomentPost> posts;
 }
 
 final class _FeedFollowingUpdated extends FeedEvent {

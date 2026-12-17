@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' show ImageFilter;
 
 import 'package:cached_network_image/cached_network_image.dart';
@@ -45,9 +46,11 @@ class CommentComposer extends StatefulWidget {
 
 class _CommentComposerState extends State<CommentComposer> {
   final ImagePicker _picker = ImagePicker();
+  MomentRepository? _momentRepo;
 
   GifItem? _gif;
   String? _imageUrl;
+  String? _imageFileId;
   Uint8List? _imageBytes;
   bool _uploading = false;
   bool _sending = false;
@@ -60,15 +63,25 @@ class _CommentComposerState extends State<CommentComposer> {
   @override
   void initState() {
     super.initState();
+    _momentRepo = context.read<MomentRepository>();
     widget.controller.addListener(_onTextChanged);
     widget.focusNode.addListener(_onFocusChanged);
   }
 
   @override
   void dispose() {
+    _deleteOrphanImage();
     widget.controller.removeListener(_onTextChanged);
     widget.focusNode.removeListener(_onFocusChanged);
     super.dispose();
+  }
+
+  void _deleteOrphanImage() {
+    final orphanId = _imageFileId;
+    _imageFileId = null;
+    if (orphanId != null && orphanId.isNotEmpty) {
+      unawaited(_momentRepo?.deleteUploadedFile(orphanId));
+    }
   }
 
   void _onTextChanged() => setState(() {});
@@ -80,16 +93,18 @@ class _CommentComposerState extends State<CommentComposer> {
   Future<void> _pickGif() async {
     final gif = await showKlipyPicker(context);
     if (gif == null || !mounted) return;
+    _deleteOrphanImage();
     setState(() {
       _gif = gif;
       _imageUrl = null;
       _imageBytes = null;
+      _uploading = false;
     });
   }
 
   Future<void> _pickPhoto() async {
     if (_uploading) return;
-    final repository = context.read<MomentRepository>();
+    final repository = _momentRepo ?? context.read<MomentRepository>();
     try {
       final picked = await _picker.pickImage(
         source: ImageSource.gallery,
@@ -99,9 +114,11 @@ class _CommentComposerState extends State<CommentComposer> {
 
       final bytes = await picked.readAsBytes();
       if (!mounted) return;
+      _deleteOrphanImage();
       setState(() {
         _uploading = true;
         _imageBytes = bytes;
+        _imageUrl = null;
         _gif = null;
       });
 
@@ -110,9 +127,13 @@ class _CommentComposerState extends State<CommentComposer> {
         filename: picked.name,
         contentType: picked.mimeType,
       );
-      if (!mounted) return;
+      if (!mounted || !_uploading) {
+        unawaited(repository.deleteUploadedFile(stored.id));
+        return;
+      }
       setState(() {
         _imageUrl = stored.url;
+        _imageFileId = stored.id;
         _uploading = false;
       });
     } on PlatformException catch (e) {
@@ -132,7 +153,12 @@ class _CommentComposerState extends State<CommentComposer> {
     }
   }
 
-  void _clearAttachments() {
+  void _clearAttachments({bool deleteOrphan = true}) {
+    if (deleteOrphan) {
+      _deleteOrphanImage();
+    } else {
+      _imageFileId = null;
+    }
     setState(() {
       _gif = null;
       _imageUrl = null;
@@ -153,16 +179,17 @@ class _CommentComposerState extends State<CommentComposer> {
 
     setState(() => _sending = true);
     try {
-      final created = await context.read<MomentRepository>().addComment(
-        postId: widget.postId,
-        uid: widget.uid,
-        text: text,
-        parentId: widget.replyTo?.id,
-        gifUrl: _gif?.url,
-        imageUrl: _imageUrl,
-      );
+      final created = await (_momentRepo ?? context.read<MomentRepository>())
+          .addComment(
+            postId: widget.postId,
+            uid: widget.uid,
+            text: text,
+            parentId: widget.replyTo?.id,
+            gifUrl: _gif?.url,
+            imageUrl: _imageUrl,
+          );
       widget.controller.clear();
-      _clearAttachments();
+      _clearAttachments(deleteOrphan: false);
       widget.onSent?.call(created);
     } catch (e) {
       _showError('Не удалось отправить: $e');

@@ -117,6 +117,7 @@ class _MusicPickerSheetState extends State<MusicPickerSheet> {
   // ---- Search -------------------------------------------------------------
 
   void _onQueryChanged(String value) {
+    if (mounted) setState(() {});
     _debounce?.cancel();
     _debounce = Timer(
       const Duration(milliseconds: 420),
@@ -490,10 +491,13 @@ class _MusicPickerSheetState extends State<MusicPickerSheet> {
     );
   }
 
-  /// Открывает панель выбора отрезка превью: слайдер начала/конца с
-  /// прослушиванием выбранной части. При подтверждении трек добавляется
-  /// уже с сохранённым отрезком.
+  /// Открывает панель выбора отрезка превью, предварительно ставя основной
+  /// плеер на паузу, чтобы не играли два трека одновременно.
   Future<void> _openTrim(MusicTrack track) async {
+    if (_player.playing) {
+      await _player.pause();
+    }
+    if (!mounted) return;
     final current = widget.current;
     final result = await showModalBottomSheet<_TrimResult>(
       context: context,
@@ -638,7 +642,10 @@ class _TrackTile extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              if (track.hasPreview) _TrimButton(onTap: onTrim),
+              if (track.hasPreview) ...[
+                _TrimButton(onTap: onTrim),
+                const SizedBox(width: 6),
+              ],
               _PreviewButton(
                 enabled: track.hasPreview,
                 playing: playing,
@@ -649,7 +656,7 @@ class _TrackTile extends StatelessWidget {
                 curve: Curves.easeOut,
                 child: selected
                     ? Padding(
-                        padding: EdgeInsets.only(left: 6),
+                        padding: const EdgeInsets.only(left: 6),
                         child: Icon(
                           Icons.check_circle_rounded,
                           color: Z.primary,
@@ -808,7 +815,9 @@ class _TrimButton extends StatelessWidget {
           shape: BoxShape.circle,
           border: Border.all(color: Z.outline, width: 1.6),
         ),
-        child: Center(child: Icon(Icons.content_cut_rounded, size: 18, color: Z.ink)),
+        child: Center(
+          child: Icon(Icons.content_cut_rounded, size: 18, color: Z.ink),
+        ),
       ),
     );
   }
