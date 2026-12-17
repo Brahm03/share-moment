@@ -1,5 +1,6 @@
 import 'dart:ui' show ImageFilter;
 
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -9,6 +10,7 @@ import 'package:share_moment/src/core/consts/theme/zest.dart';
 import 'package:share_moment/src/core/utils/zest_snackbar.dart';
 import 'package:share_moment/src/features/moment/repository/moment_repository.dart';
 import 'package:share_moment/src/features/profile/repository/profile_repository.dart';
+import 'package:share_moment/widgets/shimmer_box.dart';
 import 'package:share_moment/widgets/zest_widgets.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -30,6 +32,8 @@ class ProfileBigAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final vk = Z.isVk;
+    final radius = vk ? size * 0.28 : size / 2;
+    final url = photoUrl?.trim() ?? '';
     final fallback = Icon(
       Icons.person_outline,
       size: size * 0.55,
@@ -37,11 +41,15 @@ class ProfileBigAvatar extends StatelessWidget {
     );
     final badge = size * 0.35;
 
-    final image = photoUrl != null && photoUrl!.isNotEmpty
-        ? Image.network(
-            photoUrl!,
+    final image = url.isNotEmpty
+        ? CachedNetworkImage(
+            imageUrl: url,
+            width: size,
+            height: size,
             fit: BoxFit.cover,
-            errorBuilder: (_, _, _) => fallback,
+            placeholder: (_, _) =>
+                ShimmerBox(width: size, height: size, radius: radius),
+            errorWidget: (_, _, _) => fallback,
           )
         : fallback;
 
@@ -51,7 +59,7 @@ class ProfileBigAvatar extends StatelessWidget {
       decoration: BoxDecoration(
         color: Z.avatarFills[1],
         shape: vk ? BoxShape.rectangle : BoxShape.circle,
-        borderRadius: vk ? BorderRadius.circular(size * 0.28) : null,
+        borderRadius: vk ? BorderRadius.circular(radius) : null,
         border: Border.all(
           color: vk ? Z.surface : Z.outline,
           width: vk ? 3.5 : 2.5,
@@ -68,7 +76,7 @@ class ProfileBigAvatar extends StatelessWidget {
       ),
       child: vk
           ? ClipRRect(
-              borderRadius: BorderRadius.circular((size * 0.28) - 2),
+              borderRadius: BorderRadius.circular(radius - 2),
               child: image,
             )
           : ClipOval(child: image),
@@ -126,17 +134,23 @@ class ProfileUserAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final vk = Z.isVk;
+    final radius = vk ? size * 0.28 : size / 2;
+    final url = photoUrl?.trim() ?? '';
     final fallback = Icon(
       Icons.person_outline,
       size: size * 0.55,
       color: Z.artInk,
     );
 
-    final image = photoUrl != null && photoUrl!.isNotEmpty
-        ? Image.network(
-            photoUrl!,
+    final image = url.isNotEmpty
+        ? CachedNetworkImage(
+            imageUrl: url,
+            width: size,
+            height: size,
             fit: BoxFit.cover,
-            errorBuilder: (_, _, _) => fallback,
+            placeholder: (_, _) =>
+                ShimmerBox(width: size, height: size, radius: radius),
+            errorWidget: (_, _, _) => fallback,
           )
         : fallback;
 
@@ -144,9 +158,9 @@ class ProfileUserAvatar extends StatelessWidget {
       width: size,
       height: size,
       decoration: BoxDecoration(
-        color: Z.avatarFills[tone % Z.avatarFills.length],
+        color: Z.avatarFills[tone.abs() % Z.avatarFills.length],
         shape: vk ? BoxShape.rectangle : BoxShape.circle,
-        borderRadius: vk ? BorderRadius.circular(size * 0.28) : null,
+        borderRadius: vk ? BorderRadius.circular(radius) : null,
         border: Border.all(
           color: vk ? Z.cardBorder : Z.outline,
           width: vk ? 0.8 : 2,
@@ -154,7 +168,7 @@ class ProfileUserAvatar extends StatelessWidget {
       ),
       child: vk
           ? ClipRRect(
-              borderRadius: BorderRadius.circular(size * 0.28),
+              borderRadius: BorderRadius.circular(radius),
               child: image,
             )
           : ClipOval(child: image),
@@ -240,8 +254,8 @@ class ProfileMetricRow extends StatelessWidget {
 }
 
 /// Живой «Total Views» владельца: сумма просмотров всех его публикаций из
-/// `overall`. Обновляется в реальном времени, пока счётчики постов меняются.
-class ProfileTotalViewsRow extends StatelessWidget {
+/// `overall`. Поток кэшируется, чтобы не переподписываться при каждом build.
+class ProfileTotalViewsRow extends StatefulWidget {
   const ProfileTotalViewsRow({
     super.key,
     required this.authorUid,
@@ -254,15 +268,47 @@ class ProfileTotalViewsRow extends StatelessWidget {
   final String initialLabel;
 
   @override
+  State<ProfileTotalViewsRow> createState() => _ProfileTotalViewsRowState();
+}
+
+class _ProfileTotalViewsRowState extends State<ProfileTotalViewsRow> {
+  Stream<int>? _viewsStream;
+
+  @override
+  void initState() {
+    super.initState();
+    _viewsStream = _createStream(widget.authorUid);
+  }
+
+  @override
+  void didUpdateWidget(covariant ProfileTotalViewsRow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.authorUid != widget.authorUid) {
+      _viewsStream = _createStream(widget.authorUid);
+    }
+  }
+
+  Stream<int>? _createStream(String uid) {
+    if (uid.isEmpty) return null;
+    return context.read<MomentRepository>().authorTotalViewsStream(uid);
+  }
+
+  @override
   Widget build(BuildContext context) {
+    if (_viewsStream == null) {
+      return ProfileMetricRow(
+        Icons.visibility_outlined,
+        ZTone.secondary,
+        'Total Views',
+        widget.initialLabel,
+      );
+    }
     return StreamBuilder<int>(
-      stream: context.read<MomentRepository>().authorTotalViewsStream(
-        authorUid,
-      ),
+      stream: _viewsStream,
       builder: (context, snapshot) {
         final label = snapshot.hasData
-            ? _formatProfileCount(snapshot.data!)
-            : initialLabel;
+            ? formatProfileCount(snapshot.data!)
+            : widget.initialLabel;
         return ProfileMetricRow(
           Icons.visibility_outlined,
           ZTone.secondary,
@@ -272,12 +318,6 @@ class ProfileTotalViewsRow extends StatelessWidget {
       },
     );
   }
-}
-
-String _formatProfileCount(int count) {
-  if (count >= 1000000) return '${(count / 1000000).toStringAsFixed(1)}M';
-  if (count >= 1000) return '${(count / 1000).toStringAsFixed(1)}K';
-  return '$count';
 }
 
 class ProfileLinkedRow extends StatelessWidget {
@@ -605,17 +645,29 @@ class _AvatarSourceAction extends StatelessWidget {
                   children: [
                     Text(
                       label,
-                      style: Z.text(15, w: FontWeight.w800, color: Z.onPrimarySoft),
+                      style: Z.text(
+                        15,
+                        w: FontWeight.w800,
+                        color: Z.onPrimarySoft,
+                      ),
                     ),
                     const SizedBox(height: 2),
                     Text(
                       subtitle,
-                      style: Z.text(12, w: FontWeight.w600, color: Z.onPrimarySoft),
+                      style: Z.text(
+                        12,
+                        w: FontWeight.w600,
+                        color: Z.onPrimarySoft,
+                      ),
                     ),
                   ],
                 ),
               ),
-              Icon(Icons.chevron_right_rounded, color: Z.onPrimarySoft, size: 22),
+              Icon(
+                Icons.chevron_right_rounded,
+                color: Z.onPrimarySoft,
+                size: 22,
+              ),
             ],
           ),
         ),
@@ -743,9 +795,6 @@ Color? bannerColorFromHex(String? hex) {
 }
 
 /// Содержимое баннера (обложки профиля): загруженное фото либо сплошной цвет.
-/// Если фото нет — показывается выбранный пользователем цвет, а без него —
-/// фирменный [kDefaultBannerColor]. Кнопка смены обложки видна только если
-/// задан [onChangeBanner] (то есть в собственном профиле).
 class ProfileCoverBanner extends StatelessWidget {
   const ProfileCoverBanner({
     super.key,
@@ -762,17 +811,18 @@ class ProfileCoverBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final hasBanner = bannerUrl != null && bannerUrl!.isNotEmpty;
+    final url = bannerUrl?.trim() ?? '';
     final fill = bannerColorFromHex(bannerColor) ?? kDefaultBannerColor;
 
     return Stack(
       fit: StackFit.expand,
       children: [
-        if (hasBanner)
-          Image.network(
-            bannerUrl!,
+        if (url.isNotEmpty)
+          CachedNetworkImage(
+            imageUrl: url,
             fit: BoxFit.cover,
-            errorBuilder: (_, error, _) {
+            placeholder: (_, _) => _BannerColorFill(color: fill),
+            errorWidget: (_, _, error) {
               debugPrint('Profile banner image failed: $error');
               return _BannerColorFill(color: fill);
             },
@@ -790,12 +840,7 @@ class ProfileCoverBanner extends StatelessWidget {
             ),
           ),
         ),
-        // Нижнее растворение обложки в фон страницы — эффект как в TikTok:
-        // под фото информация профиля не начинается резко, а плавно
-        // «выбеливается» (в светлой теме) либо уходит в тёмный фон (в тёмной).
-        // Цвет берём из токена [Z.bg], поэтому растворение автоматически
-        // совпадает с подложкой экрана при любой теме — работает и в своём, и
-        // в чужом профиле.
+        // Нижнее растворение обложки в фон страницы.
         Positioned(
           left: 0,
           right: 0,
@@ -874,12 +919,7 @@ class _BannerEditButton extends StatelessWidget {
 }
 
 /// Верхняя шапка профиля: растягивающийся баннер (Cover Image) с кнопками
-/// действий, который сворачивается в компактный закреплённый AppBar. Аватар
-/// живёт внутри шапки и наполовину перекрывает нижнюю границу баннера.
-///
-/// Один и тот же виджет используют собственный и чужой профили: отличается
-/// лишь набор [actions], наличие [leading] (кнопка назад) и то, доступна ли
-/// смена обложки/аватара.
+/// действий, который сворачивается в компактный закреплённый AppBar.
 class ProfileSliverAppBar extends StatelessWidget {
   const ProfileSliverAppBar({
     super.key,
@@ -951,8 +991,6 @@ class ProfileSliverAppBar extends StatelessWidget {
               FlexibleSpaceBar(
                 collapseMode: CollapseMode.pin,
                 stretchModes: const [StretchMode.zoomBackground],
-                // Баннер занимает верхнюю часть шапки, оставляя полосу снизу
-                // под нижнюю половину аватара (эффект нахлёста).
                 background: Padding(
                   padding: const EdgeInsets.only(
                     bottom: kProfileAvatarSize / 2,
@@ -964,8 +1002,6 @@ class ProfileSliverAppBar extends StatelessWidget {
                   ),
                 ),
               ),
-              // Плавный переход в компактный AppBar: в VK — матовое стекло,
-              // в Zest — однотонная подложка.
               IgnorePointer(
                 ignoring: !isCollapsed,
                 child: AnimatedOpacity(
@@ -984,11 +1020,6 @@ class ProfileSliverAppBar extends StatelessWidget {
                       : ColoredBox(color: Z.surface),
                 ),
               ),
-              // Аватар живёт внутри шапки, а не в следующем sliver: при
-              // сворачивании закреплённый AppBar рисуется поверх последующих
-              // sliver'ов и срезал бы верхнюю половину аватара. Половина
-              // аватара перекрывает нижнюю границу баннера, а при скролле
-              // вверх он плавно растворяется вместе с баннером.
               Positioned(
                 left: 20,
                 bottom: 0,
@@ -1010,9 +1041,6 @@ class ProfileSliverAppBar extends StatelessWidget {
                   },
                 ),
               ),
-              // Кнопки действий (поиск, уведомления, правка, поделиться) —
-              // внизу справа, на уровне нижней части аватара. При
-              // сворачивании шапки растворяются вместе с аватаром.
               if (actions.isNotEmpty)
                 Positioned(
                   right: 20,
@@ -1042,31 +1070,26 @@ class ProfileSliverAppBar extends StatelessWidget {
   }
 }
 
-/// Имя, @username и Bio. Аватар с нахлёстом на баннер живёт в шапке
-/// ([ProfileSliverAppBar]), поэтому здесь только текстовая часть.
+/// Имя, email и строка с bio.
 class ProfileIdentityHeader extends StatelessWidget {
   const ProfileIdentityHeader({
     super.key,
     required this.displayName,
-    required this.handle,
+    required this.email,
     required this.bio,
     this.onEditBio,
-    this.showBadge = true,
   });
 
   final String displayName;
-  final String handle;
+  final String email;
   final String bio;
-
-  /// Если задан — по тапу открывается редактирование профиля, а при пустом
-  /// описании показывается подсказка.
   final VoidCallback? onEditBio;
-  final bool showBadge;
 
   @override
   Widget build(BuildContext context) {
     final trimmedBio = bio.trim();
     final hasBio = trimmedBio.isNotEmpty && trimmedBio != 'Setlog Creator';
+    final trimmedEmail = email.trim();
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
@@ -1080,26 +1103,11 @@ class ProfileIdentityHeader extends StatelessWidget {
             style: Z.display(26),
           ),
           const SizedBox(height: 6),
-          Row(
-            children: [
-              Flexible(
-                child: Text(
-                  handle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Z.text(13.5, w: FontWeight.w700, color: Z.ink2),
-                ),
-              ),
-              if (showBadge) ...[
-                const SizedBox(width: 8),
-                ZBadge(
-                  'Serlog',
-                  fill: Z.secondarySoft,
-                  color: Z.onSecondarySoft,
-                  size: 11,
-                ),
-              ],
-            ],
+          Text(
+            trimmedEmail.isEmpty ? 'Setlog' : trimmedEmail,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Z.text(13.5, w: FontWeight.w700, color: Z.ink2),
           ),
           if (hasBio || onEditBio != null) ...[
             const SizedBox(height: 10),
@@ -1127,7 +1135,7 @@ class ProfileIdentityHeader extends StatelessWidget {
   }
 }
 
-/// Три пастельные карточки счётчиков: Uploads / Followers / Following.
+/// Три карточки счётчиков: Uploads / Followers / Following.
 class ProfileStatsRow extends StatelessWidget {
   const ProfileStatsRow({
     super.key,
@@ -1248,8 +1256,8 @@ class _VkStatColumn extends StatelessWidget {
 }
 
 /// Компактная карточка аналитики: публикации, просмотры и (опционально)
-/// вовлечённость в одну аккуратную строку.
-class ProfileAnalyticsCard extends StatelessWidget {
+/// вовлечённость. Поток просмотров кэшируется.
+class ProfileAnalyticsCard extends StatefulWidget {
   const ProfileAnalyticsCard({
     super.key,
     required this.authorUid,
@@ -1261,9 +1269,33 @@ class ProfileAnalyticsCard extends StatelessWidget {
   final String authorUid;
   final String momentsLabel;
   final String totalViewsInitial;
-
-  /// Показывается третьей метрикой только если задана.
   final String? engagementLabel;
+
+  @override
+  State<ProfileAnalyticsCard> createState() => _ProfileAnalyticsCardState();
+}
+
+class _ProfileAnalyticsCardState extends State<ProfileAnalyticsCard> {
+  Stream<int>? _viewsStream;
+
+  @override
+  void initState() {
+    super.initState();
+    _viewsStream = _createStream(widget.authorUid);
+  }
+
+  @override
+  void didUpdateWidget(covariant ProfileAnalyticsCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.authorUid != widget.authorUid) {
+      _viewsStream = _createStream(widget.authorUid);
+    }
+  }
+
+  Stream<int>? _createStream(String uid) {
+    if (uid.isEmpty) return null;
+    return context.read<MomentRepository>().authorTotalViewsStream(uid);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1280,36 +1312,41 @@ class ProfileAnalyticsCard extends StatelessWidget {
               child: _MiniMetric(
                 icon: Icons.auto_awesome,
                 tone: ZTone.primary,
-                value: momentsLabel,
+                value: widget.momentsLabel,
                 label: 'Moments',
               ),
             ),
             const _MetricDivider(),
             Expanded(
-              child: StreamBuilder<int>(
-                stream: context
-                    .read<MomentRepository>()
-                    .authorTotalViewsStream(authorUid),
-                builder: (context, snapshot) {
-                  final label = snapshot.hasData
-                      ? formatProfileCount(snapshot.data!)
-                      : totalViewsInitial;
-                  return _MiniMetric(
-                    icon: Icons.visibility_outlined,
-                    tone: ZTone.secondary,
-                    value: label,
-                    label: 'Total Views',
-                  );
-                },
-              ),
+              child: _viewsStream == null
+                  ? _MiniMetric(
+                      icon: Icons.visibility_outlined,
+                      tone: ZTone.secondary,
+                      value: widget.totalViewsInitial,
+                      label: 'Total Views',
+                    )
+                  : StreamBuilder<int>(
+                      stream: _viewsStream,
+                      builder: (context, snapshot) {
+                        final label = snapshot.hasData
+                            ? formatProfileCount(snapshot.data!)
+                            : widget.totalViewsInitial;
+                        return _MiniMetric(
+                          icon: Icons.visibility_outlined,
+                          tone: ZTone.secondary,
+                          value: label,
+                          label: 'Total Views',
+                        );
+                      },
+                    ),
             ),
-            if (engagementLabel != null) ...[
+            if (widget.engagementLabel != null) ...[
               const _MetricDivider(),
               Expanded(
                 child: _MiniMetric(
                   icon: Icons.show_chart,
                   tone: ZTone.tertiary,
-                  value: engagementLabel!,
+                  value: widget.engagementLabel!,
                   label: 'Engagement',
                 ),
               ),
@@ -1412,8 +1449,7 @@ class ProfileMomentsHeader extends StatelessWidget {
   }
 }
 
-/// Сетка публикаций профиля (sliver): чистая обводка вокруг фото и подписи
-/// поверх нижней части изображения на лёгком тёмном градиенте.
+/// Сетка публикаций профиля (sliver).
 class ProfileMomentsGrid extends StatelessWidget {
   const ProfileMomentsGrid({
     super.key,
@@ -1467,7 +1503,7 @@ class ProfileMomentTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final imageUrl = moment.imageUrl;
+    final imageUrl = moment.imageUrl?.trim() ?? '';
     final vk = Z.isVk;
     final radius = vk ? 8.0 : 16.0;
 
@@ -1492,11 +1528,12 @@ class ProfileMomentTile extends StatelessWidget {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            if (imageUrl != null)
-              Image.network(
-                imageUrl,
+            if (imageUrl.isNotEmpty)
+              CachedNetworkImage(
+                imageUrl: imageUrl,
                 fit: BoxFit.cover,
-                errorBuilder: (_, error, _) {
+                placeholder: (_, _) => const ShimmerBox(radius: 0),
+                errorWidget: (_, _, error) {
                   debugPrint(
                     'Profile moment image failed: '
                     'post=${moment.id}, error=$error',
@@ -1642,8 +1679,7 @@ String formatProfileCount(int count) {
   return '$count';
 }
 
-/// Системный шаринг профиля: имя и @handle. Используется кнопкой «Поделиться»
-/// и в своём, и в чужом профиле. При ошибке шаринга показывает снекбар.
+/// Системный шаринг профиля: имя и @handle.
 Future<void> shareProfile(
   BuildContext context, {
   required String displayName,
@@ -1656,7 +1692,10 @@ Future<void> shareProfile(
       : (rawTag.startsWith('@') ? rawTag : '@$rawTag');
 
   final subject = name.isEmpty ? 'Профиль в Setlog' : name;
-  final identity = [if (name.isNotEmpty) name, if (tag.isNotEmpty) tag].join(' · ');
+  final identity = [
+    if (name.isNotEmpty) name,
+    if (tag.isNotEmpty) tag,
+  ].join(' · ');
   final text =
       '${identity.isEmpty ? 'Профиль' : identity} — профиль в Setlog';
 
@@ -1669,11 +1708,7 @@ Future<void> shareProfile(
 }
 
 /// Лист настройки обложки профиля: загрузка фото, выбор цвета из палитры и
-/// произвольный цвет. Единый источник данных — значение сохраняется в Firestore
-/// (`users/{uid}`) и попадает и в профиль, и в нативный виджет.
-///
-/// [onUploadPhoto] — открыть выбор фото; [onColorSelected] — выбран сплошной
-/// цвет (hex `#RRGGBB`); [onReset] — вернуть фирменный вид по умолчанию.
+/// произвольный цвет.
 Future<void> showBannerSheet(
   BuildContext context, {
   required String? bannerUrl,
@@ -1722,7 +1757,7 @@ class _BannerSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final hasPhoto = bannerUrl != null && bannerUrl!.isNotEmpty;
+    final hasPhoto = bannerUrl != null && bannerUrl!.trim().isNotEmpty;
     final selected = bannerColorFromHex(bannerColor);
     final selectedHex = selected == null ? null : bannerColorToHex(selected);
 
@@ -1835,7 +1870,7 @@ class _BannerPreview extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final hasPhoto = bannerUrl != null && bannerUrl!.isNotEmpty;
+    final url = bannerUrl?.trim() ?? '';
 
     return Container(
       height: 116,
@@ -1846,11 +1881,12 @@ class _BannerPreview extends StatelessWidget {
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: Z.outline, width: 2),
       ),
-      child: hasPhoto
-          ? Image.network(
-              bannerUrl!,
+      child: url.isNotEmpty
+          ? CachedNetworkImage(
+              imageUrl: url,
               fit: BoxFit.cover,
-              errorBuilder: (_, _, _) => const SizedBox.expand(),
+              placeholder: (_, _) => const SizedBox.expand(),
+              errorWidget: (_, _, _) => const SizedBox.expand(),
             )
           : null,
     );
@@ -1953,8 +1989,7 @@ Future<Color?> _showBannerColorPicker(BuildContext context, Color initial) {
   );
 }
 
-/// Диалог произвольного цвета: живое превью, три градиентных слайдера (оттенок,
-/// насыщенность, яркость) и поле HEX.
+/// Диалог произвольного цвета: живое превью, три градиентных слайдера и поле HEX.
 class _BannerColorPickerDialog extends StatefulWidget {
   const _BannerColorPickerDialog({required this.initial});
 
