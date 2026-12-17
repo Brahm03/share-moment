@@ -11,20 +11,43 @@ class UserFirestoreService {
 
   final FirebaseFirestore _firestore;
   final Random _random = Random.secure();
-  Future<List<UserModel>>? _suggestionPoolFuture;
-  Future<List<UserModel>>? _directoryPoolFuture;
 
+  Future<List<UserModel>>? _suggestionPoolFuture;
+  DateTime? _suggestionPoolLoadedAt;
+
+  Future<List<UserModel>>? _directoryPoolFuture;
+  DateTime? _directoryPoolLoadedAt;
+
+  static const Duration _cacheTtl = Duration(minutes: 5);
   static const int _suggestionPoolSize = 120;
   static const int _directoryPoolSize = 300;
   static const String _uidAlphabet =
       'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
 
+  bool _isExpired(DateTime? loadedAt) {
+    if (loadedAt == null) return true;
+    return DateTime.now().difference(loadedAt) >= _cacheTtl;
+  }
+
+  /// Keshni majburiy tozalash (masalan, foydalanuvchi yangilanganda).
+  void clearCache() {
+    _suggestionPoolFuture = null;
+    _suggestionPoolLoadedAt = null;
+    _directoryPoolFuture = null;
+    _directoryPoolLoadedAt = null;
+  }
+
   Future<List<UserModel>> randomSuggestedUsers({
     required Set<String> excludeUids,
     int limit = 3,
   }) async {
+    if (_suggestionPoolFuture == null || _isExpired(_suggestionPoolLoadedAt)) {
+      _suggestionPoolLoadedAt = DateTime.now();
+      _suggestionPoolFuture = _loadSuggestionPool();
+    }
+
     try {
-      final pool = await (_suggestionPoolFuture ??= _loadSuggestionPool());
+      final pool = await _suggestionPoolFuture!;
       final candidates =
           pool
               .where(
@@ -36,6 +59,7 @@ class UserFirestoreService {
       return candidates.take(limit).toList(growable: false);
     } catch (_) {
       _suggestionPoolFuture = null;
+      _suggestionPoolLoadedAt = null;
       rethrow;
     }
   }
@@ -88,14 +112,26 @@ class UserFirestoreService {
   /// Ищет пользователей по имени или нику (без учёта регистра).
   ///
   /// Firestore не поддерживает полнотекстовый поиск, поэтому подтягиваем
-  /// ограниченный каталог и фильтруем его локально: совпадения по началу
-  /// (префиксу) идут первыми, затем — по числу подписчиков.
+  /// ограниченный каталог и фильтруем его локально с коротким TTL-кэшем.
   Future<List<UserModel>> searchUsers(String query, {int limit = 25}) async {
     final raw = query.trim().toLowerCase();
     final term = raw.startsWith('@') ? raw.substring(1).trim() : raw;
     if (term.isEmpty) return const <UserModel>[];
 
-    final pool = await (_directoryPoolFuture ??= _loadDirectoryPool());
+    if (_directoryPoolFuture == null || _isExpired(_directoryPoolLoadedAt)) {
+      _directoryPoolLoadedAt = DateTime.now();
+      _directoryPoolFuture = _loadDirectoryPool();
+    }
+
+    final List<UserModel> pool;
+    try {
+      pool = await _directoryPoolFuture!;
+    } catch (_) {
+      _directoryPoolFuture = null;
+      _directoryPoolLoadedAt = null;
+      rethrow;
+    }
+
     final scored = <({UserModel user, int score})>[];
     for (final user in pool) {
       if (user.uid.isEmpty) continue;

@@ -207,7 +207,7 @@ class _UserProfileViewState extends State<_UserProfileView> {
               SliverToBoxAdapter(
                 child: ProfileIdentityHeader(
                   displayName: user.displayName,
-                  handle: user.handle,
+                  email: user.email,
                   bio: user.bio,
                 ),
               ),

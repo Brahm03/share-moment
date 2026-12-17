@@ -10,7 +10,6 @@ class CloudflarePushService {
   static const String _workerUrl =
       'https://fcm-push-sender.2twindev.workers.dev';
 
-  // Cloudflare Secrets bo'limiga kiritgan API_SECRET qiymatini shu yerga yozing
   static const String _apiSecret = 'setlog_push_9f4k2m8x';
 
   final FirebaseFirestore _firestore;
@@ -29,8 +28,12 @@ class CloudflarePushService {
       final userData = userDoc.data();
       if (userData == null) return;
 
-      // Agar sozlamalarda push o'chirilgan bo'lsa yubormaymiz
-      if (userData['pushNotifications'] == false) return;
+      // Sozlamalar `settings.pushNotifications` ichida saqlanadi
+      final settings = userData['settings'];
+      final pushEnabled = settings is Map
+          ? settings['pushNotifications'] != false
+          : userData['pushNotifications'] != false;
+      if (!pushEnabled) return;
 
       final tokens = <String>{};
 

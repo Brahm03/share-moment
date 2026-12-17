@@ -2,8 +2,10 @@ import 'dart:async';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
+import 'package:share_moment/src/core/service/deezer_service.dart';
 import 'package:share_moment/src/core/widgets/z_app_icon.dart';
 import 'package:share_moment/src/features/moment/model/moment_music.dart';
 import 'package:share_moment/src/features/share_moment/presentation/widgets/music_picker_sheet.dart';
@@ -38,7 +40,11 @@ class _ProfileMusicStatusState extends State<ProfileMusicStatus> {
 
   /// URL, загруженный в плеер (чтобы не перезагружать трек на каждый тап).
   String? _loadedUrl;
+
+  /// Свежая ссылка на превью (токен Deezer живёт ~15 минут).
+  String? _activeUrl;
   bool _isPlaying = false;
+  bool _loading = false;
 
   @override
   void initState() {
@@ -49,8 +55,10 @@ class _ProfileMusicStatusState extends State<ProfileMusicStatus> {
   @override
   void didUpdateWidget(covariant ProfileMusicStatus oldWidget) {
     super.didUpdateWidget(oldWidget);
-    // При смене трека останавливаем превью и забываем загруженный URL.
-    if (oldWidget.music?.id != widget.music?.id) {
+    // При смене трека или его отрезка останавливаем превью и сбрасываем URL.
+    if (oldWidget.music?.id != widget.music?.id ||
+        oldWidget.music?.startMs != widget.music?.startMs ||
+        oldWidget.music?.endMs != widget.music?.endMs) {
       _stopPreview();
     }
   }
@@ -77,32 +85,61 @@ class _ProfileMusicStatusState extends State<ProfileMusicStatus> {
 
   void _stopPreview() {
     _loadedUrl = null;
+    _activeUrl = null;
+    _loading = false;
     _player.stop();
     if (mounted && _isPlaying) setState(() => _isPlaying = false);
   }
 
+  Future<String?> _freshPreviewUrl(MomentMusic music) async {
+    if (!mounted) return null;
+    if (music.id.trim().isNotEmpty) {
+      final fresh = await context.read<DeezerService>().freshPreviewUrl(
+        music.id,
+      );
+      if (fresh != null && fresh.isNotEmpty) return fresh;
+    }
+    return music.previewUrl;
+  }
+
   Future<void> _togglePreview() async {
     final music = widget.music;
-    final url = music?.previewUrl;
-    if (url == null || url.isEmpty) return;
+    if (music == null || !music.hasPreview || _loading) return;
+
+    if (_player.playing) {
+      await _player.pause();
+      return;
+    }
+
+    _loading = true;
     try {
-      if (_loadedUrl == url && _player.playing) {
-        await _player.pause();
-        return;
-      }
-      if (_loadedUrl != url) {
-        _loadedUrl = url;
-        await _player.setUrl(url);
-        final start = music?.trimStart;
-        final end = music?.trimEnd;
-        if (start != null || end != null) {
-          await _player.setClip(start: start, end: end);
+      for (var attempt = 0; attempt < 2; attempt++) {
+        final url = _activeUrl ?? await _freshPreviewUrl(music);
+        if (!mounted || widget.music?.id != music.id) return;
+        if (url == null || url.isEmpty) return;
+
+        try {
+          if (_loadedUrl != url) {
+            await _player.setUrl(url);
+            final start = music.trimStart;
+            final end = music.trimEnd;
+            if (start != null || end != null) {
+              await _player.setClip(start: start, end: end);
+            }
+            _loadedUrl = url;
+          }
+          _activeUrl = url;
+          await _player.play();
+          return;
+        } catch (_) {
+          // Ссылка могла устареть — пробуем запросить новую.
+          _activeUrl = null;
+          _loadedUrl = null;
         }
       }
-      await _player.play();
-    } catch (_) {
-      // Превью может быть недоступно — просто останавливаемся.
       if (mounted) setState(() => _isPlaying = false);
+    } finally {
+      _loading = false;
     }
   }
 

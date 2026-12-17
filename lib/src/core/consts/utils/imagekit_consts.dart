@@ -9,10 +9,6 @@ abstract final class ImageKitConsts {
 
   /// Приватный ключ ImageKit. Используется как Basic Auth username при загрузке
   /// и удалении файлов через REST API.
-  ///
-  /// ⚠️ Безопасность: в идеале приватный ключ не должен храниться в клиентском
-  /// приложении. Загрузку стоило бы проксировать через свой бэкенд. Пока ключ
-  /// передан напрямую — оставляем его здесь, чтобы фото шли напрямую в ImageKit.
   static const String privateKey = 'private_oirEo7hYG7PSMNR+0K0hqebLsSQ=';
 
   /// Endpoint загрузки файлов в ImageKit Media Library.
