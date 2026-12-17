@@ -1103,28 +1103,11 @@ class ProfileIdentityHeader extends StatelessWidget {
             style: Z.display(26),
           ),
           const SizedBox(height: 6),
-          Row(
-            children: [
-              Flexible(
-                child: Text(
-                  trimmedEmail.isEmpty ? 'Setlog' : trimmedEmail,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Z.text(13.5, w: FontWeight.w700, color: Z.ink2),
-                ),
-              ),
-              if (hasBio) ...[
-                const SizedBox(width: 10),
-                Flexible(
-                  child: Text(
-                    trimmedBio,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Z.text(13, w: FontWeight.w600, color: Z.ink3),
-                  ),
-                ),
-              ],
-            ],
+          Text(
+            trimmedEmail.isEmpty ? 'Setlog' : trimmedEmail,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Z.text(13.5, w: FontWeight.w700, color: Z.ink2),
           ),
           if (hasBio || onEditBio != null) ...[
             const SizedBox(height: 10),

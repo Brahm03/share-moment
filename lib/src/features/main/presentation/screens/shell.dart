@@ -346,7 +346,6 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
               onChanged: _onTabChanged,
               onCompose: _openComposer,
               onReselect: _refreshTab,
-              visible: _navVisible,
               onDarkBackground: _dockOnDark,
               showLabels: showLabels,
             ),
