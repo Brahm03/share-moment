@@ -8,6 +8,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
 import 'package:share_moment/src/core/models/user_model.dart';
 import 'package:share_moment/src/core/service/user_firestore_service.dart';
+import 'package:share_moment/src/core/utils/z_layout.dart';
 import 'package:share_moment/src/core/utils/zest_snackbar.dart';
 import 'package:share_moment/src/features/chat/model/chat_conversation.dart';
 import 'package:share_moment/src/features/chat/model/chat_message.dart';
@@ -26,6 +27,7 @@ Future<void> showSharePostSheet(BuildContext context, MomentPost post) {
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
+    constraints: ZLayout.sheetConstraints(context),
     builder: (_) => _SharePostSheet(post: post),
   );
 }

@@ -2,6 +2,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
+import 'package:share_moment/src/core/utils/z_layout.dart';
 import 'package:share_moment/src/features/chat/model/chat_conversation.dart';
 import 'package:share_moment/src/features/chat/presentation/bloc/chat_bloc.dart';
 import 'package:share_moment/src/features/chat/presentation/screens/chat_room_screen.dart';
@@ -11,12 +12,9 @@ import 'package:share_moment/src/features/chat/repository/chat_repository.dart';
 import 'package:share_moment/widgets/zest_shimmer.dart';
 import 'package:share_moment/widgets/zest_widgets.dart';
 
-/// Вкладка чата: список диалогов и вход в новый чат.
 class ChatScreen extends StatelessWidget {
   const ChatScreen({super.key, this.refreshSignal});
 
-  /// Внешний сигнал (повторный тап по вкладке «Chat»): прокрутить список
-  /// вверх и переподписаться на диалоги.
   final Listenable? refreshSignal;
 
   @override
@@ -41,6 +39,7 @@ class _ChatView extends StatefulWidget {
 
 class _ChatViewState extends State<_ChatView> {
   final ScrollController _scroll = ScrollController();
+  String? _selectedConversationId;
 
   @override
   void initState() {
@@ -68,15 +67,78 @@ class _ChatViewState extends State<_ChatView> {
   }
 
   void _openNewChat() {
-    Navigator.of(
-      context,
-    ).push(MaterialPageRoute<void>(builder: (_) => const NewChatScreen()));
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => const NewChatScreen()),
+    );
+  }
+
+  void _onTapConversation(
+    BuildContext context,
+    ChatConversation conversation,
+    bool isSplitView,
+  ) {
+    Z.hapticTap();
+    if (isSplitView) {
+      setState(() => _selectedConversationId = conversation.id);
+    } else {
+      ChatRoomScreen.open(context, conversation);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final myUid = FirebaseAuth.instance.currentUser?.uid ?? '';
+    // Двухпанельный режим: планшет или двухэкранное устройство с петлёй.
+    final isSplitView = ZLayout.isWide(context);
 
+    return BlocBuilder<ChatBloc, ChatState>(
+      builder: (context, state) {
+        ChatConversation? activeConversation;
+        if (_selectedConversationId != null) {
+          for (final item in state.conversations) {
+            if (item.id == _selectedConversationId) {
+              activeConversation = item;
+              break;
+            }
+          }
+        }
+
+        final listPane = _buildListPane(
+          context: context,
+          state: state,
+          myUid: myUid,
+          isSplitView: isSplitView,
+          selectedId: activeConversation?.id,
+        );
+
+        // На телефоне — обычная push-навигация на экран переписки.
+        if (!isSplitView) return listPane;
+
+        // Мастер-детейл: слева список, справа открытая переписка.
+        return ZTwoPane(
+          tabletStartWidth: 360,
+          startPane: listPane,
+          endPane: activeConversation == null
+              ? _SplitEmptyRoom(onNewChat: _openNewChat)
+              : KeyedSubtree(
+                  key: ValueKey(activeConversation.id),
+                  child: ChatRoomScreen(
+                    conversation: activeConversation,
+                    embedded: true,
+                  ),
+                ),
+        );
+      },
+    );
+  }
+
+  Widget _buildListPane({
+    required BuildContext context,
+    required ChatState state,
+    required String myUid,
+    required bool isSplitView,
+    required String? selectedId,
+  }) {
     return ZPage(
       controller: _scroll,
       children: [
@@ -87,81 +149,111 @@ class _ChatViewState extends State<_ChatView> {
             ZIconButton(icon: Icons.edit_outlined, onTap: _openNewChat),
           ],
         ),
-        BlocBuilder<ChatBloc, ChatState>(
-          builder: (context, state) {
-            if (state.conversations.isEmpty) {
-              if (state.status == ChatStatus.loading ||
-                  state.status == ChatStatus.initial) {
-                return const ZCardListSkeleton(rows: 5);
-              }
-              if (state.status == ChatStatus.failure) {
-                return Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
-                  child: ZBlock(
-                    radius: 22,
-                    padding: const EdgeInsets.all(16),
-                    onTap: () =>
-                        context.read<ChatBloc>().add(const ChatStarted()),
-                    child: Row(
-                      children: [
-                        Icon(Icons.refresh_rounded, color: Z.primary),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            state.errorMessage ??
-                                'Could not load chats. Tap to retry.',
-                            style: Z.text(13, w: FontWeight.w600, color: Z.ink2),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                );
-              }
-              return _ChatEmptyState(onStart: _openNewChat);
-            }
-
-            return Padding(
-              padding: EdgeInsets.fromLTRB(
-                Z.isVk ? 10 : 16,
-                4,
-                Z.isVk ? 10 : 16,
-                16,
-              ),
+        if (state.conversations.isEmpty) ...[
+          if (state.status == ChatStatus.loading ||
+              state.status == ChatStatus.initial)
+            const ZCardListSkeleton(rows: 5)
+          else if (state.status == ChatStatus.failure)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
               child: ZBlock(
-                radius: Z.isVk ? 18 : 28,
-                lip: Z.isVk ? 0 : 4,
-                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-                child: Column(
+                radius: 22,
+                padding: const EdgeInsets.all(16),
+                onTap: () => context.read<ChatBloc>().add(const ChatStarted()),
+                child: Row(
                   children: [
-                    for (int i = 0; i < state.conversations.length; i++) ...[
-                      if (i > 0)
-                        Padding(
-                          padding: EdgeInsets.only(
-                            left: Z.isVk ? 74 : 14,
-                            right: 14,
-                          ),
-                          child: const ZDash(),
-                        ),
-                      _ConversationTile(
-                        conversation: state.conversations[i],
-                        myUid: myUid,
-                        onTap: () {
-                          Z.hapticTap();
-                          ChatRoomScreen.open(
-                            context,
-                            state.conversations[i],
-                          );
-                        },
+                    Icon(Icons.refresh_rounded, color: Z.primary),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        state.errorMessage ??
+                            'Could not load chats. Tap to retry.',
+                        style: Z.text(13, w: FontWeight.w600, color: Z.ink2),
                       ),
-                    ],
+                    ),
                   ],
                 ),
               ),
-            );
-          },
-        ),
+            )
+          else
+            _ChatEmptyState(onStart: _openNewChat),
+        ] else
+          Padding(
+            padding: EdgeInsets.fromLTRB(
+              Z.isVk ? 10 : 16,
+              4,
+              Z.isVk ? 10 : 16,
+              16,
+            ),
+            child: ZBlock(
+              radius: Z.isVk ? 18 : 28,
+              lip: Z.isVk ? 0 : 4,
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+              child: Column(
+                children: [
+                  for (int i = 0; i < state.conversations.length; i++) ...[
+                    if (i > 0)
+                      Padding(
+                        padding: EdgeInsets.only(
+                          left: Z.isVk ? 74 : 14,
+                          right: 14,
+                        ),
+                        child: const ZDash(),
+                      ),
+                    _ConversationTile(
+                      conversation: state.conversations[i],
+                      myUid: myUid,
+                      selected:
+                          isSplitView && selectedId == state.conversations[i].id,
+                      onTap: () => _onTapConversation(
+                        context,
+                        state.conversations[i],
+                        isSplitView,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
       ],
+    );
+  }
+}
+
+class _SplitEmptyRoom extends StatelessWidget {
+  const _SplitEmptyRoom({required this.onNewChat});
+
+  final VoidCallback onNewChat;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const ZIconTile(icon: Icons.forum_outlined, size: 56),
+            const SizedBox(height: 16),
+            Text('Select a chat', style: Z.display(22)),
+            const SizedBox(height: 6),
+            Text(
+              'Chap tarafdan suhbatni tanlang yoki yangi xabar boshlang.',
+              textAlign: TextAlign.center,
+              style: Z.text(13, w: FontWeight.w600, color: Z.ink2, height: 1.4),
+            ),
+            const SizedBox(height: 18),
+            ZButton(
+              label: 'New message',
+              icon: Icons.edit_outlined,
+              block: false,
+              small: true,
+              onTap: onNewChat,
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -171,11 +263,13 @@ class _ConversationTile extends StatelessWidget {
     required this.conversation,
     required this.myUid,
     required this.onTap,
+    this.selected = false,
   });
 
   final ChatConversation conversation;
   final String myUid;
   final VoidCallback onTap;
+  final bool selected;
 
   @override
   Widget build(BuildContext context) {
@@ -195,7 +289,11 @@ class _ConversationTile extends StatelessWidget {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
-      child: Padding(
+      child: Container(
+        decoration: BoxDecoration(
+          color: selected ? Z.primarySoft.withValues(alpha: 0.65) : null,
+          borderRadius: BorderRadius.circular(14),
+        ),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
         child: Row(
           children: [

@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
 import 'package:share_moment/src/core/service/lyrics_service.dart';
+import 'package:share_moment/src/core/utils/z_layout.dart';
 import 'package:share_moment/src/features/moment/model/moment_music.dart';
 
 /// Открывает экран с текстом песни в стиле Spotify.
@@ -23,6 +24,7 @@ Future<void> showMusicLyrics(
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
     barrierColor: Colors.black.withValues(alpha: 0.5),
+    constraints: ZLayout.sheetConstraints(context),
     builder: (_) => MusicLyricsSheet(music: music, player: player),
   );
 }

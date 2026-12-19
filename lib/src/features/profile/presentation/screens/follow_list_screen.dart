@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
 import 'package:share_moment/src/core/models/user_model.dart';
+import 'package:share_moment/src/core/utils/z_layout.dart';
 import 'package:share_moment/src/core/utils/zest_snackbar.dart';
 import 'package:share_moment/src/features/profile/presentation/bloc/follow_list_bloc.dart';
 import 'package:share_moment/src/features/profile/presentation/screens/user_profile_screen.dart';
@@ -62,9 +63,11 @@ class _FollowListScreenState extends State<FollowListScreen> {
       backgroundColor: Z.canvas,
       // В скине VK системная зона сверху не резервируется — ZHeader сам
       // добавляет отступ под статус-бар.
-      body: ZSafeArea(
-        bottom: false,
-        child: Column(
+      body: ZLayout.singlePane(
+        context,
+        ZSafeArea(
+          bottom: false,
+          child: Column(
           children: [
             ZHeader(title: widget.title, showBack: true),
             Padding(
@@ -107,6 +110,7 @@ class _FollowListScreenState extends State<FollowListScreen> {
               ),
             ),
           ],
+          ),
         ),
       ),
     );

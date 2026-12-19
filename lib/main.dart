@@ -1,11 +1,11 @@
 import 'dart:async';
 
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:share_moment/firebase_options.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
 import 'package:share_moment/src/core/service/auth_service.dart';
@@ -17,13 +17,17 @@ import 'package:share_moment/src/core/utils/ad_service.dart';
 import 'package:share_moment/src/core/utils/display_insets.dart';
 import 'package:share_moment/src/core/utils/zest_snackbar.dart';
 import 'package:share_moment/src/features/auth/presentation/bloc/auth_bloc.dart';
-import 'package:share_moment/src/features/auth/presentation/screens/auth_gate.dart';
+import 'package:share_moment/src/features/auth/presentation/screens/splash_screen.dart';
 import 'package:share_moment/src/features/auth/repository/auth_repository.dart';
 import 'package:share_moment/src/features/chat/presentation/screens/chat_room_screen.dart';
 import 'package:share_moment/src/features/chat/repository/chat_repository.dart';
+import 'package:share_moment/src/features/moment/model/moment_post.dart';
 import 'package:share_moment/src/features/moment/repository/moment_repository.dart';
+import 'package:share_moment/src/features/moment_view/presentation/screens/moment_post_detail_screen.dart';
+import 'package:share_moment/src/features/notification/presentation/screens/notifications_screen.dart';
 import 'package:share_moment/src/features/notification/repository/notification_repository.dart';
 import 'package:share_moment/src/features/profile/presentation/bloc/profile_bloc.dart';
+import 'package:share_moment/src/features/profile/presentation/screens/user_profile_screen.dart';
 import 'package:share_moment/src/features/profile/repository/follow_repository.dart';
 import 'package:share_moment/src/features/profile/repository/profile_repository.dart';
 import 'package:share_moment/src/features/settings/presentation/bloc/settings_bloc.dart';
@@ -34,28 +38,26 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
   FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
+
   final pushNotificationService = PushNotificationService();
-  await pushNotificationService.init();
-  // Прогреваем Google Mobile Ads SDK заранее, чтобы к моменту показа рекламы
-  // в рилсах баннер успел инициализироваться. На неподдерживаемых платформах
-  // вызов безопасно завершается без рекламы.
-  unawaited(AdService.ensureInitialized());
+  try {
+    await pushNotificationService.init();
+  } catch (error) {
+    debugPrint('Push initialization failed: $error');
+  }
+
   runApp(MainApp(pushNotificationService: pushNotificationService));
+
   WidgetsBinding.instance.addPostFrameCallback((_) {
     if (!kIsWeb) {
       unawaited(
-        MobileAds.instance.initialize().then<void>((_) {}).catchError((
+        AdService.ensureInitialized().then<void>((_) {}).catchError((
           Object error,
         ) {
           debugPrint('Mobile Ads initialization failed: $error');
         }),
       );
     }
-    unawaited(
-      pushNotificationService.init().catchError((Object error) {
-        debugPrint('Push initialization failed: $error');
-      }),
-    );
   });
 }
 
@@ -76,13 +78,51 @@ class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    widget.pushNotificationService.onOpenChat = (conversation) {
+    final push = widget.pushNotificationService;
+    push.onOpenChat = (conversation) {
       _navigatorKey.currentState?.push(
         MaterialPageRoute<void>(
           builder: (_) => ChatRoomScreen(conversation: conversation),
         ),
       );
     };
+    push.onOpenPost = (postId) {
+      unawaited(_openPostById(postId));
+    };
+    push.onOpenProfile = (uid) {
+      if (uid.trim().isEmpty) return;
+      _navigatorKey.currentState?.push(
+        MaterialPageRoute<void>(
+          builder: (_) => UserProfileScreen(targetUid: uid.trim()),
+        ),
+      );
+    };
+    push.onOpenNotifications = () {
+      _navigatorKey.currentState?.push(
+        MaterialPageRoute<void>(
+          builder: (_) => const NotificationsScreen(),
+        ),
+      );
+    };
+  }
+
+  Future<void> _openPostById(String postId) async {
+    final id = postId.trim();
+    if (id.isEmpty) return;
+    try {
+      final doc = await FirebaseFirestore.instance
+          .collection('overall')
+          .doc(id)
+          .get();
+      final data = doc.data();
+      if (!mounted || !doc.exists || data == null) return;
+      final post = MomentPost.fromMap(id: doc.id, map: data);
+      _navigatorKey.currentState?.push(
+        MaterialPageRoute<void>(
+          builder: (_) => MomentPostDetailScreen(posts: [post]),
+        ),
+      );
+    } catch (_) {}
   }
 
   @override
@@ -94,7 +134,11 @@ class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    widget.pushNotificationService.onOpenChat = null;
+    final push = widget.pushNotificationService;
+    push.onOpenChat = null;
+    push.onOpenPost = null;
+    push.onOpenProfile = null;
+    push.onOpenNotifications = null;
     super.dispose();
   }
 
@@ -203,6 +247,9 @@ class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
                   context.read<SettingsBloc>().add(
                     SettingsStarted(user: state.user),
                   );
+                  _navigatorKey.currentState?.popUntil(
+                    (route) => route.isFirst,
+                  );
                 } else if (state is AuthLoading) {
                   pushNotificationService.unbindUser();
                   unawaited(
@@ -251,24 +298,14 @@ class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
                   themeAnimationDuration: const Duration(milliseconds: 260),
                   themeAnimationCurve: Curves.easeOutCubic,
                   builder: (context, child) {
-                    final content = child ?? const SizedBox.shrink();
-                    final hinge = ZDisplayInsets.hingeOf(context);
                     return AnimatedContainer(
                       duration: const Duration(milliseconds: 260),
                       curve: Curves.easeOutCubic,
                       decoration: BoxDecoration(gradient: Z.ambientGradient),
-                      child: hinge == EdgeInsets.zero
-                          ? content
-                          : Padding(
-                              padding: hinge,
-                              child: MediaQuery(
-                                data: _hingeMediaQuery(context, hinge),
-                                child: content,
-                              ),
-                            ),
+                      child: child ?? const SizedBox.shrink(),
                     );
                   },
-                  home: const AuthGate(),
+                  home: const SplashScreen(),
                 ),
               );
             },
