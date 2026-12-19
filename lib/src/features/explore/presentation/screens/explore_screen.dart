@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
 import 'package:share_moment/src/core/utils/formate_time.dart';
+import 'package:share_moment/src/core/utils/z_layout.dart';
 import 'package:share_moment/src/features/moment/model/moment_music.dart';
 import 'package:share_moment/src/features/moment/model/moment_post.dart';
 import 'package:share_moment/src/features/moment/presentation/widgets/post_actions_bar.dart';
@@ -138,35 +139,83 @@ class _ExploreScreenState extends State<ExploreScreen> {
     );
   }
 
+  void _openPoolPost(MomentPost post) {
+    final int i = _pool.indexOf(post);
+    _openMoment(i < 0 ? 0 : i);
+  }
+
+  /// Число колонок на планшете без петли: 1 — телефон, 2 — планшет, 3 — большой.
+  int _columnsFor(BuildContext context) {
+    final double w = ZLayout.widthOf(context);
+    if (w >= 1080) return 3;
+    if (w >= 680) return 2;
+    return 1;
+  }
+
+  Widget _header() => ZHeader(
+    title: 'Explore',
+    large: true,
+    actions: [
+      ZIconButton(
+        icon: Icons.notifications_none,
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => const NotificationsScreen()),
+        ),
+      ),
+    ],
+  );
+
+  Widget _search() => ZSearch(
+    hint: 'Поиск: описание, автор, #хештег или музыка',
+    onTap: () => FeedSearchScreen.open(context),
+  );
+
   @override
   Widget build(BuildContext context) {
+    // Двухэкранный режим: карточки делятся по панелям ровно по физической
+    // петле — ни одна карточка не пересекает сгиб.
+    if (ZLayout.hasHinge(context)) {
+      final left = <MomentPost>[
+        for (var i = 0; i < _pool.length; i += 2) _pool[i],
+      ];
+      final right = <MomentPost>[
+        for (var i = 1; i < _pool.length; i += 2) _pool[i],
+      ];
+      return ZTwoPane(
+        tabletStartWidth: 420,
+        startPane: ZAdaptiveHeaderPage(
+          controller: _scroll,
+          physics: const AlwaysScrollableScrollPhysics(),
+          header: _header(),
+          children: [
+            _search(),
+            const SizedBox(height: 4),
+            ..._cards(left, columns: 1),
+          ],
+        ),
+        endPane: ZSafeArea(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(0, 16, 0, 24),
+            children: _cards(right, columns: 1),
+          ),
+        ),
+      );
+    }
+
+    final int columns = _columnsFor(context);
     return ZAdaptiveHeaderPage(
       controller: _scroll,
       physics: const AlwaysScrollableScrollPhysics(),
-      header: ZHeader(
-        title: 'Explore',
-        large: true,
-        actions: [
-          ZIconButton(
-            icon: Icons.notifications_none,
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const NotificationsScreen()),
-            ),
-          ),
-        ],
-      ),
+      header: _header(),
       children: [
-        ZSearch(
-          hint: 'Поиск: описание, автор, #хештег или музыка',
-          onTap: () => FeedSearchScreen.open(context),
-        ),
+        _search(),
         const SizedBox(height: 4),
-        ..._buildBody(),
+        ..._buildBody(columns),
       ],
     );
   }
 
-  List<Widget> _buildBody() {
+  List<Widget> _buildBody(int columns) {
     if (_loading && _pool.isEmpty) {
       return const [_SkeletonCard(), _SkeletonCard(), _SkeletonCard()];
     }
@@ -209,17 +258,65 @@ class _ExploreScreenState extends State<ExploreScreen> {
         ),
       ];
     }
-    return [
-      for (var i = 0; i < _pool.length; i++)
+    return _cards(_pool, columns: columns);
+  }
+
+  /// Карточки моментов: при [columns] == 1 — вертикальный список (телефон),
+  /// иначе многоколоночная сетка на планшете/большом экране.
+  List<Widget> _cards(List<MomentPost> posts, {required int columns}) {
+    if (columns <= 1) {
+      return [
+        for (var i = 0; i < posts.length; i++)
+          Padding(
+            padding: EdgeInsets.only(bottom: Z.isVk ? 8 : 10),
+            child: _Reveal(
+              key: ValueKey('$_order-${posts[i].id}'),
+              index: i,
+              child: _ExploreCard(
+                post: posts[i],
+                onTap: () => _openPoolPost(posts[i]),
+              ),
+            ),
+          ),
+      ];
+    }
+
+    final rows = <Widget>[];
+    for (var start = 0; start < posts.length; start += columns) {
+      final cells = <Widget>[];
+      for (var c = 0; c < columns; c++) {
+        final index = start + c;
+        cells.add(
+          index < posts.length
+              ? Expanded(
+                  child: _Reveal(
+                    key: ValueKey('$_order-${posts[index].id}'),
+                    index: index,
+                    child: _ExploreCard(
+                      post: posts[index],
+                      onTap: () => _openPoolPost(posts[index]),
+                    ),
+                  ),
+                )
+              : const Expanded(child: SizedBox.shrink()),
+        );
+      }
+      rows.add(
         Padding(
           padding: EdgeInsets.only(bottom: Z.isVk ? 8 : 10),
-          child: _Reveal(
-            key: ValueKey('$_order-${_pool[i].id}'),
-            index: i,
-            child: _ExploreCard(post: _pool[i], onTap: () => _openMoment(i)),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (var c = 0; c < cells.length; c++) ...[
+                if (c > 0) const SizedBox(width: 10),
+                cells[c],
+              ],
+            ],
           ),
         ),
-    ];
+      );
+    }
+    return rows;
   }
 }
 

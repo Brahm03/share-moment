@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
+import 'package:share_moment/src/core/utils/z_layout.dart';
 import 'package:share_moment/src/core/utils/zest_snackbar.dart';
 import 'package:share_moment/src/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:share_moment/src/features/auth/presentation/screens/sign_up_screen.dart';
@@ -63,87 +64,116 @@ class _SignInScreenState extends State<SignInScreen> {
       builder: (context, state) {
         final isLoading = state is AuthLoading;
 
+        const Widget header = AuthHeader(
+          title: 'Welcome back',
+          subtitle: 'Sign in to continue sharing moments with friends',
+        );
+
+        final List<Widget> formChildren = <Widget>[
+          SocialAuthSection(
+            onGoogleTap: isLoading
+                ? null
+                : () => context
+                    .read<AuthBloc>()
+                    .add(const AuthSignInWithGoogleRequested()),
+            onFacebookTap: isLoading
+                ? null
+                : () => context
+                    .read<AuthBloc>()
+                    .add(const AuthSignInWithFacebookRequested()),
+          ),
+          const SizedBox(height: 18),
+          const AuthDivider(),
+          const SizedBox(height: 18),
+          ZField(
+            label: 'Email address',
+            hint: 'name@example.com',
+            icon: Icons.mail_outline,
+            controller: _emailController,
+            keyboardType: TextInputType.emailAddress,
+            textInputAction: TextInputAction.next,
+            errorText: _emailError,
+          ),
+          const SizedBox(height: 14),
+          ZField(
+            label: 'Password',
+            hint: '••••••••',
+            icon: Icons.lock_outline,
+            trailing: _obscurePassword
+                ? Icons.visibility_outlined
+                : Icons.visibility_off_outlined,
+            onTrailingTap: () =>
+                setState(() => _obscurePassword = !_obscurePassword),
+            obscure: _obscurePassword,
+            controller: _passwordController,
+            textInputAction: TextInputAction.done,
+            errorText: _passwordError,
+          ),
+          const SizedBox(height: 18),
+          ZButton(
+            label: 'Sign in',
+            trailingIcon: Icons.arrow_forward,
+            tone: ZTone.primary,
+            onTap: isLoading ? null : _submit,
+          ),
+          const SizedBox(height: 18),
+          GestureDetector(
+            onTap: isLoading
+                ? null
+                : () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => const SignUpScreen(),
+                      ),
+                    );
+                  },
+            child: Center(
+              child: Text(
+                "Don't have an account? Sign up",
+                style: Z.text(12.5, w: FontWeight.w700, color: Z.ink2),
+              ),
+            ),
+          ),
+        ];
+
+        // Двухэкранный режим: бренд-шапка слева, форма — справа, чтобы ни один
+        // элемент не пересекал физический шов. Планшет без петли — форма в
+        // аккуратной центрированной колонке. Телефон — раскладка без изменений.
+        final Widget content;
+        if (ZLayout.hasHinge(context)) {
+          content = ZTwoPane(
+            tabletStartWidth: 360,
+            startPane: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: header,
+              ),
+            ),
+            endPane: ListView(
+              padding: const EdgeInsets.fromLTRB(22, 12, 22, 28),
+              children: formChildren,
+            ),
+          );
+        } else {
+          content = ZLayout.centeredConstrained(
+            context,
+            ListView(
+              padding: const EdgeInsets.fromLTRB(22, 0, 22, 28),
+              children: <Widget>[
+                header,
+                const SizedBox(height: 18),
+                ...formChildren,
+              ],
+            ),
+            460,
+          );
+        }
+
         return Scaffold(
           backgroundColor: Z.canvas,
           body: Stack(
             children: [
-              SafeArea(
-                child: ListView(
-                  padding: const EdgeInsets.fromLTRB(22, 0, 22, 28),
-                  children: [
-                    const AuthHeader(
-                      title: 'Welcome back',
-                      subtitle:
-                          'Sign in to continue sharing moments with friends',
-                    ),
-                    const SizedBox(height: 18),
-                    SocialAuthSection(
-                      onGoogleTap: isLoading
-                          ? null
-                          : () => context
-                              .read<AuthBloc>()
-                              .add(const AuthSignInWithGoogleRequested()),
-                      onFacebookTap: isLoading
-                          ? null
-                          : () => context
-                              .read<AuthBloc>()
-                              .add(const AuthSignInWithFacebookRequested()),
-                    ),
-                    const SizedBox(height: 18),
-                    const AuthDivider(),
-                    const SizedBox(height: 18),
-                    ZField(
-                      label: 'Email address',
-                      hint: 'name@example.com',
-                      icon: Icons.mail_outline,
-                      controller: _emailController,
-                      keyboardType: TextInputType.emailAddress,
-                      textInputAction: TextInputAction.next,
-                      errorText: _emailError,
-                    ),
-                    const SizedBox(height: 14),
-                    ZField(
-                      label: 'Password',
-                      hint: '••••••••',
-                      icon: Icons.lock_outline,
-                      trailing: _obscurePassword
-                          ? Icons.visibility_outlined
-                          : Icons.visibility_off_outlined,
-                      onTrailingTap: () =>
-                          setState(() => _obscurePassword = !_obscurePassword),
-                      obscure: _obscurePassword,
-                      controller: _passwordController,
-                      textInputAction: TextInputAction.done,
-                      errorText: _passwordError,
-                    ),
-                    const SizedBox(height: 18),
-                    ZButton(
-                      label: 'Sign in',
-                      trailingIcon: Icons.arrow_forward,
-                      tone: ZTone.primary,
-                      onTap: isLoading ? null : _submit,
-                    ),
-                    const SizedBox(height: 18),
-                    GestureDetector(
-                      onTap: isLoading
-                          ? null
-                          : () {
-                              Navigator.of(context).push(
-                                MaterialPageRoute(
-                                  builder: (_) => const SignUpScreen(),
-                                ),
-                              );
-                            },
-                      child: Center(
-                        child: Text(
-                          "Don't have an account? Sign up",
-                          style: Z.text(12.5, w: FontWeight.w700, color: Z.ink2),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+              SafeArea(child: content),
               if (isLoading)
                 Container(
                   color: Colors.black26,

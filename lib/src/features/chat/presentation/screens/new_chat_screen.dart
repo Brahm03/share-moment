@@ -6,6 +6,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
 import 'package:share_moment/src/core/models/user_model.dart';
 import 'package:share_moment/src/core/service/user_firestore_service.dart';
+import 'package:share_moment/src/core/utils/z_layout.dart';
 import 'package:share_moment/src/features/chat/model/chat_conversation.dart';
 import 'package:share_moment/src/features/chat/presentation/screens/chat_room_screen.dart';
 import 'package:share_moment/src/features/chat/presentation/widgets/chat_widgets.dart';
@@ -94,8 +95,10 @@ class _NewChatScreenState extends State<NewChatScreen> {
       backgroundColor: Z.canvas,
       // В скине VK системная зона сверху не резервируется — ZHeader сам
       // добавляет отступ под статус-бар.
-      body: ZSafeArea(
-        child: Column(
+      body: ZLayout.singlePane(
+        context,
+        ZSafeArea(
+          child: Column(
           children: [
             const ZHeader(title: 'New message', showBack: true),
             ZSearch(
@@ -173,6 +176,7 @@ class _NewChatScreenState extends State<NewChatScreen> {
               ),
             ),
           ],
+          ),
         ),
       ),
     );

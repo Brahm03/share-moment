@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
 import 'package:share_moment/src/core/service/user_firestore_service.dart';
 import 'package:share_moment/src/core/utils/zest_snackbar.dart';
+import 'package:share_moment/src/core/utils/z_layout.dart';
 import 'package:share_moment/src/features/moment/model/moment_post.dart';
 import 'package:share_moment/src/features/moment/repository/moment_repository.dart';
 import 'package:share_moment/src/features/moment_view/presentation/screens/moment_post_detail_screen.dart';
@@ -171,118 +172,146 @@ class _UserProfileViewState extends State<_UserProfileView> {
           }
 
           final dockInset = ZDockInset.of(context);
-
-          return CustomScrollView(
-            controller: _scroll,
-            physics: const AlwaysScrollableScrollPhysics(
-              parent: BouncingScrollPhysics(),
-            ),
-            slivers: [
-              ProfileSliverAppBar(
-                displayName: user.displayName,
-                bannerUrl: user.bannerUrl,
-                bannerColor: user.bannerColor,
-                photoUrl: user.photoUrl,
-                collapsed: _collapsed,
-                collapseProgress: _collapseProgress,
-                leading: Center(
-                  child: ProfileAppBarBadge(
-                    icon: Icons.arrow_back_rounded,
-                    tooltip: 'Назад',
-                    onTap: () => Navigator.of(context).maybePop(),
-                  ),
-                ),
-                actions: [
-                  ProfileAppBarBadge(
-                    icon: Icons.ios_share_rounded,
-                    tooltip: 'Поделиться',
-                    onTap: () => shareProfile(
-                      context,
-                      displayName: user.displayName,
-                      handle: user.handle,
-                    ),
-                  ),
-                ],
-              ),
-              SliverToBoxAdapter(
-                child: ProfileIdentityHeader(
-                  displayName: user.displayName,
-                  email: user.email,
-                  bio: user.bio,
-                ),
-              ),
-              // Трек-статус профиля — только для чтения (чужой профиль).
-              SliverToBoxAdapter(
-                child: ProfileMusicStatus(
-                  music: user.statusMusic,
-                  editable: false,
-                ),
-              ),
-              if (!state.isOwnProfile)
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: EdgeInsets.fromLTRB(
-                      Z.isVk ? 16 : 20,
-                      14,
-                      Z.isVk ? 16 : 20,
-                      0,
-                    ),
-                    child: Opacity(
-                      opacity: state.isFollowActionLoading ? 0.7 : 1,
-                      child: ZButton(
-                        label: state.isFollowing ? 'Following' : 'Follow',
-                        icon: state.isFollowing
-                            ? Icons.check_rounded
-                            : Icons.person_add_alt_1_outlined,
-                        tone: state.isFollowing ? ZTone.plain : ZTone.primary,
-                        onTap: state.isFollowActionLoading
-                            ? null
-                            : () => context.read<UserProfileBloc>().add(
-                                const UserProfileFollowToggled(),
-                              ),
-                      ),
-                    ),
-                  ),
-                ),
-              SliverToBoxAdapter(
-                child: ProfileStatsRow(
-                  uploads: '${state.displayUploadsCount}',
-                  followers: formatProfileCount(state.displayFollowersCount),
-                  following: formatProfileCount(state.displayFollowingCount),
-                  onFollowersTap: () => FollowListScreen.open(
-                    context,
-                    targetUid: user.uid,
-                    title: user.displayName,
-                    initialType: FollowListType.followers,
-                  ),
-                  onFollowingTap: () => FollowListScreen.open(
-                    context,
-                    targetUid: user.uid,
-                    title: user.displayName,
-                    initialType: FollowListType.following,
-                  ),
-                ),
-              ),
-              SliverToBoxAdapter(
-                child: ProfileAnalyticsCard(
-                  authorUid: user.uid,
-                  momentsLabel: '${state.displayUploadsCount}',
-                  totalViewsInitial: formatProfileCount(user.totalViews),
-                ),
-              ),
-              SliverToBoxAdapter(
-                child: ProfileMomentsHeader(count: state.moments.length),
-              ),
-              if (state.moments.isEmpty)
-                const SliverToBoxAdapter(child: ProfileEmptyMoments())
-              else
-                ProfileMomentsGrid(
-                  moments: state.moments,
-                  onOpen: (index) => _openMoment(state.moments[index].post),
-                ),
-              SliverToBoxAdapter(child: SizedBox(height: 28 + dockInset)),
-            ],
+          const physics = AlwaysScrollableScrollPhysics(
+            parent: BouncingScrollPhysics(),
           );
+
+          final headerSlivers = <Widget>[
+            ProfileSliverAppBar(
+              displayName: user.displayName,
+              bannerUrl: user.bannerUrl,
+              bannerColor: user.bannerColor,
+              photoUrl: user.photoUrl,
+              collapsed: _collapsed,
+              collapseProgress: _collapseProgress,
+              leading: Center(
+                child: ProfileAppBarBadge(
+                  icon: Icons.arrow_back_rounded,
+                  tooltip: 'Назад',
+                  onTap: () => Navigator.of(context).maybePop(),
+                ),
+              ),
+              actions: [
+                ProfileAppBarBadge(
+                  icon: Icons.ios_share_rounded,
+                  tooltip: 'Поделиться',
+                  onTap: () => shareProfile(
+                    context,
+                    displayName: user.displayName,
+                    handle: user.handle,
+                  ),
+                ),
+              ],
+            ),
+            SliverToBoxAdapter(
+              child: ProfileIdentityHeader(
+                displayName: user.displayName,
+                email: user.email,
+                bio: user.bio,
+              ),
+            ),
+            // Трек-статус профиля — только для чтения (чужой профиль).
+            SliverToBoxAdapter(
+              child: ProfileMusicStatus(music: user.statusMusic, editable: false),
+            ),
+            if (!state.isOwnProfile)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    Z.isVk ? 16 : 20,
+                    14,
+                    Z.isVk ? 16 : 20,
+                    0,
+                  ),
+                  child: Opacity(
+                    opacity: state.isFollowActionLoading ? 0.7 : 1,
+                    child: ZButton(
+                      label: state.isFollowing ? 'Following' : 'Follow',
+                      icon: state.isFollowing
+                          ? Icons.check_rounded
+                          : Icons.person_add_alt_1_outlined,
+                      tone: state.isFollowing ? ZTone.plain : ZTone.primary,
+                      onTap: state.isFollowActionLoading
+                          ? null
+                          : () => context.read<UserProfileBloc>().add(
+                              const UserProfileFollowToggled(),
+                            ),
+                    ),
+                  ),
+                ),
+              ),
+            SliverToBoxAdapter(
+              child: ProfileStatsRow(
+                uploads: '${state.displayUploadsCount}',
+                followers: formatProfileCount(state.displayFollowersCount),
+                following: formatProfileCount(state.displayFollowingCount),
+                onFollowersTap: () => FollowListScreen.open(
+                  context,
+                  targetUid: user.uid,
+                  title: user.displayName,
+                  initialType: FollowListType.followers,
+                ),
+                onFollowingTap: () => FollowListScreen.open(
+                  context,
+                  targetUid: user.uid,
+                  title: user.displayName,
+                  initialType: FollowListType.following,
+                ),
+              ),
+            ),
+            SliverToBoxAdapter(
+              child: ProfileAnalyticsCard(
+                authorUid: user.uid,
+                momentsLabel: '${state.displayUploadsCount}',
+                totalViewsInitial: formatProfileCount(user.totalViews),
+              ),
+            ),
+          ];
+
+          final bodySlivers = <Widget>[
+            SliverToBoxAdapter(
+              child: ProfileMomentsHeader(count: state.moments.length),
+            ),
+            if (state.moments.isEmpty)
+              const SliverToBoxAdapter(child: ProfileEmptyMoments())
+            else
+              ProfileMomentsGrid(
+                moments: state.moments,
+                onOpen: (index) => _openMoment(state.moments[index].post),
+              ),
+            SliverToBoxAdapter(child: SizedBox(height: 28 + dockInset)),
+          ];
+
+          // Дуальный экран: профиль слева, моменты справа — ничего не пересекает
+          // физический шарнир.
+          if (ZLayout.hasHinge(context)) {
+            return ZTwoPane(
+              tabletStartWidth: 420,
+              startPane: CustomScrollView(
+                controller: _scroll,
+                physics: physics,
+                slivers: headerSlivers,
+              ),
+              endPane: CustomScrollView(physics: physics, slivers: bodySlivers),
+            );
+          }
+
+          final scrollView = CustomScrollView(
+            controller: _scroll,
+            physics: physics,
+            slivers: [...headerSlivers, ...bodySlivers],
+          );
+
+          if (ZLayout.isTablet(context)) {
+            return Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 860),
+                child: scrollView,
+              ),
+            );
+          }
+
+          return scrollView;
         },
       ),
     );
