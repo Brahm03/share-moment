@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
+import 'package:share_moment/src/core/localization/app_localizations.dart';
+import 'package:share_moment/src/core/localization/language_picker.dart';
 import 'package:share_moment/src/core/utils/zest_snackbar.dart';
 import 'package:share_moment/src/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:share_moment/src/features/auth/presentation/widget/auth_divider.dart';
@@ -16,18 +18,21 @@ class SignUpScreen extends StatefulWidget {
 }
 
 class _SignUpScreenState extends State<SignUpScreen> {
+  final _usernameController = TextEditingController();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
 
   bool _obscurePassword = true;
   bool _obscureConfirm = true;
+  String? _usernameError;
   String? _emailError;
   String? _passwordError;
   String? _confirmError;
 
   @override
   void dispose() {
+    _usernameController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
     _confirmPasswordController.dispose();
@@ -35,24 +40,39 @@ class _SignUpScreenState extends State<SignUpScreen> {
   }
 
   void _submit() {
+    final username = _usernameController.text
+        .trim()
+        .toLowerCase()
+        .replaceAll(RegExp(r'^@+'), '');
     final email = _emailController.text.trim();
     final password = _passwordController.text;
     final confirm = _confirmPasswordController.text;
 
+    final l10n = context.l10n;
     setState(() {
-      _emailError = !email.contains('@') ? 'To‘g‘ri email kiriting' : null;
+      _usernameError = !RegExp(r'^[a-z0-9._]{3,24}$').hasMatch(username)
+          ? l10n.invalidUsernameError
+          : null;
+      _emailError = !email.contains('@') ? l10n.invalidEmailError : null;
       _passwordError =
-          password.length < 6 ? 'Parol kamida 6 ta belgidan iborat bo‘lsin' : null;
-      _confirmError = password != confirm ? 'Parollar mos kelmadi' : null;
+          password.length < 6 ? l10n.shortPasswordError : null;
+      _confirmError = password != confirm ? l10n.passwordMismatchError : null;
     });
 
-    if (_emailError != null || _passwordError != null || _confirmError != null) {
+    if (_usernameError != null ||
+        _emailError != null ||
+        _passwordError != null ||
+        _confirmError != null) {
       return;
     }
 
     FocusScope.of(context).unfocus();
     context.read<AuthBloc>().add(
-          AuthSignUpWithEmailRequested(email: email, password: password),
+          AuthSignUpWithEmailRequested(
+            email: email,
+            password: password,
+            username: username,
+          ),
         );
   }
 
@@ -70,11 +90,15 @@ class _SignUpScreenState extends State<SignUpScreen> {
         if (!isCurrent) return;
 
         if (state is AuthFailure) {
+          if (state.message.toLowerCase().contains('username')) {
+            setState(() => _usernameError = state.message);
+          }
           ZSnackBar.error(context, state.message);
         }
       },
       builder: (context, state) {
         final isLoading = state is AuthLoading;
+        final l10n = context.l10n;
 
         return Scaffold(
           backgroundColor: Z.canvas,
@@ -84,10 +108,11 @@ class _SignUpScreenState extends State<SignUpScreen> {
                 child: ListView(
                   padding: const EdgeInsets.fromLTRB(22, 0, 22, 28),
                   children: [
-                    const AuthHeader(
-                      title: 'Welcome to Setlog',
-                      subtitle:
-                          'Share moments through photos and short videos with friends',
+                    const SizedBox(height: 8),
+                    const AuthLanguageButton(),
+                    AuthHeader(
+                      title: l10n.createAccount,
+                      subtitle: l10n.signUpSubtitle,
                     ),
                     const SizedBox(height: 18),
                     SocialAuthSection(
@@ -106,7 +131,16 @@ class _SignUpScreenState extends State<SignUpScreen> {
                     const AuthDivider(),
                     const SizedBox(height: 18),
                     ZField(
-                      label: 'Email address',
+                      label: l10n.usernameLabel,
+                      hint: 'your_username',
+                      icon: Icons.alternate_email,
+                      controller: _usernameController,
+                      textInputAction: TextInputAction.next,
+                      errorText: _usernameError,
+                    ),
+                    const SizedBox(height: 14),
+                    ZField(
+                      label: l10n.emailLabel,
                       hint: 'name@example.com',
                       icon: Icons.mail_outline,
                       controller: _emailController,
@@ -116,7 +150,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
                     ),
                     const SizedBox(height: 14),
                     ZField(
-                      label: 'Password',
+                      label: l10n.passwordLabel,
                       hint: '••••••••',
                       icon: Icons.lock_outline,
                       trailing: _obscurePassword
@@ -131,7 +165,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
                     ),
                     const SizedBox(height: 14),
                     ZField(
-                      label: 'Confirm password',
+                      label: l10n.confirmPasswordLabel,
                       hint: '••••••••',
                       icon: Icons.lock_outline,
                       trailing: _obscureConfirm
@@ -146,7 +180,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
                     ),
                     const SizedBox(height: 18),
                     ZButton(
-                      label: 'Create account',
+                      label: l10n.createAccount,
                       trailingIcon: Icons.arrow_forward,
                       tone: ZTone.primary,
                       onTap: isLoading ? null : _submit,
@@ -156,7 +190,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
                       onTap: isLoading ? null : () => Navigator.of(context).pop(),
                       child: Center(
                         child: Text(
-                          'Already have an account? Sign in',
+                          '${l10n.haveAccountPrompt} ${l10n.signInButton}',
                           style: Z.text(12.5, w: FontWeight.w700, color: Z.ink2),
                         ),
                       ),

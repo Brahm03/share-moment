@@ -2,6 +2,8 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
+import 'package:share_moment/src/core/localization/app_localizations.dart';
+import 'package:share_moment/src/core/localization/language_picker.dart';
 import 'package:share_moment/src/core/service/device_session_service.dart';
 import 'package:share_moment/src/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:share_moment/src/features/auth/presentation/extensions/auth_user_x.dart';
@@ -45,6 +47,7 @@ class SettingsBoard extends StatelessWidget {
       builder: (context, state) {
         final s = state.data;
         final bloc = context.read<SettingsBloc>();
+        final l10n = context.l10n;
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -55,8 +58,8 @@ class SettingsBoard extends StatelessWidget {
                 SettingsRow(
                   icon: Icons.notifications_none,
                   tone: ZTone.primary,
-                  title: 'Push Notifications',
-                  sub: 'Get alerts when friends comment on your moments',
+                  title: l10n.pushNotificationsTitle,
+                  sub: l10n.pushNotificationsSub,
                   trailing: ZSwitch(
                     value: s.pushNotifications,
                     onChanged: (v) => bloc.add(SettingsPushToggled(v)),
@@ -65,8 +68,8 @@ class SettingsBoard extends StatelessWidget {
                 SettingsRow(
                   icon: Icons.bookmark_border,
                   tone: ZTone.secondary,
-                  title: 'Auto-Save to Camera Roll',
-                  sub: 'Save unedited captures to your device automatically',
+                  title: l10n.autoSaveTitle,
+                  sub: l10n.autoSaveSub,
                   trailing: ZSwitch(
                     value: s.autoSaveToCameraRoll,
                     onChanged: (v) => bloc.add(SettingsAutoSaveToggled(v)),
@@ -75,8 +78,8 @@ class SettingsBoard extends StatelessWidget {
                 SettingsRow(
                   icon: Icons.play_arrow_rounded,
                   tone: ZTone.tertiary,
-                  title: 'Video Quality',
-                  sub: 'Default resolution for uploaded clips',
+                  title: l10n.videoQualityTitle,
+                  sub: l10n.videoQualitySub,
                   trailing: SettingsValue(s.videoQuality.label),
                   onTap: () => showVideoQualitySheet(
                     context,
@@ -87,8 +90,8 @@ class SettingsBoard extends StatelessWidget {
                 SettingsRow(
                   icon: Icons.blur_on_rounded,
                   tone: ZTone.primary,
-                  title: 'Liquid Glass Navbar',
-                  sub: 'Frosted glass bottom navigation with live blur',
+                  title: l10n.liquidGlassTitle,
+                  sub: l10n.liquidGlassSub,
                   trailing: ZSwitch(
                     value: s.glassDock,
                     onChanged: (v) => bloc.add(SettingsGlassDockToggled(v)),
@@ -97,8 +100,8 @@ class SettingsBoard extends StatelessWidget {
                 SettingsRow(
                   icon: Icons.view_agenda_outlined,
                   tone: ZTone.secondary,
-                  title: 'Bottom Navigation',
-                  sub: 'Show tab names under the icons or icons only',
+                  title: l10n.bottomNavTitle,
+                  sub: l10n.bottomNavSub,
                   trailing: SettingsValue(s.navLabelMode.label),
                   onTap: () => showNavLabelModeSheet(
                     context,
@@ -110,8 +113,8 @@ class SettingsBoard extends StatelessWidget {
                 SettingsRow(
                   icon: Icons.dark_mode_outlined,
                   tone: ZTone.tertiary,
-                  title: 'Appearance',
-                  sub: 'System, light or dark theme',
+                  title: l10n.appearanceTitle,
+                  sub: l10n.appearanceSub,
                   trailing: SettingsValue(s.themeMode.label),
                   onTap: () => showThemeModeSheet(
                     context,
@@ -122,8 +125,8 @@ class SettingsBoard extends StatelessWidget {
                 SettingsRow(
                   icon: Icons.auto_awesome_rounded,
                   tone: ZTone.secondary,
-                  title: 'App Logo',
-                  sub: 'Pick the logo style shown across the app',
+                  title: l10n.appLogoTitle,
+                  sub: l10n.appLogoSub,
                   trailing: SettingsValue(s.logoStyle.label),
                   onTap: () => showLogoStyleSheet(
                     context,
@@ -134,14 +137,27 @@ class SettingsBoard extends StatelessWidget {
                 SettingsRow(
                   icon: Icons.palette_outlined,
                   tone: ZTone.primary,
-                  title: 'App Design',
-                  sub: 'Switch the whole app style',
+                  title: l10n.appDesignTitle,
+                  sub: l10n.appDesignSub,
                   trailing: SettingsValue(s.appDesign.label),
                   onTap: () => showAppDesignSheet(
                     context,
                     current: s.appDesign,
                     onSelected: (skin) =>
                         bloc.add(SettingsAppDesignChanged(skin)),
+                  ),
+                ),
+                SettingsRow(
+                  icon: Icons.language_rounded,
+                  tone: ZTone.secondary,
+                  title: l10n.languageTitle,
+                  sub: l10n.languageSubtitle,
+                  trailing: SettingsValue(s.language.label),
+                  onTap: () => showLanguageSheet(
+                    context,
+                    current: s.language,
+                    onSelected: (lang) =>
+                        bloc.add(SettingsLanguageChanged(lang)),
                   ),
                 ),
               ],

@@ -27,10 +27,12 @@ final class AuthSignUpWithEmailRequested extends AuthEvent {
   const AuthSignUpWithEmailRequested({
     required this.email,
     required this.password,
+    required this.username,
   });
 
   final String email;
   final String password;
+  final String username;
 }
 
 final class AuthSignInWithGoogleRequested extends AuthEvent {

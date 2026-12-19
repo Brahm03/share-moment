@@ -1244,7 +1244,7 @@ class ZLogoStyleScope extends InheritedWidget {
 
   static ZLogoStyle of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<ZLogoStyleScope>()?.style ??
-      ZLogoStyle.classic;
+      ZLogoStyle.defaultStyle;
 
   @override
   bool updateShouldNotify(ZLogoStyleScope oldWidget) =>

@@ -31,32 +31,32 @@
 		<dict>
 			<key>CFBundleAlternateIcons</key>
 			<dict>
-				<key>AppIcon-Classic</key>
+				<key>AppIcon-Default</key>
 				<dict>
 					<key>CFBundleIconFiles</key>
 					<array>
-						<string>AppIcon-Classic</string>
+						<string>AppIcon-Default</string>
 					</array>
 				</dict>
-				<key>AppIcon-Papercraft</key>
+				<key>AppIcon-Film</key>
 				<dict>
 					<key>CFBundleIconFiles</key>
 					<array>
-						<string>AppIcon-Papercraft</string>
+						<string>AppIcon-Film</string>
 					</array>
 				</dict>
-				<key>AppIcon-DarkMode</key>
+				<key>AppIcon-Light</key>
 				<dict>
 					<key>CFBundleIconFiles</key>
 					<array>
-						<string>AppIcon-DarkMode</string>
+						<string>AppIcon-Light</string>
 					</array>
 				</dict>
-				<key>AppIcon-PremiumGold</key>
+				<key>AppIcon-Mint</key>
 				<dict>
 					<key>CFBundleIconFiles</key>
 					<array>
-						<string>AppIcon-PremiumGold</string>
+						<string>AppIcon-Mint</string>
 					</array>
 				</dict>
 				<key>AppIcon-Neon</key>
@@ -66,32 +66,11 @@
 						<string>AppIcon-Neon</string>
 					</array>
 				</dict>
-				<key>AppIcon-Stealth</key>
-				<dict>
-					<key>CFBundleIconFiles</key>
-					<array>
-						<string>AppIcon-Stealth</string>
-					</array>
-				</dict>
 				<key>AppIcon-Sunset</key>
 				<dict>
 					<key>CFBundleIconFiles</key>
 					<array>
 						<string>AppIcon-Sunset</string>
-					</array>
-				</dict>
-				<key>AppIcon-AquaEmerald</key>
-				<dict>
-					<key>CFBundleIconFiles</key>
-					<array>
-						<string>AppIcon-AquaEmerald</string>
-					</array>
-				</dict>
-				<key>AppIcon-Vintage</key>
-				<dict>
-					<key>CFBundleIconFiles</key>
-					<array>
-						<string>AppIcon-Vintage</string>
 					</array>
 				</dict>
 			</dict>
@@ -100,32 +79,32 @@
 		<dict>
 			<key>CFBundleAlternateIcons</key>
 			<dict>
-				<key>AppIcon-Classic</key>
+				<key>AppIcon-Default</key>
 				<dict>
 					<key>CFBundleIconFiles</key>
 					<array>
-						<string>AppIcon-Classic</string>
+						<string>AppIcon-Default</string>
 					</array>
 				</dict>
-				<key>AppIcon-Papercraft</key>
+				<key>AppIcon-Film</key>
 				<dict>
 					<key>CFBundleIconFiles</key>
 					<array>
-						<string>AppIcon-Papercraft</string>
+						<string>AppIcon-Film</string>
 					</array>
 				</dict>
-				<key>AppIcon-DarkMode</key>
+				<key>AppIcon-Light</key>
 				<dict>
 					<key>CFBundleIconFiles</key>
 					<array>
-						<string>AppIcon-DarkMode</string>
+						<string>AppIcon-Light</string>
 					</array>
 				</dict>
-				<key>AppIcon-PremiumGold</key>
+				<key>AppIcon-Mint</key>
 				<dict>
 					<key>CFBundleIconFiles</key>
 					<array>
-						<string>AppIcon-PremiumGold</string>
+						<string>AppIcon-Mint</string>
 					</array>
 				</dict>
 				<key>AppIcon-Neon</key>
@@ -135,32 +114,11 @@
 						<string>AppIcon-Neon</string>
 					</array>
 				</dict>
-				<key>AppIcon-Stealth</key>
-				<dict>
-					<key>CFBundleIconFiles</key>
-					<array>
-						<string>AppIcon-Stealth</string>
-					</array>
-				</dict>
 				<key>AppIcon-Sunset</key>
 				<dict>
 					<key>CFBundleIconFiles</key>
 					<array>
 						<string>AppIcon-Sunset</string>
-					</array>
-				</dict>
-				<key>AppIcon-AquaEmerald</key>
-				<dict>
-					<key>CFBundleIconFiles</key>
-					<array>
-						<string>AppIcon-AquaEmerald</string>
-					</array>
-				</dict>
-				<key>AppIcon-Vintage</key>
-				<dict>
-					<key>CFBundleIconFiles</key>
-					<array>
-						<string>AppIcon-Vintage</string>
 					</array>
 				</dict>
 			</dict>

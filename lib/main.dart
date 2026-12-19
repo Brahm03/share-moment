@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:share_moment/firebase_options.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
+import 'package:share_moment/src/core/localization/app_localizations.dart';
 import 'package:share_moment/src/core/service/auth_service.dart';
 import 'package:share_moment/src/core/service/deezer_service.dart';
 import 'package:share_moment/src/core/service/device_session_service.dart';
@@ -212,17 +213,18 @@ class _MainAppState extends State<MainApp> {
           child: BlocBuilder<SettingsBloc, SettingsState>(
             builder: (context, settingsState) {
               final mode = settingsState.data.themeMode;
-              // Скин и яркость — глобальные токены Z; выставляем их до
-              // построения темы, чтобы палитра, геометрия и анимации сразу
-              // применились ко всему дереву.
+       
               Z.brightness = _brightnessFor(mode);
               Z.skin = settingsState.data.appDesign;
 
-              return ZLogoStyleScope(
+              return AppLocaleScope(
+                language: settingsState.data.language,
+                child: ZLogoStyleScope(
                 style: settingsState.data.logoStyle,
                 child: MaterialApp(
                   navigatorKey: _navigatorKey,
                   debugShowCheckedModeBanner: false,
+                  locale: settingsState.data.language.locale,
                   theme: Z.lightTheme(),
                   darkTheme: Z.darkTheme(),
                   themeMode: _themeModeFor(mode),
@@ -237,7 +239,8 @@ class _MainAppState extends State<MainApp> {
                   ),
                   home: const AuthGate(),
                 ),
-              );
+               );
+              ),
             },
           ),
         ),

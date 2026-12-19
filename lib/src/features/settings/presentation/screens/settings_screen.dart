@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
+import 'package:share_moment/src/core/localization/app_localizations.dart';
 import 'package:share_moment/src/features/settings/presentation/widget/settings_board.dart';
 import 'package:share_moment/widgets/zest_widgets.dart';
 
@@ -23,7 +24,7 @@ class SettingsScreen extends StatelessWidget {
       backgroundColor: Z.canvas,
       body: ZPage(
         children: [
-          const ZHeader(title: 'Settings', showBack: true),
+          ZHeader(title: context.l10n.settingsTitle, showBack: true),
           const SizedBox(height: 6),
           const SettingsBoard(),
         ],
