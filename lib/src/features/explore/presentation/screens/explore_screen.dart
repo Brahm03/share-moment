@@ -343,8 +343,9 @@ class _ExploreCardState extends State<_ExploreCard> {
   Widget build(BuildContext context) {
     final vk = Z.isVk;
     final post = widget.post;
-    final content =
-        vk ? _buildVkContent(context, post) : _buildZestContent(context, post);
+    final content = vk
+        ? _buildVkContent(context, post)
+        : _buildZestContent(context, post);
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -798,9 +799,7 @@ class _SkeletonCard extends StatelessWidget {
             AspectRatio(
               aspectRatio: 4 / 5,
               child: ClipRRect(
-                borderRadius: BorderRadius.all(
-                  Radius.circular(vk ? 14 : 18),
-                ),
+                borderRadius: BorderRadius.all(Radius.circular(vk ? 14 : 18)),
                 child: const ShimmerBox(radius: 0),
               ),
             ),
