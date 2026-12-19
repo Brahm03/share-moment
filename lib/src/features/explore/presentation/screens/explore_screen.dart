@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:cached_network_image/cached_network_image.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
@@ -23,9 +22,7 @@ import '../../../profile/presentation/screens/user_profile_screen.dart';
 ///
 /// Выдача загружается и перемешивается один раз и не меняется при переходе
 /// между вкладками. Перемешать её заново можно повторным тапом по вкладке
-/// «Explore» (через [refreshSignal]) или кнопкой перемешивания. Поиск — тот
-/// же, что и в ленте: строка открывает полноэкранный поиск с вкладками (Все,
-/// Публикации, Люди, Хештеги, Музыка).
+/// «Explore» (через [refreshSignal]).
 class ExploreScreen extends StatefulWidget {
   const ExploreScreen({super.key, this.refreshSignal});
 
@@ -44,6 +41,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
   final ScrollController _scroll = ScrollController();
 
   StreamSubscription<List<MomentPost>>? _subscription;
+  bool _subscribed = false;
 
   /// Полный список постов в текущем случайном порядке.
   List<MomentPost> _pool = const [];
@@ -53,22 +51,19 @@ class _ExploreScreenState extends State<ExploreScreen> {
   bool _loading = true;
   Object? _error;
 
-  /// Посты, для которых просмотр уже засчитан в текущем показе рекомендаций.
-  final Set<String> _shownPostIds = <String>{};
-
   @override
   void initState() {
     super.initState();
-    // Повторный тап по вкладке «Explore» в навбаре — перемешиваем список
-    // заново и уводим его наверх. Обычный вход на вкладку сигнал не шлёт,
-    // поэтому выдача не трогается: она загружается один раз.
     widget.refreshSignal?.addListener(_onExternalRefresh);
   }
 
   @override
   void didChangeDependencies() {
-    _subscribe();
     super.didChangeDependencies();
+    if (!_subscribed) {
+      _subscribed = true;
+      _subscribe();
+    }
   }
 
   @override
@@ -82,8 +77,6 @@ class _ExploreScreenState extends State<ExploreScreen> {
   void _subscribe() {
     final repository = context.read<MomentRepository>();
     _subscription?.cancel();
-    // Новая загрузка рекомендаций — просмотры считаем заново.
-    _shownPostIds.clear();
     _subscription = repository
         .reelsFeedStream(limit: _limit)
         .listen(
@@ -119,30 +112,10 @@ class _ExploreScreenState extends State<ExploreScreen> {
       _loading = false;
       _error = null;
     });
-    _registerViews(posts);
-  }
-
-  /// Засчитывает просмотры постов, показанных в рекомендациях. Один пост
-  /// считается один раз за показ: при обновлении вкладки список показов
-  /// сбрасывается, и посты получают новые просмотры.
-  void _registerViews(List<MomentPost> posts) {
-    if (posts.isEmpty) return;
-    final repository = context.read<MomentRepository>();
-    final viewerUid = FirebaseAuth.instance.currentUser?.uid ?? '';
-    for (final post in posts) {
-      if (post.id.isEmpty || !_shownPostIds.add(post.id)) continue;
-      repository.registerView(
-        postId: post.id,
-        viewerUid: viewerUid,
-        authorUid: post.userId,
-      );
-    }
   }
 
   void _onExternalRefresh() {
     if (!mounted || _pool.isEmpty) return;
-    // Повторный тап по вкладке — список уезжает наверх и перемешивается
-    // заново, поэтому просмотры считаем заново.
     if (_scroll.hasClients) {
       _scroll.animateTo(
         0,
@@ -150,12 +123,10 @@ class _ExploreScreenState extends State<ExploreScreen> {
         curve: Curves.easeOutCubic,
       );
     }
-    _shownPostIds.clear();
     setState(() {
       _pool = [..._pool]..shuffle(_random);
       _order++;
     });
-    _registerViews(_pool);
   }
 
   void _openMoment(int index) {

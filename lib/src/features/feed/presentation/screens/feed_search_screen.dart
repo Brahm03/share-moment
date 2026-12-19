@@ -17,8 +17,8 @@ import '../../../../../widgets/zest_shimmer.dart';
 import '../../../../../widgets/zest_widgets.dart';
 import '../../../moment_view/presentation/screens/moment_post_detail_screen.dart';
 
-/// Полноэкранный поиск в стиле Instagram/TikTok: строка поиска сверху, а под
-/// ней — таббар с вкладками «Все», «Публикации», «Люди», «Хештеги» и «Музыка».
+/// Полноэкранный поиск: строка поиска сверху, а под ней — таббар с вкладками
+/// «Все», «Публикации», «Люди», «Хештеги» и «Музыка».
 class FeedSearchScreen extends StatefulWidget {
   const FeedSearchScreen({super.key});
 
@@ -36,9 +36,8 @@ class _FeedSearchScreenState extends State<FeedSearchScreen> {
   static const int _postsLimit = 100;
 
   final TextEditingController _search = TextEditingController();
-  final FocusNode _focus = FocusNode();
   final ScrollController _scroll = ScrollController();
-  final UserFirestoreService _users = UserFirestoreService();
+  late final UserFirestoreService _users = context.read<UserFirestoreService>();
 
   StreamSubscription<List<MomentPost>>? _sub;
   Timer? _debounce;
@@ -64,9 +63,6 @@ class _FeedSearchScreenState extends State<FeedSearchScreen> {
     super.initState();
     _subscribePosts();
     _loadSuggested();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _focus.requestFocus();
-    });
   }
 
   @override
@@ -74,7 +70,6 @@ class _FeedSearchScreenState extends State<FeedSearchScreen> {
     _debounce?.cancel();
     _sub?.cancel();
     _search.dispose();
-    _focus.dispose();
     _scroll.dispose();
     super.dispose();
   }
@@ -200,25 +195,20 @@ class _FeedSearchScreenState extends State<FeedSearchScreen> {
       _aggregateTags(posts).take(12).toList(growable: false);
 
   List<_TagHit> _aggregateTags(List<MomentPost> posts) {
-    final counts = <String, String>{};
-    final order = <String>[];
+    final labels = <String, String>{};
+    final counts = <String, int>{};
     for (final post in posts) {
+      final seenInPost = <String>{};
       for (final tag in post.tags) {
         final key = tag.toLowerCase();
-        if (!counts.containsKey(key)) {
-          counts[key] = tag;
-          order.add(key);
-        }
+        if (!seenInPost.add(key)) continue;
+        labels.putIfAbsent(key, () => tag);
+        counts[key] = (counts[key] ?? 0) + 1;
       }
     }
     final result = <_TagHit>[
-      for (final key in order)
-        _TagHit(
-          tag: counts[key]!,
-          count: posts
-              .where((p) => p.tags.any((t) => t.toLowerCase() == key))
-              .length,
-        ),
+      for (final entry in counts.entries)
+        _TagHit(tag: labels[entry.key]!, count: entry.value),
     ];
     result.sort((a, b) => b.count.compareTo(a.count));
     return result;
@@ -259,7 +249,7 @@ class _FeedSearchScreenState extends State<FeedSearchScreen> {
       text: text,
       selection: TextSelection.collapsed(offset: text.length),
     );
-    _focus.unfocus();
+    FocusScope.of(context).unfocus();
     setState(() {
       _query = text;
       _tab = 1;
@@ -272,7 +262,7 @@ class _FeedSearchScreenState extends State<FeedSearchScreen> {
       text: music.title,
       selection: TextSelection.collapsed(offset: music.title.length),
     );
-    _focus.unfocus();
+    FocusScope.of(context).unfocus();
     setState(() {
       _query = music.title;
       _tab = 1;
@@ -299,8 +289,6 @@ class _FeedSearchScreenState extends State<FeedSearchScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Z.canvas,
-      // В скине VK системная зона сверху не резервируется: строка поиска сама
-      // получает отступ под статус-бар (см. padding ниже).
       body: ZSafeArea(
         bottom: false,
         child: Column(
@@ -308,10 +296,7 @@ class _FeedSearchScreenState extends State<FeedSearchScreen> {
             Padding(
               padding: EdgeInsets.fromLTRB(
                 8,
-                8 +
-                    (Z.skin == AppSkin.vk
-                        ? MediaQuery.paddingOf(context).top
-                        : 0),
+                8 + (Z.isVk ? MediaQuery.paddingOf(context).top : 0),
                 16,
                 2,
               ),
@@ -403,6 +388,7 @@ class _FeedSearchScreenState extends State<FeedSearchScreen> {
 
   Widget _discoverBody() {
     return ListView(
+      controller: _scroll,
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
       children: [
         if (_trending.isNotEmpty) ...[
@@ -455,6 +441,7 @@ class _FeedSearchScreenState extends State<FeedSearchScreen> {
     if (!hasAny) return _nothingFound();
 
     return ListView(
+      controller: _scroll,
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
       children: [
         if (_people.isNotEmpty) ...[
@@ -527,6 +514,7 @@ class _FeedSearchScreenState extends State<FeedSearchScreen> {
   Widget _postsResults() {
     if (_postResults.isEmpty) return _nothingFound();
     return ListView.builder(
+      controller: _scroll,
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
       itemCount: _postResults.length,
       itemBuilder: (_, i) => Padding(
@@ -548,6 +536,7 @@ class _FeedSearchScreenState extends State<FeedSearchScreen> {
     }
     if (_people.isEmpty) return _nothingFound();
     return ListView.builder(
+      controller: _scroll,
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
       itemCount: _people.length,
       itemBuilder: (_, i) => _PersonTile(
@@ -560,6 +549,7 @@ class _FeedSearchScreenState extends State<FeedSearchScreen> {
   Widget _tagResults() {
     if (_tagHits.isEmpty) return _nothingFound();
     return ListView.builder(
+      controller: _scroll,
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
       itemCount: _tagHits.length,
       itemBuilder: (_, i) => _HashtagTile(
@@ -572,6 +562,7 @@ class _FeedSearchScreenState extends State<FeedSearchScreen> {
   Widget _musicResults() {
     if (_musicHits.isEmpty) return _nothingFound();
     return ListView.builder(
+      controller: _scroll,
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
       itemCount: _musicHits.length,
       itemBuilder: (_, i) => _TrackTile(

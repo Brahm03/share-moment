@@ -80,9 +80,6 @@ abstract interface class MomentRepository {
 
   Stream<List<MomentComment>> commentsStream(String postId, {int limit});
 
-  /// Число комментариев поста в реальном времени: живой подсчёт документов
-  /// `overall/{postId}/comments`. Именно эту величину показывает детальный
-  /// экран, поэтому счётчик в ленте всегда совпадает с ним.
   Stream<int> commentsCountStream(String postId);
 
   Future<MomentComment> addComment({
@@ -100,58 +97,35 @@ abstract interface class MomentRepository {
     required String uid,
   });
 
-  /// Реальное время: лайкнул ли текущий пользователь комментарий
-  /// (`overall/{postId}/comments/{commentId}/likes/{uid}`).
   Stream<bool> isCommentLiked({
     required String postId,
     required String commentId,
     required String uid,
   });
 
-  /// Счётчик лайков комментария в реальном времени
-  /// (`overall/{postId}/comments/{commentId}.likesCount`).
   Stream<int> commentLikesCountStream({
     required String postId,
     required String commentId,
   });
 
-  /// Переключает лайк комментария транзакционно, изменяя `likesCount` только
-  /// при смене состояния документа `.../likes/{uid}`.
   Future<void> toggleCommentLike({
     required String postId,
     required String commentId,
     required String uid,
   });
 
-  /// Увеличивает `sharesCount` после успешного системного шаринга.
   Future<void> registerShare(String postId);
 
-  /// Счётчик просмотров поста в реальном времени (`overall/{postId}.viewsCount`).
   Stream<int> viewsCountStream(String postId);
 
-  /// Суммарные просмотры владельца постов: живая сумма `viewsCount` по всем его
-  /// публикациям в `overall`. Именно эта величина показывается в профиле как
-  /// «Total Views», поэтому она всегда согласована с просмотрами постов.
   Stream<int> authorTotalViewsStream(String authorUid);
 
-  /// Регистрирует просмотр поста: увеличивает `overall/{postId}.viewsCount`.
-  /// Вызывается каждый раз, когда пост показывается пользователю (лента,
-  /// рекомендации, детальный экран) — повторные показы считаются снова.
-  ///
-  /// Исключение — автор поста: его собственный просмотр засчитывается не более
-  /// одного раза (флаг `authorViewed` на документе поста), чтобы автор не
-  /// накручивал счётчик своими же открытиями. Для остальных зрителей поведение
-  /// прежнее — каждый показ считается заново. Счётчик владельца здесь не
-  /// дублируется — он считается из [authorTotalViewsStream].
   Future<void> registerView({
     required String postId,
     required String viewerUid,
     required String authorUid,
   });
 
-  /// Обновляет содержимое поста автора ([uid]): фото, описание, музыку,
-  /// хештеги и видимость. Синхронизирует `overall/{postId}` (для публичных)
-  /// и `users/{uid}/moments/{postId}`, сохраняя счётчики и дату публикации.
   Future<void> updateMomentPost({
     required String uid,
     required String postId,
@@ -164,7 +138,6 @@ abstract interface class MomentRepository {
     List<String> tags = const [],
   });
 
-  /// Удаляет файл из хранилища по его fileId (ImageKit).
   Future<void> deletePhoto(String fileId);
 }
 
@@ -173,18 +146,18 @@ class MomentRepositoryImpl implements MomentRepository {
     FirebaseFirestore? firestore,
     ImageKitStorageService? storageService,
     NotificationRepository? notificationRepository,
-  })  : _firestore = firestore ?? FirebaseFirestore.instance,
-        _storage = storageService ?? ImageKitStorageService(),
-        _notifications = notificationRepository ?? NotificationRepository();
+  }) : _firestore = firestore ?? FirebaseFirestore.instance,
+       _storage = storageService ?? ImageKitStorageService(),
+       _notifications = notificationRepository ?? NotificationRepository();
 
   static const String _overall = 'overall';
   static const String _users = 'users';
   static const String _moments = 'moments';
-  static const String _followers = 'followers';
   static const String _following = 'following';
   static const String _likes = 'likes';
   static const String _comments = 'comments';
   static const String _timeField = 'uploaded_time';
+  static const int _maxFollowingListeners = 30;
 
   final FirebaseFirestore _firestore;
   final ImageKitStorageService _storage;
@@ -219,11 +192,8 @@ class MomentRepositoryImpl implements MomentRepository {
     MomentMusic? music,
     List<String> tags = const [],
   }) async {
-    final momentRef = _firestore
-        .collection(_users)
-        .doc(uid)
-        .collection(_moments)
-        .doc();
+    final userRef = _firestore.collection(_users).doc(uid);
+    final momentRef = userRef.collection(_moments).doc();
     final String postId = momentRef.id;
 
     final post = MomentPost(
@@ -240,6 +210,9 @@ class MomentRepositoryImpl implements MomentRepository {
 
     final WriteBatch batch = _firestore.batch();
     batch.set(momentRef, post.toUserMap());
+    batch.set(userRef, {
+      'momentsCount': FieldValue.increment(1),
+    }, SetOptions(merge: true));
 
     if (visibility == MomentVisibility.public) {
       final overallRef = _firestore.collection(_overall).doc(postId);
@@ -247,7 +220,6 @@ class MomentRepositoryImpl implements MomentRepository {
     }
 
     await batch.commit();
-
     return postId;
   }
 
@@ -265,18 +237,17 @@ class MomentRepositoryImpl implements MomentRepository {
   Stream<List<MomentPost>> followingFeedStream(String uid, {int limit = 50}) {
     if (uid.isEmpty) return Stream<List<MomentPost>>.value(const []);
 
-    final userRef = _firestore.collection(_users).doc(uid);
-    final followingStream = userRef.collection(_following).snapshots();
-    final followersStream = userRef.collection(_followers).snapshots();
+    final followingStream = _firestore
+        .collection(_users)
+        .doc(uid)
+        .collection(_following)
+        .limit(_maxFollowingListeners)
+        .snapshots();
 
     late final StreamController<List<MomentPost>> controller;
     StreamSubscription<QuerySnapshot>? followingSub;
-    StreamSubscription<QuerySnapshot>? followersSub;
     final Map<String, StreamSubscription<List<MomentPost>>> postSubs = {};
     final Map<String, List<MomentPost>> postsByAuthor = {};
-
-    Set<String>? followingUids;
-    Set<String>? followerUids;
 
     void emitCombined() {
       if (controller.isClosed) return;
@@ -292,10 +263,8 @@ class MomentRepositoryImpl implements MomentRepository {
       controller.add(merged.take(limit).toList());
     }
 
-    void syncAuthorSubscriptions() {
-      if (followingUids == null || followerUids == null) return;
-      final allowedUids = <String>{...followingUids!, ...followerUids!}
-        ..remove(uid);
+    void syncAuthorSubscriptions(Set<String> followingUids) {
+      final allowedUids = Set<String>.from(followingUids)..remove(uid);
 
       final removed = postSubs.keys
           .where((id) => !allowedUids.contains(id))
@@ -327,17 +296,11 @@ class MomentRepositoryImpl implements MomentRepository {
     controller = StreamController<List<MomentPost>>(
       onListen: () {
         followingSub = followingStream.listen((snap) {
-          followingUids = snap.docs.map((d) => d.id).toSet();
-          syncAuthorSubscriptions();
-        }, onError: controller.addError);
-        followersSub = followersStream.listen((snap) {
-          followerUids = snap.docs.map((d) => d.id).toSet();
-          syncAuthorSubscriptions();
+          syncAuthorSubscriptions(snap.docs.map((d) => d.id).toSet());
         }, onError: controller.addError);
       },
       onCancel: () async {
         await followingSub?.cancel();
-        await followersSub?.cancel();
         for (final sub in postSubs.values) {
           await sub.cancel();
         }
@@ -377,6 +340,7 @@ class MomentRepositoryImpl implements MomentRepository {
     bool includePrivate = false,
     int limit = 50,
   }) {
+    if (uid.isEmpty) return Stream<List<MomentPost>>.value(const []);
     return _firestore
         .collection(_users)
         .doc(uid)
@@ -398,11 +362,13 @@ class MomentRepositoryImpl implements MomentRepository {
     String? fileUrl,
     String? fileId,
   }) async {
+    final userRef = _firestore.collection(_users).doc(uid);
     final WriteBatch batch = _firestore.batch();
     batch.delete(_firestore.collection(_overall).doc(postId));
-    batch.delete(
-      _firestore.collection(_users).doc(uid).collection(_moments).doc(postId),
-    );
+    batch.delete(userRef.collection(_moments).doc(postId));
+    batch.set(userRef, {
+      'momentsCount': FieldValue.increment(-1),
+    }, SetOptions(merge: true));
     await batch.commit();
 
     if (fileId != null && fileId.isNotEmpty) {
@@ -412,6 +378,7 @@ class MomentRepositoryImpl implements MomentRepository {
 
   @override
   Stream<bool> isPostLiked({required String postId, required String uid}) {
+    if (postId.isEmpty || uid.isEmpty) return Stream<bool>.value(false);
     return _firestore
         .collection(_overall)
         .doc(postId)
@@ -423,6 +390,7 @@ class MomentRepositoryImpl implements MomentRepository {
 
   @override
   Stream<int> likesCountStream(String postId) {
+    if (postId.isEmpty) return Stream<int>.value(0);
     return _firestore
         .collection(_overall)
         .doc(postId)
@@ -452,36 +420,38 @@ class MomentRepositoryImpl implements MomentRepository {
     final postRef = _firestore.collection(_overall).doc(postId);
     final likeRef = postRef.collection(_likes).doc(uid);
 
-    final notifyTarget = await _firestore.runTransaction<
-        ({String ownerUid, String? previewUrl})?>((transaction) async {
-      final likeSnapshot = await transaction.get(likeRef);
-      final postSnapshot = await transaction.get(postRef);
-      if (!postSnapshot.exists) {
-        throw StateError('Публикация больше недоступна.');
-      }
+    final notifyTarget = await _firestore
+        .runTransaction<({String ownerUid, String? previewUrl})?>((
+          transaction,
+        ) async {
+          final likeSnapshot = await transaction.get(likeRef);
+          final postSnapshot = await transaction.get(postRef);
+          if (!postSnapshot.exists) {
+            throw StateError('Публикация больше недоступна.');
+          }
 
-      final isLiked = likeSnapshot.exists;
-      final nextLiked = desiredState ?? !isLiked;
-      if (isLiked == nextLiked) return null;
+          final isLiked = likeSnapshot.exists;
+          final nextLiked = desiredState ?? !isLiked;
+          if (isLiked == nextLiked) return null;
 
-      if (nextLiked) {
-        transaction.set(likeRef, {
-          'uid': uid,
-          'createdAt': FieldValue.serverTimestamp(),
+          if (nextLiked) {
+            transaction.set(likeRef, {
+              'uid': uid,
+              'createdAt': FieldValue.serverTimestamp(),
+            });
+          } else {
+            transaction.delete(likeRef);
+          }
+          transaction.update(postRef, {
+            'likesCount': FieldValue.increment(nextLiked ? 1 : -1),
+          });
+
+          if (!nextLiked) return null;
+          final data = postSnapshot.data();
+          final ownerUid = (data?['user'] as String?) ?? '';
+          if (ownerUid.isEmpty || ownerUid == uid) return null;
+          return (ownerUid: ownerUid, previewUrl: data?['file_url'] as String?);
         });
-      } else {
-        transaction.delete(likeRef);
-      }
-      transaction.update(postRef, {
-        'likesCount': FieldValue.increment(nextLiked ? 1 : -1),
-      });
-
-      if (!nextLiked) return null;
-      final data = postSnapshot.data();
-      final ownerUid = (data?['user'] as String?) ?? '';
-      if (ownerUid.isEmpty || ownerUid == uid) return null;
-      return (ownerUid: ownerUid, previewUrl: data?['file_url'] as String?);
-    });
 
     if (notifyTarget != null) {
       unawaited(
@@ -500,6 +470,7 @@ class MomentRepositoryImpl implements MomentRepository {
 
   @override
   Stream<List<MomentComment>> commentsStream(String postId, {int limit = 100}) {
+    if (postId.isEmpty) return Stream<List<MomentComment>>.value(const []);
     return _firestore
         .collection(_overall)
         .doc(postId)
@@ -514,14 +485,15 @@ class MomentRepositoryImpl implements MomentRepository {
         );
   }
 
+  /// Читает сохранённое поле `commentsCount` вместо загрузки всей подколлекции.
   @override
   Stream<int> commentsCountStream(String postId) {
+    if (postId.isEmpty) return Stream<int>.value(0);
     return _firestore
         .collection(_overall)
         .doc(postId)
-        .collection(_comments)
         .snapshots()
-        .map((snapshot) => snapshot.docs.length);
+        .map((doc) => (doc.data()?['commentsCount'] as num?)?.toInt() ?? 0);
   }
 
   @override
@@ -567,11 +539,7 @@ class MomentRepositoryImpl implements MomentRepository {
         ? trimmed
         : (gif.isNotEmpty ? 'Sent a GIF' : 'Sent an image');
     unawaited(
-      _notifyComment(
-        postId: postId,
-        actorUid: uid,
-        commentText: previewText,
-      ),
+      _notifyComment(postId: postId, actorUid: uid, commentText: previewText),
     );
 
     return MomentComment(
@@ -650,9 +618,14 @@ class MomentRepositoryImpl implements MomentRepository {
 
   @override
   Future<void> registerShare(String postId) async {
-    await _firestore.collection(_overall).doc(postId).update({
-      'sharesCount': FieldValue.increment(1),
-    });
+    if (postId.isEmpty) return;
+    try {
+      await _firestore.collection(_overall).doc(postId).update({
+        'sharesCount': FieldValue.increment(1),
+      });
+    } on FirebaseException catch (e) {
+      if (e.code != 'not-found') rethrow;
+    }
   }
 
   DocumentReference<Map<String, dynamic>> _commentRef(
@@ -672,6 +645,9 @@ class MomentRepositoryImpl implements MomentRepository {
     required String commentId,
     required String uid,
   }) {
+    if (postId.isEmpty || commentId.isEmpty || uid.isEmpty) {
+      return Stream<bool>.value(false);
+    }
     return _commentRef(
       postId,
       commentId,
@@ -683,6 +659,7 @@ class MomentRepositoryImpl implements MomentRepository {
     required String postId,
     required String commentId,
   }) {
+    if (postId.isEmpty || commentId.isEmpty) return Stream<int>.value(0);
     return _commentRef(postId, commentId).snapshots().map(
       (doc) => (doc.data()?['likesCount'] as num?)?.toInt() ?? 0,
     );
@@ -721,6 +698,7 @@ class MomentRepositoryImpl implements MomentRepository {
 
   @override
   Stream<int> viewsCountStream(String postId) {
+    if (postId.isEmpty) return Stream<int>.value(0);
     return _firestore
         .collection(_overall)
         .doc(postId)
@@ -754,10 +732,6 @@ class MomentRepositoryImpl implements MomentRepository {
     try {
       final docRef = _firestore.collection(_overall).doc(postId);
 
-      // Автор смотрит собственный пост: засчитываем максимум один просмотр.
-      // `authorViewed` на документе поста — «просмотр автора уже учтён».
-      // Проверка в транзакции, чтобы конкурентные открытия не накрутили
-      // счётчик дважды.
       if (viewerUid.isNotEmpty && viewerUid == authorUid) {
         await _firestore.runTransaction((transaction) async {
           final snapshot = await transaction.get(docRef);
@@ -771,12 +745,7 @@ class MomentRepositoryImpl implements MomentRepository {
         return;
       }
 
-      // Остальные зрители — как раньше: каждый показ считается заново.
-      // Атомарный инкремент на сервере; счётчик владельца не трогаем — он
-      // вычисляется из этих же данных в `authorTotalViewsStream`.
-      await docRef.update({
-        'viewsCount': FieldValue.increment(1),
-      });
+      await docRef.update({'viewsCount': FieldValue.increment(1)});
     } catch (error) {
       debugPrint('registerView failed: post=$postId, $error');
     }
@@ -825,11 +794,8 @@ class MomentRepositoryImpl implements MomentRepository {
 
     if (visibility == MomentVisibility.public) {
       if (overallSnapshot.exists) {
-        // Счётчики и дату публикации не трогаем — обновляем только контент.
         batch.set(overallRef, content, SetOptions(merge: true));
       } else {
-        // Переход private → public: создаём документ в общей ленте, сохраняя
-        // исходную дату публикации.
         final uploadedTime =
             momentSnapshot.data()?[_timeField] ?? FieldValue.serverTimestamp();
         batch.set(overallRef, {
@@ -843,7 +809,6 @@ class MomentRepositoryImpl implements MomentRepository {
         });
       }
     } else if (overallSnapshot.exists) {
-      // Переход public → private: убираем пост из общей ленты.
       batch.delete(overallRef);
     }
 
@@ -855,7 +820,6 @@ class MomentRepositoryImpl implements MomentRepository {
     await _storage.delete(fileId);
   }
 
-  /// Имя и аватар автора из его документа `users/{uid}` (для комментария).
   Future<({String name, String photo})> _commentAuthor(String uid) async {
     final doc = await _firestore.collection(_users).doc(uid).get();
     final data = doc.data() ?? const <String, dynamic>{};

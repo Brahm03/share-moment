@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:liquid_glass_easy/liquid_glass_easy.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
@@ -124,11 +126,16 @@ class ZGlassDock extends StatelessWidget {
     // Док прижимается влево и сужается так, чтобы справа осталось место под
     // кнопку «+» (её диаметр + отступ от края + зазор) — иначе «+» наезжает
     // на док и не влезает.
-    final double baseBarWidth =
-        (screenWidth - _edge - _actionSize - _actionMargin - _gap).clamp(
-      220.0,
-      520.0,
-    );
+    //
+    // Минимум в 220 подходит не всем экранам: на свёрнутом складном телефоне
+    // или в разделённом экране доступной ширины может быть меньше. Тогда
+    // фиксированный минимум перебивал бы её, а отступ кнопки «+» уходил в
+    // минус — панель уезжала за край и роняла ассерт `padding.isNonNegative`.
+    final double available =
+        screenWidth - _edge - _actionSize - _actionMargin - _gap;
+    final double baseBarWidth = available < 220
+        ? math.max(0.0, available)
+        : available.clamp(220.0, 520.0);
 
     // Вкладки и базовая высота зависят от режима подписей: таблетка в
     // «иконочном» режиме ниже, а текст под иконками не передаётся.
@@ -167,8 +174,10 @@ class ZGlassDock extends StatelessWidget {
         // её левая кромка всегда в [_gap] справа от правой кромки таблетки.
         // Так при сжатии «+» уезжает вместе с доком, а не висит в одиночку.
         final double dockRight = leftMargin + barWidth;
-        final double actionRightMargin =
-            screenWidth - dockRight - _gap - actionSize;
+        final double actionRightMargin = math.max(
+          0.0,
+          screenWidth - dockRight - _gap - actionSize,
+        );
 
         // Геометрия ячейки активной вкладки — ровно как её считает пакет:
         // содержимое таблетки отступает от её краёв на `itemPadding`, а ширина

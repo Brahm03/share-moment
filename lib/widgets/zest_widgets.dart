@@ -11,10 +11,6 @@ import 'package:share_moment/src/core/service/user_firestore_service.dart';
 import 'package:share_moment/src/core/widgets/z_app_icon.dart';
 
 /// Zest signature: an ink outline and a solid "lip" under the block.
-///
-/// Если задан [onTap], блок становится «нажимным»: при касании он мягко
-/// уменьшается, а его «лип» подгибается — как настоящая физическая кнопка
-/// (единый отклик на тап для кнопок, карточек и плиток всего приложения).
 class ZBlock extends StatefulWidget {
   const ZBlock({
     super.key,
@@ -29,12 +25,7 @@ class ZBlock extends StatefulWidget {
   });
 
   final Widget child;
-
-  /// Цвет заливки. `null` — токен [Z.surface] текущей темы.
   final Color? fill;
-
-  /// Радиус скругления. `null` — токен [Z.radiusCard] текущего скина
-  /// (в VK карточки более «квадратные», чем в Zest).
   final double? radius;
   final EdgeInsetsGeometry padding;
   final double lip;
@@ -63,15 +54,11 @@ class _ZBlockState extends State<ZBlock> {
   @override
   Widget build(BuildContext context) {
     final bool interactive = widget.onTap != null;
-    // Скин VK: чистые сквиркл-карточки без толстых обводок. Если передан
-    // полупрозрачный цвет, фон под блоком размывается (BackdropFilter).
     final bool vk = Z.skin == AppSkin.vk;
-    // При нажатии в Zest «лип» подгибается; в VK — мягкая тень.
     final double lip = vk ? 0 : (_pressed ? widget.lip * 0.3 : widget.lip);
 
     final Color fill = widget.fill ?? Z.surface;
     final double radius = widget.radius ?? Z.radiusCard;
-    // Размываем только реально полупрозрачные блоки.
     final bool glassy = vk && widget.gradient == null && fill.a < 0.999;
 
     Widget child = widget.child;
@@ -120,9 +107,6 @@ class _ZBlockState extends State<ZBlock> {
 
     if (!interactive) return box;
 
-    // Лёгкий микро-отклик: при наведении (десктоп/веб) блок чуть приподнимается,
-    // при нажатии — слегка «продавливается». Обе анимации короткие и не влияют
-    // на производительность.
     final double scale = _pressed
         ? (vk ? 0.975 : 0.965)
         : (_hovered ? 1.02 : 1);
@@ -151,10 +135,7 @@ class _ZBlockState extends State<ZBlock> {
   }
 }
 
-/// Лёгкая анимация появления: контент мягко проявляется и слегка поднимается
-/// снизу. Используется для карточек и списков, чтобы появление элементов было
-/// плавным, а не резким. Анимация одноразовая (запускается один раз при
-/// построении), поэтому не влияет на производительность при скролле.
+/// Лёгкая анимация появления: контент мягко проявляется и слегка поднимается снизу.
 class ZFadeIn extends StatefulWidget {
   const ZFadeIn({
     super.key,
@@ -166,16 +147,9 @@ class ZFadeIn extends StatefulWidget {
   });
 
   final Widget child;
-
-  /// Задержка перед началом анимации (для каскада появления списков).
   final Duration delay;
-
-  /// Длительность проявления.
   final Duration duration;
-
-  /// На сколько пикселей контент поднимается при появлении.
   final double offset;
-
   final Curve curve;
 
   @override
@@ -229,11 +203,7 @@ class _ZFadeInState extends State<ZFadeIn>
   }
 }
 
-/// A page body: scrollable column with the usual bottom breathing room.
-///
-/// Если экран находится внутри shell с плавающим доком [ZDock], снизу
-/// автоматически резервируется высота дока ([ZDockInset]), чтобы последний
-/// элемент не прятался за ним на устройстве любого размера.
+/// A page body: lazy scrollable list with bottom breathing room for [ZDock].
 class ZPage extends StatelessWidget {
   const ZPage({
     super.key,
@@ -249,26 +219,19 @@ class ZPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dockInset = ZDockInset.of(context);
-    final list = ListView(
+    final list = ListView.builder(
       controller: controller,
       physics: physics,
       padding: EdgeInsets.only(bottom: 28 + dockInset),
-      children: children,
+      itemCount: children.length,
+      itemBuilder: (_, index) => children[index],
     );
-    // Скин VK не резервирует safe-area сверху: контент идёт под статус-бар, а
-    // прокручиваемое содержимое «плывёт» под шапку (она сама добавляет отступ
-    // под системную зону). В Zest, как и раньше, верхний отступ сохраняется.
     if (Z.skin == AppSkin.vk) return list;
     return SafeArea(bottom: false, child: list);
   }
 }
 
 /// Обёртка над [SafeArea], зависящая от скина.
-///
-/// В скине VK системная зона СВЕРХУ не резервируется — как в новом дизайне VK,
-/// контент идёт под статус-бар, а верхние бары ([ZHeader]) сами добавляют
-/// отступ под системную зону. Нижний/боковые отступы сохраняются, чтобы жесты
-/// и «домашняя» полоса не перекрывали элементы. В Zest поведение прежнее.
 class ZSafeArea extends StatelessWidget {
   const ZSafeArea({
     super.key,
@@ -298,10 +261,6 @@ class ZSafeArea extends StatelessWidget {
 }
 
 /// Прокручиваемая страница с адаптивной плавающей шапкой [header].
-///
-/// Шапка всегда видна вверху списка, скрывается при скролле вниз и сразу же
-/// плавно выезжает обратно при малейшем скролле вверх — даже если она уже
-/// полностью ушла за верхнюю границу экрана.
 class ZAdaptiveHeaderPage extends StatefulWidget {
   const ZAdaptiveHeaderPage({
     super.key,
@@ -419,8 +378,6 @@ class _ZAdaptiveHeaderPageState extends State<ZAdaptiveHeaderPage>
       if (delta < 0) {
         _downAccum = 0;
         _upAccum += -delta;
-        // Малейший скролл наверх (2 px) — плавно возвращаем шапку сразу,
-        // даже если она уже давно ушла за экран.
         if (_upAccum >= 2.0) {
           _showHeader();
         }
@@ -446,11 +403,12 @@ class _ZAdaptiveHeaderPageState extends State<ZAdaptiveHeaderPage>
     final fallbackHeight = topInset + (vk ? 66.0 : 72.0);
     final effectiveTop = _headerHeight > 0 ? _headerHeight : fallbackHeight;
 
-    final list = ListView(
+    final list = ListView.builder(
       controller: widget.controller,
       physics: widget.physics,
       padding: EdgeInsets.only(top: effectiveTop, bottom: 28 + dockInset),
-      children: widget.children,
+      itemCount: widget.children.length,
+      itemBuilder: (_, index) => widget.children[index],
     );
 
     final scrollable = widget.onRefresh != null
@@ -508,9 +466,7 @@ class _ZAdaptiveHeaderPageState extends State<ZAdaptiveHeaderPage>
   }
 }
 
-/// Сообщает потомкам высоту плавающего дока [ZDock]. Экраны внутри shell
-/// читают её через [of], чтобы зарезервировать место снизу и не прятать
-/// контент за доком. Вне shell возвращает 0.
+/// Сообщает потомкам высоту плавающего дока [ZDock].
 class ZDockInset extends InheritedWidget {
   const ZDockInset({super.key, required this.bottom, required super.child});
 
@@ -523,15 +479,7 @@ class ZDockInset extends InheritedWidget {
   bool updateShouldNotify(ZDockInset oldWidget) => oldWidget.bottom != bottom;
 }
 
-/// Прогрессивный блюр — «градиентное» размытие фона: сильнее у одной кромки
-/// и незаметно сходит на нет к противоположной. Именно так размывается контент
-/// под верхним и нижним барами в новом дизайне VK: у самой кромки экрана стекло
-/// матовое, а ближе к контенту блюр растворяется без резкой границы.
-///
-/// Техника: несколько вложенных [BackdropFilter]-полос, растущих от «сильной»
-/// кромки. У сильной кромки складываются все слои и размытие максимально, у
-/// слабой — лишь самый лёгкий, поэтому переход получается плавным, без швов и
-/// без лишних проходов на весь экран.
+/// Прогрессивный блюр (упрощённая обёртка над BackdropFilter).
 class ZProgressiveBlur extends StatelessWidget {
   const ZProgressiveBlur({
     super.key,
@@ -541,16 +489,9 @@ class ZProgressiveBlur extends StatelessWidget {
     this.strongAtTop = true,
   });
 
-  /// Содержимое, рисуемое под слоями размытия (обычно пусто или тонировка).
   final Widget child;
-
-  /// Сила размытия у «сильной» кромки; к слабой кромке убывает до нуля.
   final double sigma;
-
-  /// Число ступеней градиента: больше — плавнее, но дороже по слоям.
   final int steps;
-
-  /// `true` — сильнее у верхнего края (верхний бар); `false` — у нижнего.
   final bool strongAtTop;
 
   @override
@@ -596,13 +537,11 @@ class ZButton extends StatelessWidget {
       radius: Z.radiusPill,
       lip: vk ? 0 : (small ? 2 : 3),
       fill: fill,
-      onTap: onTap ?? () {},
+      onTap: onTap,
       child: SizedBox(
         height: small ? 34 : (vk ? 46 : 52),
         child: Padding(
           padding: EdgeInsets.symmetric(horizontal: small ? 14 : 20),
-          // Мягкая смена содержимого: при переключении «Follow ↔ Following»
-          // надпись и иконка не подменяются рывком, а кросс-фейдятся.
           child: AnimatedSwitcher(
             duration: const Duration(milliseconds: 220),
             switchInCurve: Curves.easeOut,
@@ -670,7 +609,7 @@ class ZIconButton extends StatelessWidget {
       radius: Z.radiusPill,
       lip: vk ? 0 : lip,
       fill: fill,
-      onTap: onTap ?? () {},
+      onTap: onTap,
       child: SizedBox(
         width: size,
         height: size,
@@ -688,11 +627,7 @@ class ZIconButton extends StatelessWidget {
 class ZBadge extends StatelessWidget {
   const ZBadge(this.label, {super.key, this.fill, this.color, this.size = 11});
   final String label;
-
-  /// Цвет заливки. `null` — токен [Z.secondarySoft].
   final Color? fill;
-
-  /// Цвет текста. `null` — токен [Z.onSecondarySoft].
   final Color? color;
   final double size;
 
@@ -758,7 +693,10 @@ class ZField extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (label != null) ...[
-          Text(label!, style: Z.text(12.5, w: vk ? FontWeight.w700 : FontWeight.w800)),
+          Text(
+            label!,
+            style: Z.text(12.5, w: vk ? FontWeight.w700 : FontWeight.w800),
+          ),
           const SizedBox(height: 6),
         ],
         Container(
@@ -771,9 +709,7 @@ class ZField extends StatelessWidget {
             color: vk ? Z.surface2 : Z.surface,
             borderRadius: BorderRadius.circular(Z.radiusField),
             border: Border.all(
-              color: errorText != null
-                  ? Z.danger
-                  : (vk ? Z.line : Z.ink),
+              color: errorText != null ? Z.danger : (vk ? Z.line : Z.ink),
               width: vk ? 1 : 2,
             ),
           ),
@@ -830,7 +766,7 @@ class ZField extends StatelessWidget {
   }
 }
 
-// Tappable field in ZField style with border color change on press.
+/// Tappable field in ZField style with border color change on press.
 class ZSelectField extends StatefulWidget {
   const ZSelectField({
     super.key,
@@ -883,7 +819,10 @@ class _ZSelectFieldState extends State<ZSelectField> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (widget.label != null) ...[
-          Text(widget.label!, style: Z.text(12.5, w: vk ? FontWeight.w700 : FontWeight.w800)),
+          Text(
+            widget.label!,
+            style: Z.text(12.5, w: vk ? FontWeight.w700 : FontWeight.w800),
+          ),
           const SizedBox(height: 6),
         ],
         GestureDetector(
@@ -1023,12 +962,7 @@ class ZSwitch extends StatelessWidget {
   }
 }
 
-/// Avatar placeholder (pastel fill + person glyph).
-///
-/// В скине VK форма квадратная со скруглением — как в редизайне «Контент в
-/// квадрате»; в Zest остаётся круглой.
-///
-/// Если задан [photoUrl], вместо глифа показывается фото профиля.
+/// Avatar placeholder (pastel fill + person glyph) or cached network photo.
 class ZAvatar extends StatelessWidget {
   const ZAvatar({super.key, this.size = 48, this.tone = 0, this.photoUrl});
   final double size;
@@ -1039,29 +973,26 @@ class ZAvatar extends StatelessWidget {
   Widget build(BuildContext context) {
     final bool vk = Z.skin == AppSkin.vk;
     final String? photo =
-        (photoUrl != null && photoUrl!.trim().isNotEmpty)
-            ? photoUrl
-            : null;
+        (photoUrl != null && photoUrl!.trim().isNotEmpty) ? photoUrl : null;
     final Widget glyph = Icon(
       Icons.person_outline,
       size: size * 0.55,
       color: Z.artInk,
     );
-    final Widget content =
-        photo == null
-            ? glyph
-            : CachedNetworkImage(
-              imageUrl: photo,
-              width: size,
-              height: size,
-              fit: BoxFit.cover,
-              errorWidget: (_, _, __) => glyph,
-            );
+    final Widget content = photo == null
+        ? glyph
+        : CachedNetworkImage(
+            imageUrl: photo,
+            width: size,
+            height: size,
+            fit: BoxFit.cover,
+            errorWidget: (_, _, _) => glyph,
+          );
     return Container(
       width: size,
       height: size,
       decoration: BoxDecoration(
-        color: Z.avatarFills[tone % Z.avatarFills.length],
+        color: Z.avatarFills[tone.abs() % Z.avatarFills.length],
         shape: vk ? BoxShape.rectangle : BoxShape.circle,
         borderRadius: vk ? BorderRadius.circular(size * 0.28) : null,
         border: Border.all(
@@ -1069,22 +1000,18 @@ class ZAvatar extends StatelessWidget {
           width: vk ? 0.8 : (size < 32 ? 1.5 : 2),
         ),
       ),
-      child:
-          vk
-              ? ClipRRect(
-                borderRadius: BorderRadius.circular(size * 0.28),
-                child: content,
-              )
-              : ClipOval(child: content),
+      child: vk
+          ? ClipRRect(
+              borderRadius: BorderRadius.circular(size * 0.28),
+              child: content,
+            )
+          : ClipOval(child: content),
     );
   }
 }
 
-/// Avatar с реальным фото профиля автора по [uid].
-///
-/// Если [uid] пуст — обычный [ZAvatar] (глиф). Фото берётся из
-/// [UserFirestoreService].watchUser по [uid]; без фото — глиф.
-class ZUserAvatar extends StatelessWidget {
+/// Avatar с реальным фото профиля автора по [uid]. Поток кэшируется.
+class ZUserAvatar extends StatefulWidget {
   const ZUserAvatar({
     super.key,
     required this.uid,
@@ -1097,28 +1024,52 @@ class ZUserAvatar extends StatelessWidget {
   final int tone;
 
   @override
+  State<ZUserAvatar> createState() => _ZUserAvatarState();
+}
+
+class _ZUserAvatarState extends State<ZUserAvatar> {
+  Stream<UserModel?>? _stream;
+
+  @override
+  void initState() {
+    super.initState();
+    _stream = _createStream(widget.uid);
+  }
+
+  @override
+  void didUpdateWidget(covariant ZUserAvatar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.uid != widget.uid) {
+      _stream = _createStream(widget.uid);
+    }
+  }
+
+  Stream<UserModel?>? _createStream(String uid) {
+    final trimmed = uid.trim();
+    if (trimmed.isEmpty) return null;
+    return context.read<UserFirestoreService>().watchUser(trimmed);
+  }
+
+  @override
   Widget build(BuildContext context) {
-    if (uid.trim().isEmpty) {
-      return ZAvatar(size: size, tone: tone);
+    if (_stream == null) {
+      return ZAvatar(size: widget.size, tone: widget.tone);
     }
     return StreamBuilder<UserModel?>(
-      stream: context.read<UserFirestoreService>().watchUser(uid),
+      stream: _stream,
       initialData: null,
       builder: (context, snapshot) {
-        final String? photo = snapshot.data?.photoUrl;
-        final String url = photo?.trim() ?? '';
+        final String url = snapshot.data?.photoUrl?.trim() ?? '';
         if (url.isEmpty) {
-          return ZAvatar(size: size, tone: tone);
+          return ZAvatar(size: widget.size, tone: widget.tone);
         }
-        return ZAvatar(size: size, tone: tone, photoUrl: url);
+        return ZAvatar(size: widget.size, tone: widget.tone, photoUrl: url);
       },
     );
   }
 }
 
 /// Gradient image placeholder with an outline and a glyph.
-/// В скине VK фото растягиваются на весь экран без рамок, как в инстаграме.
-/// Авторское имя выводится сверху слева на фото.
 class ZMedia extends StatelessWidget {
   const ZMedia({
     super.key,
@@ -1140,7 +1091,7 @@ class ZMedia extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bool vk = Z.skin == AppSkin.vk;
-    
+
     if (vk) {
       final box = Container(
         clipBehavior: Clip.antiAlias,
@@ -1159,8 +1110,7 @@ class ZMedia extends StatelessWidget {
       if (height != null) return SizedBox(height: height, child: box);
       return AspectRatio(aspectRatio: aspect, child: box);
     }
-    
-    // Zest mode: usual bordered placeholder
+
     final box = Container(
       decoration: BoxDecoration(
         gradient: Z.artGradient(tone),
@@ -1180,22 +1130,12 @@ class ZMedia extends StatelessWidget {
   }
 }
 
-/// Brand logo — фирменный знак Setlog: чистое скруглённое изображение без
-/// рамки-плитки (никаких «белых полосок» вокруг знака).
-///
-/// Стиль знака ([ZLogoStyle]) берётся из [style], а если он не задан — из
-/// ближайшего [ZLogoStyleScope] (значение задаёт корень приложения из
-/// настроек). Смена стиля проигрывается мягким кросс-фейдом.
+/// Brand logo — фирменный знак Setlog.
 class ZLogo extends StatelessWidget {
   const ZLogo({super.key, this.size = 64, this.rotation = 0, this.style});
 
-  /// Сторона квадратной плитки логотипа.
   final double size;
-
-  /// Небольшой наклон, чтобы знак «жил» как наклейка.
   final double rotation;
-
-  /// Явный стиль знака. `null` — взять из [ZLogoStyleScope].
   final ZLogoStyle? style;
 
   @override
@@ -1234,9 +1174,7 @@ class ZLogo extends StatelessWidget {
   }
 }
 
-/// Сообщает потомкам выбранный пользователем стиль логотипа, чтобы [ZLogo]
-/// менялся по всему приложению из одного места (без прямой зависимости от
-/// фичи настроек). Вне scope возвращает стиль по умолчанию.
+/// Сообщает потомкам выбранный пользователем стиль логотипа.
 class ZLogoStyleScope extends InheritedWidget {
   const ZLogoStyleScope({super.key, required this.style, required super.child});
 
@@ -1255,7 +1193,6 @@ class ZLogoStyleScope extends InheritedWidget {
 class ZDash extends StatelessWidget {
   const ZDash({super.key, this.color});
 
-  /// Цвет штриха. `null` — токен [Z.line].
   final Color? color;
 
   @override
@@ -1295,8 +1232,7 @@ class _DashPainter extends CustomPainter {
   bool shouldRepaint(covariant _DashPainter old) => old.color != color;
 }
 
-/// Screen title row. [large] = big display title with an orange underline
-/// (Explore, Settings, Profile); otherwise a compact bar.
+/// Screen title row.
 class ZHeader extends StatelessWidget {
   const ZHeader({
     super.key,
@@ -1362,7 +1298,6 @@ class ZHeader extends StatelessWidget {
       ],
     );
 
-    // Zest: привычная строка шапки с обычными отступами.
     if (Z.skin != AppSkin.vk) {
       return Padding(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
@@ -1370,7 +1305,6 @@ class ZHeader extends StatelessWidget {
       );
     }
 
-    // Скин VK: полноширинная верхняя панель с ровным матовым стеклом без полос.
     final double topInset = MediaQuery.paddingOf(context).top;
     return ClipRect(
       child: BackdropFilter(
@@ -1390,21 +1324,21 @@ class ZHeader extends StatelessWidget {
   }
 }
 
-/// Search pill. Если переданы [controller] или [onChanged], поле становится
-/// рабочим: текст можно читать и фильтровать результаты. Если задан [onTap]
-/// (и поле не редактируемое) — тап открывает отдельный экран поиска.
+/// Search pill.
 class ZSearch extends StatelessWidget {
   const ZSearch({
     super.key,
     required this.hint,
     this.padding,
     this.controller,
+    this.focusNode,
     this.onChanged,
     this.onTap,
   });
   final String hint;
   final EdgeInsetsGeometry? padding;
   final TextEditingController? controller;
+  final FocusNode? focusNode;
   final ValueChanged<String>? onChanged;
   final VoidCallback? onTap;
 
@@ -1414,6 +1348,7 @@ class ZSearch extends StatelessWidget {
     final tappable = onTap != null && !editable;
     final field = TextField(
       controller: controller,
+      focusNode: focusNode,
       onChanged: onChanged,
       readOnly: !editable,
       style: Z.text(13.5, w: FontWeight.w600),
@@ -1496,12 +1431,7 @@ class ZFab extends StatelessWidget {
   }
 }
 
-/// Bottom dock: Feed / Explore / [compose] / Profile / Chat.
-///
-/// В скине Zest это плавающая капсула с выступающей кнопкой «+». В скине VK
-/// (по мотивам редизайна «Контент в квадрате») — полноширинная прозрачная
-/// панель, прижатая к нижнему краю: контент прокручивается под ней и
-/// размывается, а вкладки распределены равномерно и в другом порядке.
+/// Bottom dock: Feed / Explore / [compose] / Chat / Profile.
 class ZDock extends StatelessWidget {
   const ZDock({
     super.key,
@@ -1515,27 +1445,10 @@ class ZDock extends StatelessWidget {
   });
   final int index;
   final ValueChanged<int> onChanged;
-
-  /// Тап по центральной кнопке «+» — открывает экран публикации момента.
   final VoidCallback onCompose;
-
-  /// Вызывается при тапе по уже активной вкладке — например, чтобы обновить
-  /// ленту, как это делает повторный тап по «Feed» в TikTok.
   final ValueChanged<int>? onReselect;
-
-  /// Показывать ли док в полном размере. Когда `false` — док плавно уезжает
-  /// вниз и растворяется, как адаптивная панель в iOS при скролле контента.
   final bool visible;
-
-  /// Тёмный ли фон под полупрозрачной панелью. Когда `true` — иконки и
-  /// подписи дока перекрашиваются в белый, чтобы не сливаться с фоном
-  /// (авто-контраст). Значение считает shell, пробуя пиксели под доком;
-  /// на непрозрачный Zest-док не влияет.
   final bool onDarkBackground;
-
-  /// Показывать ли подписи под иконками. Когда `false` — док переходит в
-  /// компактный режим «только иконки»: подписи плавно сворачиваются, иконки
-  /// чуть укрупняются, а сама таблетка (и панель VK) становится ниже.
   final bool showLabels;
 
   static const _items = <(ZIconGlyph, ZIconGlyph, String)>[
@@ -1545,38 +1458,18 @@ class ZDock extends StatelessWidget {
     (ZIconGlyph.chat, ZIconGlyph.chat, 'Chat'),
   ];
 
-  /// Порядок вкладок в доке (Lumen-раскладка): «Создать» по центру, а Chat и
-  /// Profile меняются местами. Используется и Zest-доком, чтобы повторить
-  /// расположение элементов навбара Lumen.
   static const List<int?> _vkOrder = [0, 1, null, 3, 2];
 
-  /// Высота панели дока Zest (без учёта системной зоны снизу).
   static const double _barHeight = 58;
-
-  /// Высота панели в компактном режиме «только иконки». Одинакова для обоих
-  /// скинов: док Zest структурно повторяет док Lumen (в т.ч. по высоте).
   static const double _iconOnlyBarHeight = 46;
-
-  /// Высота полноширинной панели VK (без учёта системной зоны снизу).
-  /// Публичная — shell резервирует по ней отступ под доком.
   static const double vkBarHeight = 58;
-
-  /// Полная высота панели Zest (без учёта системной зоны снизу).
   static const double occupiedHeight = _barHeight;
-
-  /// Полная высота панели Zest в компактном режиме «только иконки».
   static const double iconOnlyOccupiedHeight = _iconOnlyBarHeight;
-
-  /// Высота панели VK в компактном режиме «только иконки».
   static const double vkIconOnlyBarHeight = _iconOnlyBarHeight;
 
   @override
   Widget build(BuildContext context) {
     final bool vk = Z.skin == AppSkin.vk;
-    // Одна анимационная переменная `t` (1 — док виден, 0 — скрыт) управляет
-    // сразу всем: сдвигом, растворением и «плотностью» панели. Благодаря общей
-    // кривой док уезжает, тает и стекленеет синхронно — движение читается как
-    // единое целое, а не как набор независимых твинов.
     return TweenAnimationBuilder<double>(
       tween: Tween<double>(begin: 1, end: visible ? 1 : 0),
       duration: Z.motionBase,
@@ -1586,7 +1479,6 @@ class ZDock extends StatelessWidget {
         return Transform.translate(
           offset: Offset(0, (1 - t) * 140),
           child: IgnorePointer(
-            // Пока док почти невидим, он не должен перехватывать нажатия.
             ignoring: t < 0.6,
             child: vk
                 ? _buildVK(context, clampedT, onDarkBackground)
@@ -1597,17 +1489,11 @@ class ZDock extends StatelessWidget {
     );
   }
 
-  /// Док скина Zest: полноширинная панель у нижнего края, полностью повторяющая
-  /// расположение элементов, отступы и визуальную структуру навбара Lumen
-  /// (Feed, Explore, [+], Chat, Profile), но в фирменной стилистике Zest.
-  ///
-  /// Панель закреплена в нижней части экрана на всех разрешениях: контент
-  /// прокручивается под ней, а системную зону снизу она учитывает сама.
-  ///
-  /// [t] — видимость (1 — виден, 0 — скрыт). По мере скрытия панель плавно
-  /// уезжает вниз и растворяется вместе с размытием фона под ней.
   Widget _buildZest(BuildContext context, double t) {
-    final double safeBottom = MediaQuery.paddingOf(context).bottom;
+    // Нижний отступ — системные жесты, боковые — актуальны в ландшафте, где
+    // жесты уходят на боковые грани. Иначе крайние вкладки дока оказываются
+    // под системной областью.
+    final EdgeInsets safe = MediaQuery.paddingOf(context);
     final double blurSigma = (1 - t) * 16;
     final Color fill = Color.lerp(
       Z.surface.withValues(alpha: 0.7),
@@ -1618,7 +1504,11 @@ class ZDock extends StatelessWidget {
     final Widget barContent = Opacity(
       opacity: t,
       child: Padding(
-        padding: EdgeInsets.only(bottom: safeBottom),
+        padding: EdgeInsets.only(
+          left: safe.left,
+          right: safe.right,
+          bottom: safe.bottom,
+        ),
         child: AnimatedContainer(
           duration: Z.motionBase,
           curve: Z.motionCurve,
@@ -1626,12 +1516,9 @@ class ZDock extends StatelessWidget {
           child: LayoutBuilder(
             builder: (context, constraints) {
               final slotWidth = constraints.maxWidth / _vkOrder.length;
-              // Индекс активной вкладки в 5-слотовом ряду Lumen-раскладки.
               final int activeSlot = _vkOrder.indexOf(index);
               return Stack(
                 children: [
-                  // Подсветка активной вкладки — плавно переезжает между
-                  // слотами, повторяя поведение индикатора в Lumen.
                   if (activeSlot >= 0)
                     AnimatedPositioned(
                       duration: const Duration(milliseconds: 420),
@@ -1736,23 +1623,17 @@ class ZDock extends StatelessWidget {
     );
   }
 
-  /// Док скина VK: полноширинная прозрачная панель у нижнего края. Контент
-  /// прокручивается под ней и размывается ПРОГРЕССИВНО — сильнее у самой нижней
-  /// кромки экрана, к контенту блюр растворяется. Иконки распределены
-  /// равномерно, «Создать» — по центру.
-  ///
-  /// [t] — видимость дока: вместе с ней убывают и размытие, и тонировка, поэтому
-  /// панель «тает» незаметно, без резкой границы и без рывка.
-  ///
-  /// [onDark] — фон под панелью тёмный — иконка и подпись перекрашиваются в белый
-  /// (активная вкладка остаётся фирменным синим [Z.primary] — он различим на любом фоне).
   Widget _buildVK(BuildContext context, double t, bool onDark) {
-    final double safeBottom = MediaQuery.paddingOf(context).bottom;
+    final EdgeInsets safe = MediaQuery.paddingOf(context);
     final double blurSigma = Z.glassBlur * t;
     final Widget barContent = Opacity(
       opacity: t,
       child: Padding(
-        padding: EdgeInsets.only(bottom: safeBottom),
+        padding: EdgeInsets.only(
+          left: safe.left,
+          right: safe.right,
+          bottom: safe.bottom,
+        ),
         child: AnimatedContainer(
           duration: Z.motionBase,
           curve: Z.motionCurve,
@@ -1810,7 +1691,6 @@ class ZDock extends StatelessWidget {
   }
 }
 
-/// Вкладка дока скина VK: иконка с подписью и мягкой сквиркл-подсветкой.
 class _VKDockItem extends StatefulWidget {
   const _VKDockItem({
     required this.icon,
@@ -1826,12 +1706,7 @@ class _VKDockItem extends StatefulWidget {
   final ZIconGlyph activeIcon;
   final String label;
   final bool selected;
-
-  /// Показывать ли подпись под иконкой (режим «только иконки» скрывает её).
   final bool showLabels;
-
-  /// Фон под панелью тёмный — иконка и подпись перекрашиваются в белый
-  /// (активная вкладка остаётся фирменным синим).
   final bool onDark;
   final VoidCallback onTap;
 
@@ -1888,7 +1763,6 @@ class _VKDockItemState extends State<_VKDockItem> {
                     child: ZAppIcon(
                       widget.selected ? widget.activeIcon : widget.icon,
                       key: ValueKey('${widget.label}-${widget.selected}'),
-                      // Активная вкладка — залитый глиф.
                       filled: widget.selected,
                       size: 22,
                       color: widget.selected
@@ -1917,9 +1791,7 @@ class _VKDockItemState extends State<_VKDockItem> {
                                   : FontWeight.w600,
                               color: widget.selected
                                   ? Z.primary
-                                  : (widget.onDark
-                                        ? Colors.white70
-                                        : Z.ink2),
+                                  : (widget.onDark ? Colors.white70 : Z.ink2),
                             ),
                             child: Text(
                               widget.label,
@@ -1940,7 +1812,6 @@ class _VKDockItemState extends State<_VKDockItem> {
   }
 }
 
-/// Квадратная кнопка «Создать» в центре дока скина VK («Контент в квадрате»).
 class _VKComposeButton extends StatefulWidget {
   const _VKComposeButton({required this.onTap});
 
@@ -1975,9 +1846,6 @@ class _VKComposeButtonState extends State<_VKComposeButton> {
             child: Container(
               width: 44,
               height: 36,
-              // Без `alignment` Container отдаёт иконке жёсткие ограничения
-              // 44×36: она растягивается на всю кнопку, плюс становится большим
-              // и сплюснутым, а `size` игнорируется.
               alignment: Alignment.center,
               decoration: BoxDecoration(
                 color: Z.primary,
@@ -2004,8 +1872,6 @@ class _VKComposeButtonState extends State<_VKComposeButton> {
   }
 }
 
-/// Круглая кнопка «+» в центре дока: приподнята над таблеткой, с градиентом,
-/// чернильной обводкой и «липом» — как остальные элементы zest.
 class _ZDockComposeButton extends StatefulWidget {
   const _ZDockComposeButton({required this.onTap});
 
@@ -2041,13 +1907,9 @@ class _ZDockComposeButtonState extends State<_ZDockComposeButton> {
           child: Container(
             width: 42,
             height: 42,
-            // `alignment` обязателен: иначе Container растягивает иконку на всю
-            // кнопку, и плюс получается крупным и жирным вместо аккуратного.
             alignment: Alignment.center,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              // Без тёмной обводки и «липа»: чистый градиент с мягкой цветной
-              // тенью — плюс не выглядит грузным.
               gradient: LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
@@ -2061,7 +1923,6 @@ class _ZDockComposeButtonState extends State<_ZDockComposeButton> {
                 ),
               ],
             ),
-            // Тонкий аккуратный «+», а не жирный крест.
             child: ZAppIcon(
               ZIconGlyph.add,
               size: 20,
@@ -2075,9 +1936,6 @@ class _ZDockComposeButtonState extends State<_ZDockComposeButton> {
   }
 }
 
-/// Вкладка дока скина Zest в полноширинной Lumen-раскладке: иконка с подписью
-/// и подсветкой активной вкладки. Визуальные токены Z адаптируются к скину,
-/// поэтому в Zest-скинах используются фирменные градиенты и цвета.
 class _ZestDockItem extends StatefulWidget {
   const _ZestDockItem({
     required this.icon,
@@ -2092,8 +1950,6 @@ class _ZestDockItem extends StatefulWidget {
   final ZIconGlyph activeIcon;
   final String label;
   final bool selected;
-
-  /// Показывать ли подпись под иконкой (режим «только иконки» скрывает её).
   final bool showLabels;
   final VoidCallback onTap;
 
