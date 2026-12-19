@@ -14,6 +14,7 @@ import 'package:share_moment/src/core/service/device_session_service.dart';
 import 'package:share_moment/src/core/service/push_notification_service.dart';
 import 'package:share_moment/src/core/service/user_firestore_service.dart';
 import 'package:share_moment/src/core/utils/ad_service.dart';
+import 'package:share_moment/src/core/utils/display_insets.dart';
 import 'package:share_moment/src/core/utils/zest_snackbar.dart';
 import 'package:share_moment/src/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:share_moment/src/features/auth/presentation/screens/auth_gate.dart';
@@ -260,12 +261,8 @@ class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
                           ? content
                           : Padding(
                               padding: hinge,
-                              child: MediaQuery.removePadding(
-                                context: context,
-                                removeLeft: hinge.left > 0,
-                                removeTop: hinge.top > 0,
-                                removeRight: hinge.right > 0,
-                                removeBottom: hinge.bottom > 0,
+                              child: MediaQuery(
+                                data: _hingeMediaQuery(context, hinge),
                                 child: content,
                               ),
                             ),
@@ -301,5 +298,45 @@ class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
       case AppThemeMode.system:
         return ThemeMode.system;
     }
+  }
+
+  /// Медиа-запрос для области, оставшейся после вычета петли/разрыва экрана.
+  ///
+  /// Обычный [Padding] лишь сжимает вёрстку, но потомки продолжают видеть
+  /// исходный `MediaQuery.size` всего устройства — из-за этого адаптив считал
+  /// бы ширину неверно (например, панель Duo принимал бы за широкий планшет).
+  /// Здесь уменьшаем `size` на величину отступов и убираем системные вставки
+  /// со стороны петли, чтобы адаптивные компоненты видели реальную ширину
+  /// доступного контента.
+  MediaQueryData _hingeMediaQuery(BuildContext context, EdgeInsets hinge) {
+    final media = MediaQuery.of(context);
+    final size = media.size;
+    final padding = media.padding;
+    final viewPadding = media.viewPadding;
+    final viewInsets = media.viewInsets;
+    return media.copyWith(
+      size: Size(
+        (size.width - hinge.horizontal).clamp(0.0, double.infinity),
+        (size.height - hinge.vertical).clamp(0.0, double.infinity),
+      ),
+      padding: EdgeInsets.fromLTRB(
+        hinge.left > 0 ? 0 : padding.left,
+        hinge.top > 0 ? 0 : padding.top,
+        hinge.right > 0 ? 0 : padding.right,
+        hinge.bottom > 0 ? 0 : padding.bottom,
+      ),
+      viewPadding: EdgeInsets.fromLTRB(
+        hinge.left > 0 ? 0 : viewPadding.left,
+        hinge.top > 0 ? 0 : viewPadding.top,
+        hinge.right > 0 ? 0 : viewPadding.right,
+        hinge.bottom > 0 ? 0 : viewPadding.bottom,
+      ),
+      viewInsets: EdgeInsets.fromLTRB(
+        hinge.left > 0 ? 0 : viewInsets.left,
+        hinge.top > 0 ? 0 : viewInsets.top,
+        hinge.right > 0 ? 0 : viewInsets.right,
+        hinge.bottom > 0 ? 0 : viewInsets.bottom,
+      ),
+    );
   }
 }

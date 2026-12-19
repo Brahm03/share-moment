@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
 import 'package:share_moment/src/core/utils/formate_time.dart';
+import 'package:share_moment/src/core/utils/z_adaptive.dart';
 import 'package:share_moment/src/features/moment/model/moment_music.dart';
 import 'package:share_moment/src/features/moment/model/moment_post.dart';
 import 'package:share_moment/src/features/moment/presentation/widgets/post_actions_bar.dart';
@@ -161,12 +162,12 @@ class _ExploreScreenState extends State<ExploreScreen> {
           onTap: () => FeedSearchScreen.open(context),
         ),
         const SizedBox(height: 4),
-        ..._buildBody(),
+        ..._buildBody(context),
       ],
     );
   }
 
-  List<Widget> _buildBody() {
+  List<Widget> _buildBody(BuildContext context) {
     if (_loading && _pool.isEmpty) {
       return const [_SkeletonCard(), _SkeletonCard(), _SkeletonCard()];
     }
@@ -209,7 +210,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
         ),
       ];
     }
-    return [
+    final cards = <Widget>[
       for (var i = 0; i < _pool.length; i++)
         Padding(
           padding: EdgeInsets.only(bottom: Z.isVk ? 8 : 10),
@@ -220,6 +221,27 @@ class _ExploreScreenState extends State<ExploreScreen> {
           ),
         ),
     ];
+
+    // На широких экранах (развёрнутый складной, планшет, Duo) карточки
+    // раскладываем в две колонки, чтобы медиа не растягивалось на всю ширину.
+    // На телефонах остаётся привычная одна колонка.
+    if (!ZAdaptive.isWide(context)) return cards;
+
+    final rows = <Widget>[];
+    for (var i = 0; i < cards.length; i += 2) {
+      final hasSecond = i + 1 < cards.length;
+      rows.add(
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(child: cards[i]),
+            const SizedBox(width: 10),
+            Expanded(child: hasSecond ? cards[i + 1] : const SizedBox.shrink()),
+          ],
+        ),
+      );
+    }
+    return rows;
   }
 }
 
@@ -246,8 +268,9 @@ class _ExploreCardState extends State<_ExploreCard> {
   Widget build(BuildContext context) {
     final vk = Z.isVk;
     final post = widget.post;
-    final content =
-        vk ? _buildVkContent(context, post) : _buildZestContent(context, post);
+    final content = vk
+        ? _buildVkContent(context, post)
+        : _buildZestContent(context, post);
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -701,9 +724,7 @@ class _SkeletonCard extends StatelessWidget {
             AspectRatio(
               aspectRatio: 4 / 5,
               child: ClipRRect(
-                borderRadius: BorderRadius.all(
-                  Radius.circular(vk ? 14 : 18),
-                ),
+                borderRadius: BorderRadius.all(Radius.circular(vk ? 14 : 18)),
                 child: const ShimmerBox(radius: 0),
               ),
             ),

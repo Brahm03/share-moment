@@ -31,8 +31,12 @@ class ZDisplayInsets {
     double bottom = 0;
 
     for (final DisplayFeature feature in features) {
-      // Вырез камеры уже учтён в MediaQuery.padding, повторно его не считаем.
-      if (feature.type == DisplayFeatureType.cutout) continue;
+      // Делим экран только по настоящему разрыву — `hinge` (например Surface
+      // Duo), где две панели разделены физическим зазором. Тип `fold` — это
+      // складка гибкого экрана без зазора (Galaxy Z Fold): экран непрерывен,
+      // контент спокойно проходит через неё, поэтому такую линию не считаем
+      // за разрыв. Вырез камеры уже учтён в MediaQuery.padding.
+      if (feature.type != DisplayFeatureType.hinge) continue;
 
       final Rect bounds = feature.bounds;
       if (bounds.width <= 0 && bounds.height <= 0) continue;

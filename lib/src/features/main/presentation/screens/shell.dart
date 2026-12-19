@@ -8,12 +8,14 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
 import 'package:share_moment/src/core/utils/profile_widget_sync.dart';
+import 'package:share_moment/src/core/utils/z_adaptive.dart';
 import 'package:share_moment/src/features/moment/repository/moment_repository.dart';
 import 'package:share_moment/src/features/profile/presentation/bloc/profile_bloc.dart';
 import 'package:share_moment/src/features/settings/presentation/bloc/settings_bloc.dart';
 import 'package:share_moment/src/features/settings/repository/setting_repository.dart';
 
 import '../../../../../widgets/glass_dock.dart';
+import '../../../../../widgets/z_nav_rail.dart';
 import '../../../../../widgets/zest_widgets.dart';
 import '../../../chat/presentation/screens/chat_screen.dart';
 import '../../../explore/presentation/screens/explore_screen.dart';
@@ -166,8 +168,9 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
       final ui.Image image = await boundary.toImage(pixelRatio: 0.06);
       final int width = image.width;
       final int height = image.height;
-      final ByteData? bytes =
-          await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+      final ByteData? bytes = await image.toByteData(
+        format: ui.ImageByteFormat.rawRgba,
+      );
       image.dispose();
       if (bytes == null || width <= 0 || height <= 0) return;
 
@@ -288,11 +291,14 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
     }
 
     final bool vk = Z.skin == AppSkin.vk;
+    final bool wide = ZAdaptive.isWide(context);
     final safeBottom = MediaQuery.paddingOf(context).bottom;
     final barHeight = vk
         ? (showLabels ? ZDock.vkBarHeight : ZDock.vkIconOnlyBarHeight)
         : (showLabels ? ZDock.occupiedHeight : ZDock.iconOnlyOccupiedHeight);
-    final dockInset = safeBottom + barHeight;
+    // На широких экранах нижнего дока нет — контент не резервирует под него
+    // место. На телефонах отступ считается как раньше.
+    final dockInset = wide ? 0.0 : safeBottom + barHeight;
 
     final content = ZDockInset(
       bottom: dockInset,
@@ -310,7 +316,7 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
       ),
     );
 
-    final Widget measuredContent = (vk && !glassDock)
+    final Widget measuredContent = (vk && !glassDock && !wide)
         ? RepaintBoundary(key: _dockProbeKey, child: content)
         : content;
 
@@ -318,6 +324,29 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
       onNotification: _handleScroll,
       child: measuredContent,
     );
+
+    // Широкие экраны (развёрнутый складной, планшет, Duo): нижний док заменяем
+    // на боковой рейл [ZNavRail] — колонка сбоку не растягивается на всю ширину
+    // и оставляет контенту читаемую ширину. Стеклянный док — тоже нижний, на
+    // широких экранах он уступает место рейлу.
+    if (wide) {
+      return Scaffold(
+        backgroundColor: Z.canvas,
+        body: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ZNavRail(
+              index: _index,
+              onChanged: _onTabChanged,
+              onCompose: _openComposer,
+              onReselect: _refreshTab,
+              showLabels: showLabels,
+            ),
+            Expanded(child: scrollableContent),
+          ],
+        ),
+      );
+    }
 
     if (glassDock) {
       return ZGlassDock(

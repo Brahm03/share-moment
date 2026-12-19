@@ -8,6 +8,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
 import 'package:share_moment/src/core/models/user_model.dart';
 import 'package:share_moment/src/core/service/user_firestore_service.dart';
+import 'package:share_moment/src/core/utils/z_adaptive.dart';
 import 'package:share_moment/src/core/widgets/z_app_icon.dart';
 
 /// Zest signature: an ink outline and a solid "lip" under the block.
@@ -156,18 +157,14 @@ class ZFadeIn extends StatefulWidget {
   State<ZFadeIn> createState() => _ZFadeInState();
 }
 
-class _ZFadeInState extends State<ZFadeIn>
-    with SingleTickerProviderStateMixin {
+class _ZFadeInState extends State<ZFadeIn> with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
   Timer? _timer;
 
   @override
   void initState() {
     super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: widget.duration,
-    );
+    _controller = AnimationController(vsync: this, duration: widget.duration);
     if (widget.delay == Duration.zero) {
       _controller.forward();
     } else {
@@ -226,8 +223,11 @@ class ZPage extends StatelessWidget {
       itemCount: children.length,
       itemBuilder: (_, index) => children[index],
     );
-    if (Z.skin == AppSkin.vk) return list;
-    return SafeArea(bottom: false, child: list);
+    // На широких экранах колонка контента центрируется и не растягивается
+    // на всю ширину; на телефонах кадр не вмешивается в вёрстку.
+    final framed = ZContentFrame(child: list);
+    if (Z.skin == AppSkin.vk) return framed;
+    return SafeArea(bottom: false, child: framed);
   }
 }
 
@@ -345,8 +345,7 @@ class _ZAdaptiveHeaderPageState extends State<ZAdaptiveHeaderPage>
 
   bool _handleScroll(ScrollNotification notification) {
     widget.onScrollNotification?.call(notification);
-    if (notification.depth != 0 ||
-        notification.metrics.axis != Axis.vertical) {
+    if (notification.depth != 0 || notification.metrics.axis != Axis.vertical) {
       return false;
     }
 
@@ -420,6 +419,11 @@ class _ZAdaptiveHeaderPageState extends State<ZAdaptiveHeaderPage>
           )
         : list;
 
+    // Лента центрируется в читаемую колонку на широких экранах; шапка
+    // остаётся во всю ширину, а её содержимое выравнивается по колонке
+    // (см. [ZHeader]).
+    final framed = ZContentFrame(child: scrollable);
+
     final Widget headerChrome = vk
         ? widget.header
         : Container(
@@ -438,7 +442,7 @@ class _ZAdaptiveHeaderPageState extends State<ZAdaptiveHeaderPage>
       child: Stack(
         fit: StackFit.expand,
         children: [
-          scrollable,
+          framed,
           Positioned(
             top: 0,
             left: 0,
@@ -635,7 +639,10 @@ class ZBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final vk = Z.isVk;
     return Container(
-      padding: EdgeInsets.symmetric(horizontal: vk ? 8 : 9, vertical: vk ? 3 : 2),
+      padding: EdgeInsets.symmetric(
+        horizontal: vk ? 8 : 9,
+        vertical: vk ? 3 : 2,
+      ),
       decoration: BoxDecoration(
         color: fill ?? (vk ? Z.primarySoft : Z.secondarySoft),
         borderRadius: BorderRadius.circular(vk ? 8 : Z.radiusPill),
@@ -972,8 +979,9 @@ class ZAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bool vk = Z.skin == AppSkin.vk;
-    final String? photo =
-        (photoUrl != null && photoUrl!.trim().isNotEmpty) ? photoUrl : null;
+    final String? photo = (photoUrl != null && photoUrl!.trim().isNotEmpty)
+        ? photoUrl
+        : null;
     final Widget glyph = Icon(
       Icons.person_outline,
       size: size * 0.55,
@@ -1301,7 +1309,9 @@ class ZHeader extends StatelessWidget {
     if (Z.skin != AppSkin.vk) {
       return Padding(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-        child: row,
+        // Содержимое шапки выравнивается по центральной колонке контента,
+        // чтобы заголовок совпадал с лентой на широких экранах.
+        child: ZContentFrame(child: row),
       );
     }
 
@@ -1317,7 +1327,7 @@ class ZHeader extends StatelessWidget {
             ),
           ),
           padding: EdgeInsets.fromLTRB(16, topInset + 12, 16, 10),
-          child: row,
+          child: ZContentFrame(child: row),
         ),
       ),
     );
@@ -1513,81 +1523,90 @@ class ZDock extends StatelessWidget {
           duration: Z.motionBase,
           curve: Z.motionCurve,
           height: showLabels ? _barHeight : _iconOnlyBarHeight,
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final slotWidth = constraints.maxWidth / _vkOrder.length;
-              final int activeSlot = _vkOrder.indexOf(index);
-              return Stack(
-                children: [
-                  if (activeSlot >= 0)
-                    AnimatedPositioned(
-                      duration: const Duration(milliseconds: 420),
-                      curve: Curves.easeOutBack,
-                      left: slotWidth * activeSlot,
-                      top: 6,
-                      bottom: 6,
-                      width: slotWidth,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 2,
-                        ),
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(999),
-                          child: Container(
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                begin: Alignment.topLeft,
-                                end: Alignment.bottomRight,
-                                colors: [
-                                  Z.primary.withValues(alpha: 0.22),
-                                  Z.tertiary.withValues(alpha: 0.14),
-                                ],
-                              ),
+          // На широких экранах вкладки дока собираются в центр и не
+          // растягиваются на всю ширину; на телефонах ширина не ограничена.
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                maxWidth: ZAdaptive.dockMaxWidth,
+              ),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final slotWidth = constraints.maxWidth / _vkOrder.length;
+                  final int activeSlot = _vkOrder.indexOf(index);
+                  return Stack(
+                    children: [
+                      if (activeSlot >= 0)
+                        AnimatedPositioned(
+                          duration: const Duration(milliseconds: 420),
+                          curve: Curves.easeOutBack,
+                          left: slotWidth * activeSlot,
+                          top: 6,
+                          bottom: 6,
+                          width: slotWidth,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 2,
+                            ),
+                            child: ClipRRect(
                               borderRadius: BorderRadius.circular(999),
-                              border: Border.all(
-                                color: Colors.white.withValues(alpha: 0.7),
-                                width: 1,
-                              ),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Z.primary.withValues(alpha: 0.14),
-                                  blurRadius: 16,
-                                  offset: const Offset(0, 4),
+                              child: Container(
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    begin: Alignment.topLeft,
+                                    end: Alignment.bottomRight,
+                                    colors: [
+                                      Z.primary.withValues(alpha: 0.22),
+                                      Z.tertiary.withValues(alpha: 0.14),
+                                    ],
+                                  ),
+                                  borderRadius: BorderRadius.circular(999),
+                                  border: Border.all(
+                                    color: Colors.white.withValues(alpha: 0.7),
+                                    width: 1,
+                                  ),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: Z.primary.withValues(alpha: 0.14),
+                                      blurRadius: 16,
+                                      offset: const Offset(0, 4),
+                                    ),
+                                  ],
                                 ),
-                              ],
+                              ),
                             ),
                           ),
                         ),
+                      Row(
+                        children: [
+                          for (final slot in _vkOrder)
+                            Expanded(
+                              child: slot == null
+                                  ? _ZDockComposeButton(onTap: onCompose)
+                                  : _ZestDockItem(
+                                      icon: _items[slot].$1,
+                                      activeIcon: _items[slot].$2,
+                                      label: _items[slot].$3,
+                                      selected: slot == index,
+                                      showLabels: showLabels,
+                                      onTap: () {
+                                        Z.hapticTap();
+                                        if (slot == index) {
+                                          onReselect?.call(slot);
+                                        } else {
+                                          onChanged(slot);
+                                        }
+                                      },
+                                    ),
+                            ),
+                        ],
                       ),
-                    ),
-                  Row(
-                    children: [
-                      for (final slot in _vkOrder)
-                        Expanded(
-                          child: slot == null
-                              ? _ZDockComposeButton(onTap: onCompose)
-                              : _ZestDockItem(
-                                  icon: _items[slot].$1,
-                                  activeIcon: _items[slot].$2,
-                                  label: _items[slot].$3,
-                                  selected: slot == index,
-                                  showLabels: showLabels,
-                                  onTap: () {
-                                    Z.hapticTap();
-                                    if (slot == index) {
-                                      onReselect?.call(slot);
-                                    } else {
-                                      onChanged(slot);
-                                    }
-                                  },
-                                ),
-                        ),
                     ],
-                  ),
-                ],
-              );
-            },
+                  );
+                },
+              ),
+            ),
           ),
         ),
       ),
@@ -1638,30 +1657,37 @@ class ZDock extends StatelessWidget {
           duration: Z.motionBase,
           curve: Z.motionCurve,
           height: showLabels ? vkBarHeight : vkIconOnlyBarHeight,
-          child: Row(
-            children: [
-              for (final slot in _vkOrder)
-                Expanded(
-                  child: slot == null
-                      ? _VKComposeButton(onTap: onCompose)
-                      : _VKDockItem(
-                          icon: _items[slot].$1,
-                          activeIcon: _items[slot].$2,
-                          label: _items[slot].$3,
-                          selected: slot == index,
-                          showLabels: showLabels,
-                          onDark: onDark,
-                          onTap: () {
-                            Z.hapticTap();
-                            if (slot == index) {
-                              onReselect?.call(slot);
-                            } else {
-                              onChanged(slot);
-                            }
-                          },
-                        ),
-                ),
-            ],
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                maxWidth: ZAdaptive.dockMaxWidth,
+              ),
+              child: Row(
+                children: [
+                  for (final slot in _vkOrder)
+                    Expanded(
+                      child: slot == null
+                          ? _VKComposeButton(onTap: onCompose)
+                          : _VKDockItem(
+                              icon: _items[slot].$1,
+                              activeIcon: _items[slot].$2,
+                              label: _items[slot].$3,
+                              selected: slot == index,
+                              showLabels: showLabels,
+                              onDark: onDark,
+                              onTap: () {
+                                Z.hapticTap();
+                                if (slot == index) {
+                                  onReselect?.call(slot);
+                                } else {
+                                  onChanged(slot);
+                                }
+                              },
+                            ),
+                    ),
+                ],
+              ),
+            ),
           ),
         ),
       ),
@@ -1744,13 +1770,17 @@ class _VKDockItemState extends State<_VKDockItem> {
               AnimatedContainer(
                 duration: Z.motionBase,
                 curve: Z.motionCurve,
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 3,
+                ),
                 decoration: BoxDecoration(
                   color: activePillColor,
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: AnimatedScale(
-                  scale: (widget.selected ? 1.08 : 1) *
+                  scale:
+                      (widget.selected ? 1.08 : 1) *
                       (widget.showLabels ? 1 : 1.14),
                   duration: Z.motionBase,
                   curve: Z.motionSpring,
@@ -1981,7 +2011,8 @@ class _ZestDockItemState extends State<_ZestDockItem> {
             mainAxisSize: MainAxisSize.min,
             children: [
               AnimatedScale(
-                scale: (widget.selected ? 1.1 : 1) *
+                scale:
+                    (widget.selected ? 1.1 : 1) *
                     (widget.showLabels ? 1 : 1.14),
                 duration: Z.motionBase,
                 curve: Z.motionSpring,

@@ -137,6 +137,13 @@ class ZGlassDock extends StatelessWidget {
         ? math.max(0.0, available)
         : available.clamp(220.0, 520.0);
 
+    // На широких экранах (развёрнутый складной, планшет, Duo) док и кнопка «+»
+    // собираются в центр, а не прижимаются к левому краю. На телефонах
+    // центрированная позиция получается левее отступа, поэтому остаётся [_edge].
+    final double clusterWidth = baseBarWidth + _gap + _actionSize;
+    final double centeredLeft = (screenWidth - clusterWidth) / 2;
+    final double baseLeft = centeredLeft > _edge ? centeredLeft : _edge;
+
     // Вкладки и базовая высота зависят от режима подписей: таблетка в
     // «иконочном» режиме ниже, а текст под иконками не передаётся.
     final List<LiquidGlassTabBarItem> items = _itemsFor(showLabels);
@@ -166,7 +173,7 @@ class ZGlassDock extends StatelessWidget {
         // добавляем по половине «потерянного» размера слева и снизу, чтобы
         // центр дока оставался на месте (иначе он «уползал» бы в левый
         // нижний угол).
-        final double leftMargin = _edge + (baseBarWidth - barWidth) / 2;
+        final double leftMargin = baseLeft + (baseBarWidth - barWidth) / 2;
         final double bottomMargin =
             _barBottom + (baseBarHeight - barHeight) / 2;
 
@@ -306,8 +313,8 @@ class _DockReselectListenerState extends State<_DockReselectListener> {
         _downPosition = null;
         if (downAt == null || downPosition == null) return;
         final bool quick = event.timeStamp - downAt <= _maxTapDuration;
-        final bool steady = (event.position - downPosition).distance <=
-            _maxTapDrift;
+        final bool steady =
+            (event.position - downPosition).distance <= _maxTapDrift;
         if (quick && steady) widget.onTap();
       },
       onPointerCancel: (_) {
