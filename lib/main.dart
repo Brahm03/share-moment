@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:share_moment/firebase_options.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
+import 'package:share_moment/src/core/localization/app_localizations.dart';
 import 'package:share_moment/src/core/service/auth_service.dart';
 import 'package:share_moment/src/core/service/deezer_service.dart';
 import 'package:share_moment/src/core/service/device_session_service.dart';
@@ -284,14 +285,21 @@ class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
           child: BlocBuilder<SettingsBloc, SettingsState>(
             builder: (context, settingsState) {
               final mode = settingsState.data.themeMode;
+<<<<<<< HEAD
+       
+=======
+>>>>>>> 5757a851746b0b298c7da7b3dc5b0b66059e3a37
               Z.brightness = _brightnessFor(mode);
               Z.skin = settingsState.data.appDesign;
 
-              return ZLogoStyleScope(
+              return AppLocaleScope(
+                language: settingsState.data.language,
+                child: ZLogoStyleScope(
                 style: settingsState.data.logoStyle,
                 child: MaterialApp(
                   navigatorKey: _navigatorKey,
                   debugShowCheckedModeBanner: false,
+                  locale: settingsState.data.language.locale,
                   theme: Z.lightTheme(),
                   darkTheme: Z.darkTheme(),
                   themeMode: _themeModeFor(mode),
@@ -307,7 +315,8 @@ class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
                   },
                   home: const SplashScreen(),
                 ),
-              );
+               );
+              ),
             },
           ),
         ),

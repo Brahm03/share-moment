@@ -58,6 +58,11 @@ final class SettingsNavLabelModeChanged extends SettingsEvent {
   final NavLabelMode mode;
 }
 
+final class SettingsLanguageChanged extends SettingsEvent {
+  const SettingsLanguageChanged(this.language);
+  final AppLanguage language;
+}
+
 final class SettingsUserUnblocked extends SettingsEvent {
   const SettingsUserUnblocked(this.userId);
   final String userId;
@@ -71,4 +76,9 @@ final class _SettingsStreamUpdated extends SettingsEvent {
 final class _SettingsStreamFailed extends SettingsEvent {
   const _SettingsStreamFailed(this.message);
   final String message;
+}
+
+final class _SettingsLocalIconLoaded extends SettingsEvent {
+  const _SettingsLocalIconLoaded(this.style);
+  final ZLogoStyle style;
 }

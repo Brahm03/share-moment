@@ -32,50 +32,35 @@ enum AppSkin {
 /// [ZLogo] вписывает в скруглённую плитку. Выбор хранится в настройках и
 /// управляет логотипом по всему приложению.
 enum ZLogoStyle {
-  classic(
-    'Classic',
-    'assets/images/logo_classic.png',
-    'Фирменный стеклянный знак на ярко-синем градиенте',
+  defaultStyle(
+    'Default',
+    'assets/images/logo_default.png',
+    'Фирменный стеклянный знак Setlog',
   ),
-  papercraft(
-    'Papercraft',
-    'assets/images/logo_papercraft.png',
-    'Объёмная бумажная аппликация с мягкими тенями',
+  film(
+    'Film',
+    'assets/images/logo_film.png',
+    'Киноплёнка с тёплым винтажным оттенком',
   ),
-  darkMode(
-    'Dark Mode',
-    'assets/images/logo_dark_mode.png',
-    'Светящееся голубое стекло на глубоком тёмном фоне',
+  light(
+    'Light',
+    'assets/images/logo_light.png',
+    'Чистый светлый стиль с мягким контрастом',
   ),
-  premiumGold(
-    'Premium Gold',
-    'assets/images/logo_premium_gold.png',
-    'Шлифованное золото на чёрном с металлической рамкой',
+  mint(
+    'Mint',
+    'assets/images/logo_mint.png',
+    'Свежий мятный градиент со стеклянным эффектом',
   ),
   neon(
     'Neon',
     'assets/images/logo_neon.png',
-    'Яркие неоновые контуры на фиолетово-розовом градиенте',
-  ),
-  stealth(
-    'Stealth',
-    'assets/images/logo_stealth.png',
-    'Тёмный хром и карбоновая текстура в строгом стиле',
+    'Яркие неоновые контуры на тёмном фоне',
   ),
   sunset(
     'Sunset',
     'assets/images/logo_sunset.png',
-    'Тёплый закатный градиент с полупрозрачными рамками',
-  ),
-  aquaEmerald(
-    'Aqua Emerald',
-    'assets/images/logo_aqua_emerald.png',
-    'Свежий бирюзово-изумрудный градиент со стеклянным эффектом',
-  ),
-  vintage(
-    'Vintage',
-    'assets/images/logo_vintage.png',
-    'Ретро-открытка с потёртой бумагой и винтажной камерой',
+    'Тёплый закатный градиент с мягким свечением',
   );
 
   const ZLogoStyle(this.label, this.asset, this.description);
@@ -89,7 +74,7 @@ enum ZLogoStyle {
   /// Пояснение в одну строку для экрана выбора.
   final String description;
 
-  /// Короткий ключ стиля (`classic`, `dark_mode`, …). Им нативные части
+  /// Короткий ключ стиля (`default`, `film`, …). Им нативные части
   /// Android/iOS переключают иконку приложения на рабочем столе.
   String get iconKey => asset
       .split('/')
@@ -101,7 +86,14 @@ enum ZLogoStyle {
     for (final s in ZLogoStyle.values) {
       if (s.name == value) return s;
     }
-    return ZLogoStyle.classic;
+    return ZLogoStyle.defaultStyle;
+  }
+
+  static ZLogoStyle fromIconKey(String? key) {
+    for (final s in ZLogoStyle.values) {
+      if (s.iconKey == key) return s;
+    }
+    return ZLogoStyle.defaultStyle;
   }
 }
 

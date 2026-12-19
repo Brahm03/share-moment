@@ -61,13 +61,21 @@ class NativeBridgeService {
   }
 
   /// Переключает иконку приложения на рабочем столе под выбранный стиль
-  /// логотипа. [iconKey] — короткий ключ стиля (см. ZLogoStyle.iconKey).
-  /// На платформах без поддержки вызов тихо игнорируется.
+  /// логотипа и сохраняет выбор в локальном кеше устройства.
   static Future<void> setAppIcon(String iconKey) async {
     try {
       await _channel.invokeMethod('setAppIcon', {'iconKey': iconKey});
     } catch (_) {
       // Платформа не умеет менять иконку — не роняем приложение.
+    }
+  }
+
+  /// Читает сохранённый ключ иконки из локального кеша устройства.
+  static Future<String?> getAppIcon() async {
+    try {
+      return await _channel.invokeMethod<String>('getAppIcon');
+    } catch (_) {
+      return null;
     }
   }
 

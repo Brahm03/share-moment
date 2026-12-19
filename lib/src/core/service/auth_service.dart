@@ -77,13 +77,66 @@ class AuthService {
   Future<User?> signUpWithEmail({
     required String email,
     required String password,
+    required String username,
   }) async {
+    final normalized = username
+        .trim()
+        .toLowerCase()
+        .replaceAll(RegExp(r'^@+'), '');
+    if (!RegExp(r'^[a-z0-9._]{3,24}$').hasMatch(normalized)) {
+      throw const AuthException(
+        'Username 3–24 ta belgidan iborat bo‘lsin (a-z, 0-9, ., _).',
+      );
+    }
+
+    final handle = '@$normalized';
+    final existing = await _firestore
+        .collection('users')
+        .where('handle', isEqualTo: handle)
+        .limit(1)
+        .get();
+    if (existing.docs.isNotEmpty) {
+      throw const AuthException(
+        'Bu username allaqachon mavjud. Iltimos, boshqa username kiriting.',
+      );
+    }
+
     try {
       final credential = await _auth.createUserWithEmailAndPassword(
         email: email.trim(),
         password: password,
       );
-      return credential.user;
+      final user = credential.user;
+      if (user != null) {
+        await user.updateDisplayName(normalized);
+        await _firestore.collection('users').doc(user.uid).set({
+          'uid': user.uid,
+          'displayName': normalized,
+          'handle': handle,
+          'username': normalized,
+          'email': user.email ?? email.trim(),
+          'photoUrl': user.photoURL,
+          'bannerUrl': null,
+          'bannerColor': null,
+          'bio': 'Setlog Creator',
+          'followersCount': 0,
+          'followingCount': 0,
+          'momentsCount': 0,
+          'totalViews': 0,
+          'providers': const ['password'],
+          'createdAt': FieldValue.serverTimestamp(),
+          'updatedAt': FieldValue.serverTimestamp(),
+          'statusMusic': null,
+          'settings': {
+            'pushNotifications': true,
+            'autoSaveToCameraRoll': false,
+            'privateAccount': false,
+            'videoQuality': 'fhd60',
+            'blockedUsers': <dynamic>[],
+          },
+        }, SetOptions(merge: true));
+      }
+      return user;
     } on FirebaseAuthException catch (e) {
       throw AuthException(_mapFirebaseError(e));
     }

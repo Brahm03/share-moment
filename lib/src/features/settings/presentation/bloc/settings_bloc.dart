@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
+import 'package:share_moment/src/core/localization/app_language.dart';
 import 'package:share_moment/src/core/utils/native_bridge_service.dart';
 import 'package:share_moment/src/features/settings/repository/setting_repository.dart';
 
@@ -14,6 +15,7 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
     : _repository = settingsRepository,
       super(const SettingsState()) {
     on<SettingsStarted>(_onStarted);
+    unawaited(_loadCachedIcon());
     on<SettingsCleared>(_onCleared);
     on<SettingsPushToggled>(
       (e, emit) =>
@@ -38,13 +40,25 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
     );
     on<SettingsLogoStyleChanged>((e, emit) {
       _syncAppIcon(e.style);
-      return _update(emit, state.data.copyWith(logoStyle: e.style));
+      emit(
+        state.copyWith(
+          status: SettingsStatus.loaded,
+          data: state.data.copyWith(logoStyle: e.style),
+        ),
+      );
+    });
+    on<_SettingsLocalIconLoaded>((e, emit) {
+      _appliedIconKey = e.style.iconKey;
+      emit(state.copyWith(data: state.data.copyWith(logoStyle: e.style)));
     });
     on<SettingsAppDesignChanged>(
       (e, emit) => _update(emit, state.data.copyWith(appDesign: e.skin)),
     );
     on<SettingsNavLabelModeChanged>(
       (e, emit) => _update(emit, state.data.copyWith(navLabelMode: e.mode)),
+    );
+    on<SettingsLanguageChanged>(
+      (e, emit) => _update(emit, state.data.copyWith(language: e.language)),
     );
     on<SettingsUserUnblocked>(_onUnblock);
     on<_SettingsStreamUpdated>(_onStreamUpdated);
@@ -89,20 +103,31 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
     await _reset(emit);
   }
 
+  Future<void> _loadCachedIcon() async {
+    final key = await NativeBridgeService.getAppIcon();
+    if (key != null && !isClosed) {
+      add(_SettingsLocalIconLoaded(ZLogoStyle.fromIconKey(key)));
+    }
+  }
+
   Future<void> _reset(Emitter<SettingsState> emit) async {
     await _settingsSub?.cancel();
     _settingsSub = null;
     _activeUid = null;
-    _syncAppIcon(ZLogoStyle.classic);
-    emit(const SettingsState());
+    emit(SettingsState(data: SettingsData(logoStyle: state.data.logoStyle)));
   }
 
   void _onStreamUpdated(
     _SettingsStreamUpdated event,
     Emitter<SettingsState> emit,
   ) {
-    _syncAppIcon(event.data.logoStyle);
-    emit(state.copyWith(status: SettingsStatus.loaded, data: event.data));
+    // Стиль иконки хранится только локально в кеше устройства, не в Firebase.
+    emit(
+      state.copyWith(
+        status: SettingsStatus.loaded,
+        data: event.data.copyWith(logoStyle: state.data.logoStyle),
+      ),
+    );
   }
 
   void _onStreamFailed(

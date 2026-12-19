@@ -13,6 +13,7 @@ abstract interface class AuthRepository {
   Future<User?> signUpWithEmail({
     required String email,
     required String password,
+    required String username,
   });
 
   Future<User?> signInWithGoogle();
@@ -43,8 +44,13 @@ class AuthRepositoryImpl implements AuthRepository {
   Future<User?> signUpWithEmail({
     required String email,
     required String password,
+    required String username,
   }) {
-    return _authService.signUpWithEmail(email: email, password: password);
+    return _authService.signUpWithEmail(
+      email: email,
+      password: password,
+      username: username,
+    );
   }
 
   @override

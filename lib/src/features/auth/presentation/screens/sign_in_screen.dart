@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
-import 'package:share_moment/src/core/utils/z_layout.dart';
+import 'package:share_moment/src/core/localization/app_localizations.dart';
+import 'package:share_moment/src/core/localization/language_picker.dart';
 import 'package:share_moment/src/core/utils/zest_snackbar.dart';
 import 'package:share_moment/src/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:share_moment/src/features/auth/presentation/screens/sign_up_screen.dart';
@@ -36,10 +37,11 @@ class _SignInScreenState extends State<SignInScreen> {
     final email = _emailController.text.trim();
     final password = _passwordController.text;
 
+    final l10n = context.l10n;
     setState(() {
-      _emailError = !email.contains('@') ? 'To‘g‘ri email kiriting' : null;
+      _emailError = !email.contains('@') ? l10n.invalidEmailError : null;
       _passwordError =
-          password.length < 6 ? 'Parol kamida 6 ta belgidan iborat bo‘lsin' : null;
+          password.length < 6 ? l10n.shortPasswordError : null;
     });
 
     if (_emailError != null || _passwordError != null) return;
@@ -63,6 +65,7 @@ class _SignInScreenState extends State<SignInScreen> {
       },
       builder: (context, state) {
         final isLoading = state is AuthLoading;
+        final l10n = context.l10n;
 
         const Widget header = AuthHeader(
           title: 'Welcome back',
@@ -173,7 +176,84 @@ class _SignInScreenState extends State<SignInScreen> {
           backgroundColor: Z.canvas,
           body: Stack(
             children: [
-              SafeArea(child: content),
+              SafeArea(
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(22, 0, 22, 28),
+                  children: [
+                    const SizedBox(height: 8),
+                    const AuthLanguageButton(),
+                    AuthHeader(
+                      title: l10n.welcomeBack,
+                      subtitle: l10n.signInSubtitle,
+                    ),
+                    const SizedBox(height: 18),
+                    SocialAuthSection(
+                      onGoogleTap: isLoading
+                          ? null
+                          : () => context
+                              .read<AuthBloc>()
+                              .add(const AuthSignInWithGoogleRequested()),
+                      onFacebookTap: isLoading
+                          ? null
+                          : () => context
+                              .read<AuthBloc>()
+                              .add(const AuthSignInWithFacebookRequested()),
+                    ),
+                    const SizedBox(height: 18),
+                    const AuthDivider(),
+                    const SizedBox(height: 18),
+                    ZField(
+                      label: l10n.emailLabel,
+                      hint: 'name@example.com',
+                      icon: Icons.mail_outline,
+                      controller: _emailController,
+                      keyboardType: TextInputType.emailAddress,
+                      textInputAction: TextInputAction.next,
+                      errorText: _emailError,
+                    ),
+                    const SizedBox(height: 14),
+                    ZField(
+                      label: l10n.passwordLabel,
+                      hint: '••••••••',
+                      icon: Icons.lock_outline,
+                      trailing: _obscurePassword
+                          ? Icons.visibility_outlined
+                          : Icons.visibility_off_outlined,
+                      onTrailingTap: () =>
+                          setState(() => _obscurePassword = !_obscurePassword),
+                      obscure: _obscurePassword,
+                      controller: _passwordController,
+                      textInputAction: TextInputAction.done,
+                      errorText: _passwordError,
+                    ),
+                    const SizedBox(height: 18),
+                    ZButton(
+                      label: l10n.signInButton,
+                      trailingIcon: Icons.arrow_forward,
+                      tone: ZTone.primary,
+                      onTap: isLoading ? null : _submit,
+                    ),
+                    const SizedBox(height: 18),
+                    GestureDetector(
+                      onTap: isLoading
+                          ? null
+                          : () {
+                              Navigator.of(context).push(
+                                MaterialPageRoute(
+                                  builder: (_) => const SignUpScreen(),
+                                ),
+                              );
+                            },
+                      child: Center(
+                        child: Text(
+                          '${l10n.noAccountPrompt} ${l10n.signUpButton}',
+                          style: Z.text(12.5, w: FontWeight.w700, color: Z.ink2),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
               if (isLoading)
                 Container(
                   color: Colors.black26,
