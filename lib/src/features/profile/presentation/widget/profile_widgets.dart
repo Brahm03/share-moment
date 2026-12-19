@@ -8,6 +8,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
 import 'package:share_moment/src/core/utils/zest_snackbar.dart';
+import 'package:share_moment/src/core/utils/z_layout.dart';
 import 'package:share_moment/src/features/moment/repository/moment_repository.dart';
 import 'package:share_moment/src/features/profile/repository/profile_repository.dart';
 import 'package:share_moment/widgets/shimmer_box.dart';
@@ -439,6 +440,7 @@ Future<void> showEditProfileSheet(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
+    constraints: ZLayout.sheetConstraints(context),
     builder: (_) => _EditProfileSheet(
       currentName: currentName,
       currentBio: currentBio,
@@ -548,6 +550,7 @@ Future<ImageSource?> showAvatarSourceSheet(BuildContext context) {
   return showModalBottomSheet<ImageSource>(
     context: context,
     backgroundColor: Colors.transparent,
+    constraints: ZLayout.sheetConstraints(context),
     builder: (ctx) => SafeArea(
       top: false,
       child: Padding(
@@ -1467,23 +1470,33 @@ class ProfileMomentsGrid extends StatelessWidget {
     final vk = Z.isVk;
     return SliverPadding(
       padding: EdgeInsets.symmetric(horizontal: vk ? 10 : 20),
-      sliver: SliverGrid(
-        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: 3,
-          mainAxisSpacing: vk ? 3 : 10,
-          crossAxisSpacing: vk ? 3 : 10,
-          childAspectRatio: vk ? 0.85 : 0.82,
-        ),
-        delegate: SliverChildBuilderDelegate((context, index) {
-          final moment = moments[index];
-          return ProfileMomentTile(
-            moment: moment,
-            onTap: () => onOpen(index),
-            onLongPress: (onLongPress == null || moment.id.isEmpty)
-                ? null
-                : () => onLongPress!(moment),
+      sliver: SliverLayoutBuilder(
+        builder: (context, constraints) {
+          // Число колонок зависит от фактической ширины: 3 на телефоне,
+          // 4 на планшете, 5 на большом экране (и корректно — внутри панели).
+          final columns = ZLayout.gridColumns(
+            context,
+            paneWidth: constraints.crossAxisExtent,
           );
-        }, childCount: moments.length),
+          return SliverGrid(
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: columns,
+              mainAxisSpacing: vk ? 3 : 10,
+              crossAxisSpacing: vk ? 3 : 10,
+              childAspectRatio: vk ? 0.85 : 0.82,
+            ),
+            delegate: SliverChildBuilderDelegate((context, index) {
+              final moment = moments[index];
+              return ProfileMomentTile(
+                moment: moment,
+                onTap: () => onOpen(index),
+                onLongPress: (onLongPress == null || moment.id.isEmpty)
+                    ? null
+                    : () => onLongPress!(moment),
+              );
+            }, childCount: moments.length),
+          );
+        },
       ),
     );
   }
@@ -1721,6 +1734,7 @@ Future<void> showBannerSheet(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
+    constraints: ZLayout.sheetConstraints(context),
     builder: (ctx) => _BannerSheet(
       bannerUrl: bannerUrl,
       bannerColor: bannerColor,

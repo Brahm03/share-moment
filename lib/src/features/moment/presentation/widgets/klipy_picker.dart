@@ -4,6 +4,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
 import 'package:share_moment/src/core/service/klipy_service.dart';
+import 'package:share_moment/src/core/utils/z_layout.dart';
 import 'package:share_moment/widgets/shimmer_box.dart';
 import 'package:share_moment/widgets/zest_widgets.dart';
 
@@ -13,6 +14,7 @@ Future<GifItem?> showKlipyPicker(BuildContext context) {
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
+    constraints: ZLayout.sheetConstraints(context),
     builder: (_) => const _KlipyPickerSheet(),
   );
 }

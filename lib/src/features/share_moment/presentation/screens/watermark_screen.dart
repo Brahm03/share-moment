@@ -5,6 +5,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
 import 'package:share_moment/src/core/service/watermark_service.dart';
+import 'package:share_moment/src/core/utils/z_layout.dart';
 
 import '../../../../../widgets/zest_widgets.dart';
 import '../bloc/watermark_bloc.dart';
@@ -168,54 +169,92 @@ class _WatermarkViewState extends State<_WatermarkView> {
       body: BlocBuilder<WatermarkBloc, WatermarkState>(
         builder: (context, state) {
           final canGenerate = state.hasSource && !state.isProcessing;
+          // Планшет и двухэкранные устройства: слева превью, справа настройки.
+          final bool twoPane =
+              ZLayout.widthOf(context) >= 720 || ZLayout.hasHinge(context);
+
+          final Column previewSection = Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // 1. Preview + Camera / Gallery card
+              _previewCard(state),
+              if (state.hasResult) ...[
+                const SizedBox(height: 12),
+                _resultInfo(state.result!.length),
+              ],
+              if (state.error != null) ...[
+                const SizedBox(height: 12),
+                _errorInfo(state.error!),
+              ],
+            ],
+          );
+
+          final Column formSection = Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const SizedBox(height: 14),
+              // 2. Text & Stamp settings card
+              _settingsCard(state),
+              const SizedBox(height: 20),
+              // 3. Primary CTA
+              IgnorePointer(
+                ignoring: !canGenerate,
+                child: Opacity(
+                  opacity: canGenerate ? 1 : 0.55,
+                  child: ZButton(
+                    label: state.isProcessing ? 'Обработка…' : 'Нанести штамп',
+                    icon: Icons.auto_fix_high_outlined,
+                    tone: ZTone.primary,
+                    onTap: canGenerate
+                        ? () => context.read<WatermarkBloc>().add(
+                            const WatermarkGenerationRequested(),
+                          )
+                        : null,
+                  ),
+                ),
+              ),
+            ],
+          );
+
+          final header = const ZHeader(
+            title: 'Фото со штампом',
+            showBack: true,
+          );
+
+          if (twoPane) {
+            return ZTwoPane(
+              tabletStartWidth: 420,
+              startPane: ZPage(
+                children: [
+                  header,
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
+                    child: previewSection,
+                  ),
+                  SizedBox(height: MediaQuery.paddingOf(context).bottom + 8),
+                ],
+              ),
+              endPane: ZPage(
+                children: [
+                  SizedBox(height: MediaQuery.paddingOf(context).top + 14),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
+                    child: formSection,
+                  ),
+                  const SizedBox(height: 16),
+                ],
+              ),
+            );
+          }
 
           return ZPage(
             children: [
-              const ZHeader(title: 'Фото со штампом', showBack: true),
+              header,
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // 1. Preview + Camera / Gallery card
-                    _previewCard(state),
-
-                    if (state.hasResult) ...[
-                      const SizedBox(height: 12),
-                      _resultInfo(state.result!.length),
-                    ],
-                    if (state.error != null) ...[
-                      const SizedBox(height: 12),
-                      _errorInfo(state.error!),
-                    ],
-
-                    const SizedBox(height: 14),
-
-                    // 2. Text & Stamp settings card
-                    _settingsCard(state),
-
-                    const SizedBox(height: 20),
-
-                    // 3. Primary CTA
-                    IgnorePointer(
-                      ignoring: !canGenerate,
-                      child: Opacity(
-                        opacity: canGenerate ? 1 : 0.55,
-                        child: ZButton(
-                          label: state.isProcessing
-                              ? 'Обработка…'
-                              : 'Нанести штамп',
-                          icon: Icons.auto_fix_high_outlined,
-                          tone: ZTone.primary,
-                          onTap: canGenerate
-                              ? () => context
-                                  .read<WatermarkBloc>()
-                                  .add(const WatermarkGenerationRequested())
-                              : null,
-                        ),
-                      ),
-                    ),
-                  ],
+                  children: [...previewSection.children, formSection],
                 ),
               ),
             ],

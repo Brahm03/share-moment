@@ -8,12 +8,15 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
 import 'package:share_moment/src/core/utils/profile_widget_sync.dart';
+import 'package:share_moment/src/core/utils/z_layout.dart';
+import 'package:share_moment/src/core/widgets/z_app_icon.dart';
 import 'package:share_moment/src/features/moment/repository/moment_repository.dart';
 import 'package:share_moment/src/features/profile/presentation/bloc/profile_bloc.dart';
 import 'package:share_moment/src/features/settings/presentation/bloc/settings_bloc.dart';
 import 'package:share_moment/src/features/settings/repository/setting_repository.dart';
 
 import '../../../../../widgets/glass_dock.dart';
+import '../../../../../widgets/z_nav_rail.dart';
 import '../../../../../widgets/zest_widgets.dart';
 import '../../../chat/presentation/screens/chat_screen.dart';
 import '../../../explore/presentation/screens/explore_screen.dart';
@@ -166,8 +169,9 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
       final ui.Image image = await boundary.toImage(pixelRatio: 0.06);
       final int width = image.width;
       final int height = image.height;
-      final ByteData? bytes =
-          await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+      final ByteData? bytes = await image.toByteData(
+        format: ui.ImageByteFormat.rawRgba,
+      );
       image.dispose();
       if (bytes == null || width <= 0 || height <= 0) return;
 
@@ -288,14 +292,20 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
     }
 
     final bool vk = Z.skin == AppSkin.vk;
+    final bool wide = ZLayout.isWide(context);
+    final double railWidth = _NavRail.widthFor(context, showLabels);
     final safeBottom = MediaQuery.paddingOf(context).bottom;
     final barHeight = vk
         ? (showLabels ? ZDock.vkBarHeight : ZDock.vkIconOnlyBarHeight)
         : (showLabels ? ZDock.occupiedHeight : ZDock.iconOnlyOccupiedHeight);
-    final dockInset = safeBottom + barHeight;
+    // На широких экранах нижнего дока нет — контент не резервирует под него
+    // место. На телефонах отступ считается как раньше.
+    final dockInset = wide ? 0.0 : safeBottom + barHeight;
 
     final content = ZDockInset(
-      bottom: dockInset,
+      // На широких экранах нижнего дока нет — рейл стоит слева, поэтому
+      // нижний отступ обнуляем, чтобы под контентом не оставалось пустоты.
+      bottom: wide ? 0 : dockInset,
       child: _SlidingTabs(
         index: _index,
         fromSlot: _fromSlot,
@@ -310,7 +320,7 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
       ),
     );
 
-    final Widget measuredContent = (vk && !glassDock)
+    final Widget measuredContent = (vk && !glassDock && !wide)
         ? RepaintBoundary(key: _dockProbeKey, child: content)
         : content;
 
@@ -318,6 +328,29 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
       onNotification: _handleScroll,
       child: measuredContent,
     );
+
+    // Широкие экраны (развёрнутый складной, планшет, Duo): нижний док заменяем
+    // на боковой рейл [ZNavRail] — колонка сбоку не растягивается на всю ширину
+    // и оставляет контенту читаемую ширину. Стеклянный док — тоже нижний, на
+    // широких экранах он уступает место рейлу.
+    if (wide) {
+      return Scaffold(
+        backgroundColor: Z.canvas,
+        body: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ZNavRail(
+              index: _index,
+              onChanged: _onTabChanged,
+              onCompose: _openComposer,
+              onReselect: _refreshTab,
+              showLabels: showLabels,
+            ),
+            Expanded(child: scrollableContent),
+          ],
+        ),
+      );
+    }
 
     if (glassDock) {
       return ZGlassDock(
@@ -328,6 +361,27 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
         onReselect: _refreshTab,
         visible: _navVisible,
         showLabels: showLabels,
+      );
+    }
+
+    if (wide) {
+      return Scaffold(
+        backgroundColor: Z.canvas,
+        body: ZLeadingInsetScope(
+          inset: railWidth,
+          child: Row(
+            children: [
+              _NavRail(
+                index: _index,
+                showLabels: showLabels,
+                onChanged: _onTabChanged,
+                onCompose: _openComposer,
+                onReselect: _refreshTab,
+              ),
+              Expanded(child: scrollableContent),
+            ],
+          ),
+        ),
       );
     }
 
@@ -403,6 +457,189 @@ class _SlidingTabs extends StatelessWidget {
             child: RepaintBoundary(child: Z.backdrop(child: child)),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Левый рейл навигации для планшетов и развёрнутых складных устройств.
+///
+/// Заменяет нижний док: сверху логотип, затем четыре вкладки и кнопка «+».
+/// Оформление зависит от активного скина: Lumen — «стекло» ([Z.glass] с
+/// [Z.glassBorder]), Zest — плотная панель ([Z.surface] с [Z.outline]).
+class _NavRail extends StatelessWidget {
+  const _NavRail({
+    required this.index,
+    required this.showLabels,
+    required this.onChanged,
+    required this.onCompose,
+    required this.onReselect,
+  });
+
+  final int index;
+  final bool showLabels;
+  final ValueChanged<int> onChanged;
+  final VoidCallback onCompose;
+  final ValueChanged<int> onReselect;
+
+  /// Порядок вкладок по вертикали: Feed, Explore, Chat, Profile.
+  static const List<int> _order = [0, 1, 3, 2];
+  static const List<(ZIconGlyph, String)> _meta = [
+    (ZIconGlyph.feed, 'Feed'),
+    (ZIconGlyph.explore, 'Explore'),
+    (ZIconGlyph.chat, 'Chat'),
+    (ZIconGlyph.person, 'Profile'),
+  ];
+
+  /// Компактный рейл только с иконками (80) на средних экранах; расширенный
+  /// рейл с подписями (210) на больших планшетах, когда включены подписи.
+  static double widthFor(BuildContext context, bool showLabels) {
+    final double w = ZLayout.widthOf(context);
+    final bool expanded = showLabels && w >= 1050;
+    return expanded ? 210 : 80;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bool vk = Z.isVk;
+    final double width = widthFor(context, showLabels);
+    final bool expanded = width > 120;
+
+    final Widget body = SafeArea(
+      right: false,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          const SizedBox(height: 16),
+          ZLogo(size: expanded ? 44 : 36, rotation: vk ? 0 : -0.06),
+          const SizedBox(height: 22),
+          for (int i = 0; i < _order.length; i++) ...[
+            _RailItem(
+              glyph: _meta[i].$1,
+              label: _meta[i].$2,
+              selected: _order[i] == index,
+              showLabel: expanded,
+              onTap: () {
+                Z.hapticTap();
+                final int slot = _order[i];
+                if (slot == index) {
+                  onReselect(slot);
+                } else {
+                  onChanged(slot);
+                }
+              },
+            ),
+            const SizedBox(height: 6),
+          ],
+          const Spacer(),
+          _RailItem(
+            glyph: ZIconGlyph.add,
+            label: 'Create',
+            selected: false,
+            showLabel: expanded,
+            accent: true,
+            onTap: () {
+              Z.hapticTap();
+              onCompose();
+            },
+          ),
+          const SizedBox(height: 16),
+        ],
+      ),
+    );
+
+    return Container(
+      width: width,
+      decoration: BoxDecoration(
+        color: vk ? Z.glass : Z.surface,
+        border: Border(
+          right: BorderSide(
+            color: vk ? Z.glassBorder : Z.outline,
+            width: vk ? 0.8 : 2,
+          ),
+        ),
+      ),
+      child: vk
+          ? BackdropFilter(
+              filter: ui.ImageFilter.blur(
+                sigmaX: Z.glassBlur,
+                sigmaY: Z.glassBlur,
+              ),
+              child: body,
+            )
+          : body,
+    );
+  }
+}
+
+class _RailItem extends StatelessWidget {
+  const _RailItem({
+    required this.glyph,
+    required this.label,
+    required this.selected,
+    required this.showLabel,
+    required this.onTap,
+    this.accent = false,
+  });
+
+  final ZIconGlyph glyph;
+  final String label;
+  final bool selected;
+  final bool showLabel;
+  final VoidCallback onTap;
+  final bool accent;
+
+  @override
+  Widget build(BuildContext context) {
+    final bool vk = Z.isVk;
+    final Color fg = accent
+        ? Z.onPrimary
+        : (selected ? Z.primary : (vk ? Z.ink : Z.ink2));
+    final Color? bg = accent
+        ? Z.primary
+        : (selected ? Z.primarySoft.withValues(alpha: 0.55) : null);
+
+    final Border? border = accent
+        ? Border.all(color: Z.primary, width: 1.4)
+        : (selected
+              ? Border.all(
+                  color: vk ? Z.glassBorder : Z.primary,
+                  width: 1.6,
+                )
+              : (vk ? null : Border.all(color: Z.line2, width: 1.4)));
+
+    final Widget inner = showLabel
+        ? Row(
+            children: [
+              ZAppIcon(glyph, size: 24, color: fg, filled: selected),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Z.text(14, w: FontWeight.w700, color: fg),
+                ),
+              ),
+            ],
+          )
+        : Center(child: ZAppIcon(glyph, size: 25, color: fg, filled: selected));
+
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: Z.motionFast,
+        curve: Z.motionCurve,
+        height: 54,
+        width: showLabel ? null : 60,
+        padding: EdgeInsets.symmetric(horizontal: showLabel ? 14 : 0),
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.circular(showLabel ? 16 : 18),
+          border: border,
+        ),
+        child: inner,
       ),
     );
   }

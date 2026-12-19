@@ -7,6 +7,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
 import 'package:share_moment/src/core/utils/zest_snackbar.dart';
+import 'package:share_moment/src/core/utils/z_layout.dart';
 import 'package:share_moment/src/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:share_moment/src/features/auth/presentation/extensions/auth_user_x.dart';
 import 'package:share_moment/src/features/moment/model/moment_post.dart';
@@ -259,6 +260,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       final action = await showModalBottomSheet<String>(
         context: context,
         backgroundColor: Colors.transparent,
+        constraints: ZLayout.sheetConstraints(context),
         builder: (ctx) => _MomentActionsSheet(isPrivate: moment.post.isPrivate),
       );
       if (action == null || !context.mounted) return;
@@ -300,116 +302,151 @@ class _ProfileScreenState extends State<ProfileScreen> {
           );
         }
 
-        return CustomScrollView(
-          controller: _scroll,
-          physics: const AlwaysScrollableScrollPhysics(
-            parent: BouncingScrollPhysics(),
+        final headerSlivers = <Widget>[
+          ProfileSliverAppBar(
+            displayName: displayName,
+            bannerUrl: p.bannerUrl,
+            bannerColor: p.bannerColor,
+            photoUrl: photoUrl,
+            collapsed: _collapsed,
+            collapseProgress: _collapseProgress,
+            onChangeBanner: _changeBanner,
+            onAvatarTap: _changeAvatar,
+            actions: [
+              NotificationBellButton(compact: true),
+              const SizedBox(width: 8),
+              ProfileAppBarBadge(
+                icon: Icons.edit_outlined,
+                tooltip: 'Редактировать',
+                onTap: openEditProfile,
+              ),
+              const SizedBox(width: 8),
+              ProfileAppBarBadge(
+                icon: Icons.ios_share_rounded,
+                tooltip: 'Поделиться',
+                onTap: () => shareProfile(
+                  context,
+                  displayName: displayName,
+                  handle: handle,
+                ),
+              ),
+              const SizedBox(width: 8),
+              ProfileAppBarBadge(
+                icon: Icons.settings_outlined,
+                tooltip: 'Настройки',
+                onTap: () => SettingsScreen.open(context),
+              ),
+            ],
           ),
-          slivers: [
-            ProfileSliverAppBar(
+          SliverToBoxAdapter(
+            child: ProfileIdentityHeader(
               displayName: displayName,
-              bannerUrl: p.bannerUrl,
-              bannerColor: p.bannerColor,
-              photoUrl: photoUrl,
-              collapsed: _collapsed,
-              collapseProgress: _collapseProgress,
-              onChangeBanner: _changeBanner,
-              onAvatarTap: _changeAvatar,
-              actions: [
-                NotificationBellButton(compact: true),
-                const SizedBox(width: 8),
-                ProfileAppBarBadge(
-                  icon: Icons.edit_outlined,
-                  tooltip: 'Редактировать',
-                  onTap: openEditProfile,
-                ),
-                const SizedBox(width: 8),
-                ProfileAppBarBadge(
-                  icon: Icons.ios_share_rounded,
-                  tooltip: 'Поделиться',
-                  onTap: () => shareProfile(
-                    context,
-                    displayName: displayName,
-                    handle: handle,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                ProfileAppBarBadge(
-                  icon: Icons.settings_outlined,
-                  tooltip: 'Настройки',
-                  onTap: () => SettingsScreen.open(context),
-                ),
-              ],
+              email: email,
+              bio: p.bio,
+              onEditBio: openEditProfile,
             ),
-            SliverToBoxAdapter(
-              child: ProfileIdentityHeader(
-                displayName: displayName,
-                email: email,
-                bio: p.bio,
-                onEditBio: openEditProfile,
+          ),
+          SliverToBoxAdapter(
+            child: ProfileStatsRow(
+              uploads: '${p.uploads}',
+              followers: p.followers,
+              following: p.following,
+              onFollowersTap: () => FollowListScreen.open(
+                context,
+                targetUid: currentUid,
+                title: displayName,
+                initialType: FollowListType.followers,
+              ),
+              onFollowingTap: () => FollowListScreen.open(
+                context,
+                targetUid: currentUid,
+                title: displayName,
+                initialType: FollowListType.following,
               ),
             ),
-            SliverToBoxAdapter(
-              child: ProfileStatsRow(
-                uploads: '${p.uploads}',
-                followers: p.followers,
-                following: p.following,
-                onFollowersTap: () => FollowListScreen.open(
-                  context,
-                  targetUid: currentUid,
-                  title: displayName,
-                  initialType: FollowListType.followers,
-                ),
-                onFollowingTap: () => FollowListScreen.open(
-                  context,
-                  targetUid: currentUid,
-                  title: displayName,
-                  initialType: FollowListType.following,
-                ),
+          ),
+          SliverToBoxAdapter(
+            child: ProfileMusicStatus(
+              music: p.statusMusic,
+              editable: true,
+              onChanged: (m) => context.read<ProfileBloc>().add(
+                ProfileStatusMusicUpdated(m),
               ),
             ),
+          ),
+          SliverToBoxAdapter(
+            child: ProfileAnalyticsCard(
+              authorUid: p.uid,
+              momentsLabel: '${p.uploads}',
+              totalViewsInitial: p.totalViews,
+              engagementLabel: p.engagementRate,
+            ),
+          ),
+        ];
+
+        final bodySlivers = <Widget>[
+          SliverToBoxAdapter(
+            child: ProfileMomentsHeader(count: p.moments.length),
+          ),
+          if (p.moments.isEmpty)
+            const SliverToBoxAdapter(child: ProfileEmptyMoments())
+          else
+            ProfileMomentsGrid(
+              moments: p.moments,
+              onOpen: (index) =>
+                  openMoment(p.moments.map((e) => e.post).toList(), index),
+              onLongPress: showMomentActions,
+            ),
+          SliverToBoxAdapter(
+            child: _LinkedAccountsSection(providers: providers),
+          ),
+          if (p.activities.isNotEmpty || p.events.isNotEmpty)
             SliverToBoxAdapter(
-              child: ProfileMusicStatus(
-                music: p.statusMusic,
-                editable: true,
-                onChanged: (m) => context.read<ProfileBloc>().add(
-                  ProfileStatusMusicUpdated(m),
-                ),
+              child: _ActivitySection(
+                activities: p.activities,
+                events: p.events,
               ),
             ),
-            SliverToBoxAdapter(
-              child: ProfileAnalyticsCard(
-                authorUid: p.uid,
-                momentsLabel: '${p.uploads}',
-                totalViewsInitial: p.totalViews,
-                engagementLabel: p.engagementRate,
-              ),
-            ),
-            SliverToBoxAdapter(
-              child: ProfileMomentsHeader(count: p.moments.length),
-            ),
-            if (p.moments.isEmpty)
-              const SliverToBoxAdapter(child: ProfileEmptyMoments())
-            else
-              ProfileMomentsGrid(
-                moments: p.moments,
-                onOpen: (index) =>
-                    openMoment(p.moments.map((e) => e.post).toList(), index),
-                onLongPress: showMomentActions,
-              ),
-            SliverToBoxAdapter(
-              child: _LinkedAccountsSection(providers: providers),
-            ),
-            if (p.activities.isNotEmpty || p.events.isNotEmpty)
-              SliverToBoxAdapter(
-                child: _ActivitySection(
-                  activities: p.activities,
-                  events: p.events,
-                ),
-              ),
-            SliverToBoxAdapter(child: SizedBox(height: 28 + dockInset)),
-          ],
+          SliverToBoxAdapter(child: SizedBox(height: 28 + dockInset)),
+        ];
+
+        const physics = AlwaysScrollableScrollPhysics(
+          parent: BouncingScrollPhysics(),
         );
+
+        // Двухэкранный режим: слева — шапка профиля, справа — сетка моментов,
+        // разделённые ровно по физической петле.
+        if (ZLayout.hasHinge(context)) {
+          return ZTwoPane(
+            tabletStartWidth: 420,
+            startPane: CustomScrollView(
+              controller: _scroll,
+              physics: physics,
+              slivers: headerSlivers,
+            ),
+            endPane: CustomScrollView(
+              physics: physics,
+              slivers: bodySlivers,
+            ),
+          );
+        }
+
+        final Widget scrollView = CustomScrollView(
+          controller: _scroll,
+          physics: physics,
+          slivers: [...headerSlivers, ...bodySlivers],
+        );
+
+        // Планшет без петли: аккуратная центрированная колонка.
+        if (ZLayout.isTablet(context)) {
+          return Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 860),
+              child: scrollView,
+            ),
+          );
+        }
+        return scrollView;
       },
     );
   }

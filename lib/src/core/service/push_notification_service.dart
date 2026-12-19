@@ -8,16 +8,42 @@ import 'package:share_moment/src/core/utils/native_bridge_service.dart';
 import 'package:share_moment/src/features/chat/model/chat_conversation.dart';
 
 @pragma('vm:entry-point')
-Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
-  // Firebase Console yoki server orqali yuborilgan background pushlar uchun
+Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {}
+
+enum NotificationRouteKind { chat, post, profile, inbox }
+
+class NotificationRouteTarget {
+  const NotificationRouteTarget._({
+    required this.kind,
+    this.conversationId,
+    this.postId,
+    this.actorUid,
+  });
+
+  const NotificationRouteTarget.chat(String conversationId)
+      : this._(kind: NotificationRouteKind.chat, conversationId: conversationId);
+
+  const NotificationRouteTarget.post(String postId)
+      : this._(kind: NotificationRouteKind.post, postId: postId);
+
+  const NotificationRouteTarget.profile(String actorUid)
+      : this._(kind: NotificationRouteKind.profile, actorUid: actorUid);
+
+  const NotificationRouteTarget.inbox()
+      : this._(kind: NotificationRouteKind.inbox);
+
+  final NotificationRouteKind kind;
+  final String? conversationId;
+  final String? postId;
+  final String? actorUid;
 }
 
 class PushNotificationService {
   PushNotificationService({
     FirebaseMessaging? messaging,
     FirebaseFirestore? firestore,
-  }) : _messaging = messaging ?? FirebaseMessaging.instance,
-       _firestore = firestore ?? FirebaseFirestore.instance;
+  })  : _messaging = messaging ?? FirebaseMessaging.instance,
+        _firestore = firestore ?? FirebaseFirestore.instance;
 
   final FirebaseMessaging _messaging;
   final FirebaseFirestore _firestore;
@@ -39,11 +65,13 @@ class PushNotificationService {
 
   String? _currentUid;
   String? _activeConversationId;
-  String? _pendingChatId;
+  NotificationRouteTarget? _pendingTarget;
   RemoteMessage? _pendingInitialMessage;
 
-  /// Chat bildirishnomasi bosilganda `MainApp` orqali `ChatRoomScreen` ni ochadi.
   void Function(ChatConversation conversation)? onOpenChat;
+  void Function(String postId)? onOpenPost;
+  void Function(String uid)? onOpenProfile;
+  void Function()? onOpenNotifications;
 
   static const AndroidNotificationChannel _activityChannel =
       AndroidNotificationChannel(
@@ -61,21 +89,13 @@ class PushNotificationService {
         importance: Importance.high,
       );
 
-  /// Settings'dagi "Push Notifications" holatini sinxronlaydi.
-  void setEnabled(bool enabled) {
-    _enabled = enabled;
-  }
+  void setEnabled(bool enabled) => _enabled = enabled;
 
-  /// Foydalanuvchi ayni damda qaysi chat ichida turganini belgilaydi
-  /// (o'sha chat uchun ortiqcha banner chiqmasligi uchun).
-  void setActiveConversation(String conversationId) {
-    _activeConversationId = conversationId;
-  }
+  void setActiveConversation(String conversationId) =>
+      _activeConversationId = conversationId;
 
   void clearActiveConversation(String conversationId) {
-    if (_activeConversationId == conversationId) {
-      _activeConversationId = null;
-    }
+    if (_activeConversationId == conversationId) _activeConversationId = null;
   }
 
   Future<void> init() async {
@@ -98,12 +118,12 @@ class PushNotificationService {
     await androidPlugin?.createNotificationChannel(_activityChannel);
     await androidPlugin?.createNotificationChannel(_chatChannel);
 
-    // 1. Ilova ochiq turganda FCM orqali kelgan push
     await _onMessageSub?.cancel();
     _onMessageSub = FirebaseMessaging.onMessage.listen((RemoteMessage message) {
-      final chatId = _extractChatId(message);
-      if (chatId != null) {
-        if (!_enabled || _activeConversationId == chatId) return;
+      final target = _targetFromData(message.data);
+      if (target.kind == NotificationRouteKind.chat &&
+          target.conversationId != null) {
+        if (!_enabled || _activeConversationId == target.conversationId) return;
         final notif = message.notification;
         final title = notif?.title?.trim().isNotEmpty == true
             ? notif!.title!.trim()
@@ -112,18 +132,17 @@ class PushNotificationService {
             ? notif!.body!.trim()
             : (message.data['text']?.toString() ?? '');
         _showBanner(
-          id: chatId.hashCode,
+          id: target.conversationId!.hashCode,
           title: title,
           body: body,
           channel: _chatChannel,
-          payload: 'chat:$chatId',
+          payload: _encodePayload(target),
         );
         return;
       }
 
       final notif = message.notification;
       if (notif == null) return;
-
       final title = notif.title?.trim().isNotEmpty == true
           ? notif.title!.trim()
           : 'Setlog';
@@ -135,39 +154,28 @@ class PushNotificationService {
           title: title,
           body: body,
           channel: _activityChannel,
+          payload: _encodePayload(target),
         );
       }
       unawaited(_saveFcmToInbox(message, isRead: false));
     });
 
-    // 2. Ilova fonda turganda push bosib ochilganda
     await _onOpenedSub?.cancel();
-    _onOpenedSub = FirebaseMessaging.onMessageOpenedApp.listen((
-      RemoteMessage message,
-    ) {
-      final chatId = _extractChatId(message);
-      if (chatId != null) {
-        unawaited(_handleOpenChat(chatId));
-        return;
+    _onOpenedSub = FirebaseMessaging.onMessageOpenedApp.listen((message) {
+      final target = _targetFromData(message.data);
+      if (target.kind != NotificationRouteKind.chat) {
+        unawaited(_saveFcmToInbox(message, isRead: false));
       }
-      unawaited(_saveFcmToInbox(message, isRead: false));
+      unawaited(_dispatchTarget(target));
     });
 
-    // 3. Ilova butunlay yopiq holatdan push bosib ochilganda
     final initial = await _messaging.getInitialMessage();
     if (initial != null) {
-      final chatId = _extractChatId(initial);
-      if (chatId != null) {
-        if (_currentUid != null && onOpenChat != null) {
-          unawaited(_handleOpenChat(chatId));
-        } else {
-          _pendingChatId = chatId;
-        }
-      } else if (_currentUid != null) {
-        unawaited(_saveFcmToInbox(initial, isRead: false));
-      } else {
+      final target = _targetFromData(initial.data);
+      if (target.kind != NotificationRouteKind.chat) {
         _pendingInitialMessage = initial;
       }
+      _pendingTarget = target;
     }
   }
 
@@ -182,13 +190,13 @@ class PushNotificationService {
       unawaited(_saveFcmToInbox(msg, isRead: false));
     }
 
-    if (_pendingChatId != null) {
-      final chatId = _pendingChatId!;
-      _pendingChatId = null;
+    if (_pendingTarget != null) {
+      final target = _pendingTarget!;
+      _pendingTarget = null;
       unawaited(
         Future<void>.delayed(
           const Duration(milliseconds: 350),
-          () => _handleOpenChat(chatId),
+          () => _dispatchTarget(target),
         ),
       );
     }
@@ -235,6 +243,7 @@ class PushNotificationService {
                   title: item.actorName,
                   body: item.message,
                   channel: _activityChannel,
+                  payload: _encodePayload(_targetFromNotification(item)),
                 );
               }
             }
@@ -265,13 +274,11 @@ class PushNotificationService {
               _chatUnreadCounts.remove(change.doc.id);
               continue;
             }
-
             final conv = ChatConversation.fromDoc(change.doc, uid);
             final prevUnread = _chatUnreadCounts[conv.id] ?? 0;
             _chatUnreadCounts[conv.id] = conv.unreadCount;
 
-            final isIncoming =
-                conv.lastSenderUid.isNotEmpty &&
+            final isIncoming = conv.lastSenderUid.isNotEmpty &&
                 conv.lastSenderUid != uid &&
                 conv.unreadCount > prevUnread;
 
@@ -280,13 +287,12 @@ class PushNotificationService {
               final preview = conv.lastMessage.trim().isNotEmpty
                   ? conv.lastMessage.trim()
                   : 'New message';
-
               _showBanner(
                 id: conv.id.hashCode,
                 title: other.displayName,
                 body: preview,
                 channel: _chatChannel,
-                payload: 'chat:${conv.id}',
+                payload: _encodePayload(NotificationRouteTarget.chat(conv.id)),
               );
             }
           }
@@ -312,43 +318,107 @@ class PushNotificationService {
   }
 
   void _onLocalNotificationTap(NotificationResponse response) {
-    final payload = response.payload ?? '';
-    if (payload.startsWith('chat:')) {
-      final conversationId = payload.substring(5).trim();
-      if (conversationId.isNotEmpty) {
-        unawaited(_handleOpenChat(conversationId));
-      }
-    }
+    final target = _decodePayload(response.payload ?? '');
+    unawaited(_dispatchTarget(target));
   }
 
-  Future<void> _handleOpenChat(String conversationId) async {
-    if (conversationId.isEmpty || _activeConversationId == conversationId) {
-      return;
+  NotificationRouteTarget _targetFromNotification(AppNotification item) {
+    final postId = (item.postId ?? '').trim();
+    if ((item.type == NotificationType.like ||
+            item.type == NotificationType.comment ||
+            item.type == NotificationType.share) &&
+        postId.isNotEmpty) {
+      return NotificationRouteTarget.post(postId);
     }
+    if (item.actorUid.trim().isNotEmpty) {
+      return NotificationRouteTarget.profile(item.actorUid.trim());
+    }
+    return const NotificationRouteTarget.inbox();
+  }
 
+  NotificationRouteTarget _targetFromData(Map<String, dynamic> data) {
+    final type = (data['type']?.toString() ?? '').toLowerCase();
+    final convId = (data['conversationId']?.toString() ?? '').trim();
+    final postId = (data['postId']?.toString() ?? '').trim();
+    final actorUid = (data['actorUid']?.toString() ?? '').trim();
+
+    if (type == 'chat' && convId.isNotEmpty) {
+      return NotificationRouteTarget.chat(convId);
+    }
+    if ((type == 'like' || type == 'comment' || type == 'share') &&
+        postId.isNotEmpty) {
+      return NotificationRouteTarget.post(postId);
+    }
+    if (actorUid.isNotEmpty) {
+      return NotificationRouteTarget.profile(actorUid);
+    }
+    return const NotificationRouteTarget.inbox();
+  }
+
+  String _encodePayload(NotificationRouteTarget target) {
+    return switch (target.kind) {
+      NotificationRouteKind.chat => 'chat:${target.conversationId ?? ''}',
+      NotificationRouteKind.post => 'post:${target.postId ?? ''}',
+      NotificationRouteKind.profile => 'profile:${target.actorUid ?? ''}',
+      NotificationRouteKind.inbox => 'inbox',
+    };
+  }
+
+  NotificationRouteTarget _decodePayload(String raw) {
+    if (raw.startsWith('chat:')) {
+      final id = raw.substring(5).trim();
+      if (id.isNotEmpty) return NotificationRouteTarget.chat(id);
+    } else if (raw.startsWith('post:')) {
+      final id = raw.substring(5).trim();
+      if (id.isNotEmpty) return NotificationRouteTarget.post(id);
+    } else if (raw.startsWith('profile:')) {
+      final id = raw.substring(8).trim();
+      if (id.isNotEmpty) return NotificationRouteTarget.profile(id);
+    }
+    return const NotificationRouteTarget.inbox();
+  }
+
+  Future<void> _dispatchTarget(NotificationRouteTarget target) async {
     final uid = _currentUid;
-    final handler = onOpenChat;
-    if (uid == null || uid.isEmpty || handler == null) {
-      _pendingChatId = conversationId;
+    if (uid == null || uid.isEmpty) {
+      _pendingTarget = target;
       return;
     }
 
-    try {
-      final doc = await _firestore
-          .collection('conversations')
-          .doc(conversationId)
-          .get();
-      if (!doc.exists) return;
-      final conversation = ChatConversation.fromDoc(doc, uid);
-      handler(conversation);
-    } catch (_) {}
-  }
-
-  String? _extractChatId(RemoteMessage message) {
-    final type = message.data['type']?.toString().toLowerCase();
-    final id = message.data['conversationId']?.toString().trim();
-    if (type == 'chat' && id != null && id.isNotEmpty) return id;
-    return null;
+    switch (target.kind) {
+      case NotificationRouteKind.chat:
+        final convId = target.conversationId ?? '';
+        if (convId.isEmpty || _activeConversationId == convId) return;
+        final handler = onOpenChat;
+        if (handler == null) {
+          _pendingTarget = target;
+          return;
+        }
+        try {
+          final doc =
+              await _firestore.collection('conversations').doc(convId).get();
+          if (!doc.exists) return;
+          handler(ChatConversation.fromDoc(doc, uid));
+        } catch (_) {}
+      case NotificationRouteKind.post:
+        final postId = target.postId ?? '';
+        final handler = onOpenPost;
+        if (postId.isEmpty || handler == null) {
+          _pendingTarget = target;
+          return;
+        }
+        handler(postId);
+      case NotificationRouteKind.profile:
+        final actorUid = target.actorUid ?? '';
+        final handler = onOpenProfile;
+        if (actorUid.isEmpty || handler == null) {
+          _pendingTarget = target;
+          return;
+        }
+        handler(actorUid);
+      case NotificationRouteKind.inbox:
+        onOpenNotifications?.call();
+    }
   }
 
   Future<void> _saveFcmToInbox(
@@ -368,8 +438,15 @@ class PushNotificationService {
     final rawId = (message.messageId ?? '${title}_$body'.hashCode.toString())
         .replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
     final docId = 'fcm_$rawId';
-
     _shownIds.add(docId);
+
+    final rawType = (message.data['type']?.toString() ?? 'system').toLowerCase();
+    final type = NotificationType.values.firstWhere(
+      (e) => e.name == rawType,
+      orElse: () => NotificationType.system,
+    );
+    final postId = (message.data['postId']?.toString() ?? '').trim();
+    final actorUid = (message.data['actorUid']?.toString() ?? '').trim();
 
     try {
       await _firestore
@@ -378,9 +455,10 @@ class PushNotificationService {
           .collection('notifications')
           .doc(docId)
           .set({
-            'type': NotificationType.system.name,
-            'actorUid': '',
+            'type': type.name,
+            'actorUid': actorUid,
             'actorName': title,
+            if (postId.isNotEmpty) 'postId': postId,
             'commentText': body,
             'isRead': isRead,
             'createdAt': FieldValue.serverTimestamp(),

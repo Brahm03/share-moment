@@ -12,17 +12,9 @@ import 'package:share_moment/src/features/settings/presentation/screens/active_d
 import 'package:share_moment/src/features/settings/presentation/widget/settings_widgets.dart';
 import 'package:share_moment/widgets/zest_widgets.dart';
 
-/// Настройки аккаунта и приложения.
-///
-/// Это те же группы, что раньше жили на отдельном экране настроек
-/// (уведомления, оформление, аккаунт, выход). Показывается на собственном
-/// экране настроек — в страницу профиля встроен только вход в него,
-/// чтобы настройки не сливались с содержимым профиля.
 class SettingsBoard extends StatelessWidget {
   const SettingsBoard({super.key});
 
-  /// Внешние отступы группы: в VK — 16 для ровной сетки со статистикой,
-  /// в Zest — 22.
   static EdgeInsets get _groupPadding =>
       EdgeInsets.symmetric(horizontal: Z.isVk ? 16 : 22);
 
