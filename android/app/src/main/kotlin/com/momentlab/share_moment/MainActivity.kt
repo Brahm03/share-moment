@@ -7,7 +7,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
-import android.os.Bundle
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -17,18 +16,12 @@ import org.json.JSONObject
 class MainActivity : FlutterActivity() {
     private val CHANNEL = "com.momentlab.shareMoments/greeting"
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        // В debug-сборке при каждом запуске гарантируем включённый alias
-        // `.Icon_classic`: flutter_tools статически запускает именно его, и
-        // если на устройстве остался включённым другой стиль (состояние alias
-        // переживает переустановку APK), запуск из IDE падает с Error type 3.
-        val debuggable =
-            (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
-        if (debuggable) {
-            AppIconManager.apply(this, AppIconManager.DEFAULT_KEY)
-        }
-    }
+    /**
+     * Стиль иконки, выбранный, пока приложение открыто. Применяется в onStop:
+     * выключение alias, через который запущена задача, на многих устройствах
+     * закрывает приложение даже с DONT_KILL_APP.
+     */
+    private var pendingIconKey: String? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -95,7 +88,11 @@ class MainActivity : FlutterActivity() {
                 }
 
                 "setAppIcon" -> {
-                    AppIconManager.apply(this, call.argument<String>("iconKey") ?: AppIconManager.DEFAULT_KEY)
+                    val key = AppIconManager.normalize(call.argument<String>("iconKey"))
+                    // Выбор сохраняем сразу (getAppIcon вернёт его), а сами
+                    // компоненты переключаем при уходе приложения в фон.
+                    AppIconManager.saveKey(this, key)
+                    pendingIconKey = key
                     result.success(true)
                 }
 
@@ -105,6 +102,14 @@ class MainActivity : FlutterActivity() {
 
                 else -> result.notImplemented()
             }
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        pendingIconKey?.let { key ->
+            pendingIconKey = null
+            AppIconManager.apply(this, key)
         }
     }
 
@@ -121,8 +126,10 @@ class MainActivity : FlutterActivity() {
 
 /**
  * Сменные иконки приложения (см. <activity-alias> в AndroidManifest.xml):
- * ключ стиля логотипа -> имя alias-компонента. Включён ровно один alias —
- * тогда launcher показывает нужную иконку на рабочем столе.
+ * ключ стиля логотипа -> имя alias-компонента.
+ *
+ * Инвариант: в любой момент включён РОВНО ОДИН alias — и в release, и в debug.
+ * Если включено два, launcher показывает два значка приложения.
  */
 object AppIconManager {
     const val DEFAULT_KEY = "default"
@@ -130,64 +137,77 @@ object AppIconManager {
     private const val PREFS = "app_icon_prefs"
     private const val KEY_SELECTED = "selected_icon"
 
-    val aliases = mapOf(
-        "default" to ".Icon_default",
-        "film" to ".Icon_film",
-        "light" to ".Icon_light",
-        "mint" to ".Icon_mint",
-        "neon" to ".Icon_neon",
-        "sunset" to ".Icon_sunset",
+    private val aliases = mapOf(
+        "default" to "Icon_default",
+        "film" to "Icon_film",
+        "light" to "Icon_light",
+        "mint" to "Icon_mint",
+        "neon" to "Icon_neon",
+        "sunset" to "Icon_sunset",
     )
 
-    // Включает alias выбранного стиля и выключает остальные.
-    //
-    // В debug-сборке alias `classic` не выключаем никогда: flutter_tools
-    // статически выбирает из манифеста именно `.Icon_classic` и падает с
-    // `Error type 3 ... does not exist`, если на устройстве включён другой
-    // alias (состояние компонентов сохраняется между переустановками APK).
-    // Поэтому запуск из IDE всегда должен находить classic включённым.
+    /**
+     * Пакет Kotlin-классов (= `namespace` в build.gradle), относительно которого
+     * манифест разворачивает `.Icon_*`. Не context.packageName — это applicationId,
+     * он отличается, если флейвор добавляет applicationIdSuffix.
+     */
+    private val componentPackage: String =
+        MainActivity::class.java.name.substringBeforeLast('.')
+
+    fun normalize(iconKey: String?): String =
+        if (iconKey != null && aliases.containsKey(iconKey)) iconKey else DEFAULT_KEY
+
+    private fun component(context: Context, alias: String) =
+        ComponentName(context.packageName, "$componentPackage.$alias")
+
+    /** Включает alias выбранного стиля и явно выключает все остальные. */
     fun apply(context: Context, iconKey: String) {
-        val key = if (aliases.containsKey(iconKey)) iconKey else DEFAULT_KEY
+        val key = normalize(iconKey)
         val target = aliases.getValue(key)
-        val classicAlias = aliases.getValue(DEFAULT_KEY)
-        val debuggable =
-            (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
         val pm = context.packageManager
+
+        // Сначала включаем нужный, чтобы ни на миг не остаться без иконки...
+        setState(pm, component(context, target), PackageManager.COMPONENT_ENABLED_STATE_ENABLED)
+        // ...затем выключаем все остальные, включая Icon_default. Только явный
+        // DISABLED: COMPONENT_ENABLED_STATE_DEFAULT вернул бы Icon_default в
+        // состояние из манифеста (enabled="true") — и появился бы дубль.
         for (alias in aliases.values) {
-            val enabled = alias == target || (debuggable && alias == classicAlias)
-            val state = if (enabled) {
-                PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-            } else {
-                PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+            if (alias != target) {
+                setState(pm, component(context, alias), PackageManager.COMPONENT_ENABLED_STATE_DISABLED)
             }
-            // Имя alias нужно развернуть в полное имя класса, иначе
-            // PackageManager не найдёт компонент и иконка не переключится.
-            val fqName = if (alias.startsWith(".")) context.packageName + alias else alias
-            pm.setComponentEnabledSetting(
-                ComponentName(context.packageName, fqName),
-                state,
-                PackageManager.DONT_KILL_APP
-            )
         }
+        saveKey(context, key)
+    }
+
+    private fun setState(pm: PackageManager, cn: ComponentName, state: Int) {
+        // Не трогаем компонент, если он уже в нужном состоянии, — лишний вызов
+        // заставляет launcher перерисовываться.
+        if (pm.getComponentEnabledSetting(cn) == state) return
+        pm.setComponentEnabledSetting(cn, state, PackageManager.DONT_KILL_APP)
+    }
+
+    fun saveKey(context: Context, key: String) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit().putString(KEY_SELECTED, key).apply()
+            .edit().putString(KEY_SELECTED, normalize(key)).apply()
     }
 
     fun savedKey(context: Context): String =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString(KEY_SELECTED, DEFAULT_KEY) ?: DEFAULT_KEY
+        normalize(
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getString(KEY_SELECTED, DEFAULT_KEY)
+        )
 }
 
 /**
  * Состояние activity-alias, изменённое через setComponentEnabledSetting,
- * сохраняется на устройстве между переустановками APK. Из-за этого
- * flutter_tools, статически выбирающий `.Icon_classic` из манифеста, падает
- * с `Error type 3: Activity class ... .Icon_classic does not exist`, когда на
- * устройстве включён другой alias.
+ * сохраняется между переустановками APK. flutter_tools запускает первый
+ * LAUNCHER-компонент из манифеста (`.Icon_default`) и падает с Error type 3,
+ * если он выключен.
  *
- * При обновлении пакета (в т.ч. `flutter run`) синхронизируем состояние:
- * в debug возвращаем дефолтную иконку, чтобы запуск из IDE всегда работал,
- * в release — восстанавливаем выбор пользователя.
+ * Поэтому при обновлении пакета (в т.ч. `flutter run`):
+ *  - в debug возвращаем `default` (остальные alias при этом выключаются —
+ *    дублей нет);
+ *  - в release заново применяем выбор пользователя, чтобы состояние было чистым.
  */
 class InstallResetReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {

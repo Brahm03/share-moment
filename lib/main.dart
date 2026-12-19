@@ -285,10 +285,6 @@ class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
           child: BlocBuilder<SettingsBloc, SettingsState>(
             builder: (context, settingsState) {
               final mode = settingsState.data.themeMode;
-<<<<<<< HEAD
-       
-=======
->>>>>>> 5757a851746b0b298c7da7b3dc5b0b66059e3a37
               Z.brightness = _brightnessFor(mode);
               Z.skin = settingsState.data.appDesign;
 
@@ -315,8 +311,8 @@ class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
                   },
                   home: const SplashScreen(),
                 ),
-               );
-              ),
+               ),
+              );
             },
           ),
         ),
