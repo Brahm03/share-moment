@@ -13,6 +13,7 @@ import 'package:share_moment/src/core/models/user_model.dart';
 import 'package:share_moment/src/core/service/deezer_service.dart';
 import 'package:share_moment/src/core/service/user_firestore_service.dart';
 import 'package:share_moment/src/core/utils/ad_service.dart';
+import 'package:share_moment/src/core/utils/z_layout.dart';
 import 'package:share_moment/src/core/utils/zest_snackbar.dart';
 import 'package:share_moment/src/features/moment/model/moment_comment.dart';
 import 'package:share_moment/src/features/moment/model/moment_music.dart';
@@ -173,34 +174,51 @@ class _MomentPostDetailScreenState extends State<MomentPostDetailScreen> {
 
     final currentPost = posts[_index];
 
+    final Widget stage = Stack(
+      fit: StackFit.expand,
+      children: [
+        PageView.builder(
+          controller: _pager,
+          scrollDirection: Axis.vertical,
+          onPageChanged: _onPageChanged,
+          itemCount: posts.length,
+          itemBuilder: (context, i) {
+            final post = posts[i];
+            return _PostStage(
+              key: ValueKey(post.id),
+              post: post,
+              active: i == _index,
+            );
+          },
+        ),
+        Positioned(
+          left: 0,
+          right: 0,
+          top: 0,
+          child: _TopBar(isPrivate: currentPost.isPrivate),
+        ),
+      ],
+    );
+
+    // Двухэкранный режим: слева — Reels-сцена, справа — постоянная панель
+    // комментариев, разделённые ровно по физической петле.
+    final Widget body = ZLayout.hasHinge(context)
+        ? ZTwoPane(
+            tabletStartWidth: 420,
+            startPane: stage,
+            endPane: _CommentsSheet(
+              key: ValueKey('comments-${currentPost.id}'),
+              post: currentPost,
+              embedded: true,
+              onCount: (_) {},
+            ),
+          )
+        : stage;
+
     return Scaffold(
       backgroundColor: const Color(0xFF070A10),
       resizeToAvoidBottomInset: false,
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          PageView.builder(
-            controller: _pager,
-            scrollDirection: Axis.vertical,
-            onPageChanged: _onPageChanged,
-            itemCount: posts.length,
-            itemBuilder: (context, i) {
-              final post = posts[i];
-              return _PostStage(
-                key: ValueKey(post.id),
-                post: post,
-                active: i == _index,
-              );
-            },
-          ),
-          Positioned(
-            left: 0,
-            right: 0,
-            top: 0,
-            child: _TopBar(isPrivate: currentPost.isPrivate),
-          ),
-        ],
-      ),
+      body: body,
     );
   }
 }
@@ -445,6 +463,7 @@ class _PostStageState extends State<_PostStage> {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
+      constraints: ZLayout.sheetConstraints(context),
       backgroundColor: Colors.transparent,
       barrierColor: Colors.black.withValues(alpha: 0.42),
       builder: (_) => _CommentsSheet(
@@ -465,6 +484,7 @@ class _PostStageState extends State<_PostStage> {
 
     final action = await showModalBottomSheet<String>(
       context: context,
+      constraints: ZLayout.sheetConstraints(context),
       backgroundColor: Colors.transparent,
       barrierColor: Colors.black.withValues(alpha: 0.45),
       builder: (ctx) => _PostOptionsSheet(
@@ -574,7 +594,10 @@ class _PostStageState extends State<_PostStage> {
     final bottomBase = bottomInset + 18;
     final actionsBottom = bottomBase + (_hasMusic ? 76 : 8);
 
-    return Stack(
+    final bool centerStage =
+        ZLayout.isTablet(context) && ZLayout.widthOf(context) >= 720;
+
+    final Widget stage = Stack(
       fit: StackFit.expand,
       children: [
         LikeablePostMedia(
@@ -583,8 +606,6 @@ class _PostStageState extends State<_PostStage> {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              RepaintBoundary(child: _BlurredBackdrop(url: post.fileUrl)),
-              const _Scrim(),
               if (post.fileUrl.isEmpty)
                 const _ImageUnavailable()
               else
@@ -696,6 +717,26 @@ class _PostStageState extends State<_PostStage> {
               onTap: _openLyrics,
             ),
           ),
+      ],
+    );
+
+    // Полноэкранная подложка остаётся во всю ширину. Сцену (переднее фото и
+    // все органы управления) на планшете без петли центрируем в аккуратной
+    // рамке, чтобы кнопки не отлетали к краям широкого экрана.
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        RepaintBoundary(child: _BlurredBackdrop(url: post.fileUrl)),
+        const _Scrim(),
+        if (centerStage)
+          Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 520),
+              child: stage,
+            ),
+          )
+        else
+          Positioned.fill(child: stage),
       ],
     );
   }
@@ -1704,12 +1745,21 @@ class _OptionTile extends StatelessWidget {
 
 /// Заблюренная панель комментариев: дерево веток, ввод и живые обновления.
 class _CommentsSheet extends StatefulWidget {
-  const _CommentsSheet({required this.post, required this.onCount});
+  const _CommentsSheet({
+    super.key,
+    required this.post,
+    required this.onCount,
+    this.embedded = false,
+  });
 
   final MomentPost post;
 
   /// Сообщает актуальное число комментариев — счётчик на экране обновляется.
   final ValueChanged<int> onCount;
+
+  /// Встроенный режим: панель занимает всю высоту правой половины
+  /// двухэкранного устройства вместо модального листа.
+  final bool embedded;
 
   @override
   State<_CommentsSheet> createState() => _CommentsSheetState();
@@ -1876,39 +1926,48 @@ class _CommentsSheetState extends State<_CommentsSheet> {
     final uid = FirebaseAuth.instance.currentUser?.uid;
     final insets = MediaQuery.viewInsetsOf(context).bottom;
     final screen = MediaQuery.sizeOf(context).height;
-    final height = (screen * 0.78 - insets).clamp(260.0, screen);
+    final height = widget.embedded
+        ? double.infinity
+        : (screen * 0.78 - insets).clamp(260.0, screen);
     final vk = Z.isVk;
     final radius = Radius.circular(vk ? 22 : 28);
 
     return Padding(
-      padding: EdgeInsets.only(bottom: insets),
+      padding: EdgeInsets.only(bottom: widget.embedded ? 0 : insets),
       child: ClipRRect(
-        borderRadius: BorderRadius.vertical(top: radius),
+        borderRadius: widget.embedded
+            ? BorderRadius.zero
+            : BorderRadius.vertical(top: radius),
         child: BackdropFilter(
           filter: ImageFilter.blur(sigmaX: 28, sigmaY: 28),
           child: Container(
             height: height,
             decoration: BoxDecoration(
               color: Z.surface.withValues(alpha: 0.95),
-              borderRadius: BorderRadius.vertical(top: radius),
-              border: Border(
-                top: BorderSide(
-                  color: vk ? Z.cardBorder : Z.outline,
-                  width: vk ? 1 : 2,
-                ),
-              ),
+              borderRadius: widget.embedded
+                  ? BorderRadius.zero
+                  : BorderRadius.vertical(top: radius),
+              border: widget.embedded
+                  ? null
+                  : Border(
+                      top: BorderSide(
+                        color: vk ? Z.cardBorder : Z.outline,
+                        width: vk ? 1 : 2,
+                      ),
+                    ),
             ),
             child: Column(
               children: [
                 const SizedBox(height: 10),
-                Container(
-                  width: 42,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: Z.ink3.withValues(alpha: 0.35),
-                    borderRadius: BorderRadius.circular(999),
+                if (!widget.embedded)
+                  Container(
+                    width: 42,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: Z.ink3.withValues(alpha: 0.35),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
                   ),
-                ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 12, 12, 10),
                   child: Row(
@@ -1948,12 +2007,13 @@ class _CommentsSheetState extends State<_CommentsSheet> {
                         ),
                       ),
                       const Spacer(),
-                      ZIconButton(
-                        icon: Icons.close_rounded,
-                        size: 36,
-                        iconSize: 18,
-                        onTap: () => Navigator.of(context).maybePop(),
-                      ),
+                      if (!widget.embedded)
+                        ZIconButton(
+                          icon: Icons.close_rounded,
+                          size: 36,
+                          iconSize: 18,
+                          onTap: () => Navigator.of(context).maybePop(),
+                        ),
                     ],
                   ),
                 ),

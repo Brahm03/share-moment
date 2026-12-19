@@ -12,6 +12,7 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
 import 'package:share_moment/src/core/service/imagekit_storage_service.dart';
 import 'package:share_moment/src/core/utils/curse_words_check.dart';
+import 'package:share_moment/src/core/utils/z_layout.dart';
 import 'package:share_moment/src/core/utils/zest_snackbar.dart';
 import 'package:share_moment/src/features/moment/model/moment_music.dart';
 import 'package:share_moment/src/features/moment/model/moment_post.dart';
@@ -494,39 +495,43 @@ class _ShareMomentScreenState extends State<ShareMomentScreen> {
     final cover = images.isEmpty ? null : images.first;
     final bottomSafe = MediaQuery.paddingOf(context).bottom;
 
-    return Scaffold(
-      backgroundColor: Z.canvas,
-      body: ZPage(
-        children: [
-          ZHeader(
-            title: _isEditing ? 'Edit Moment' : 'Share Moment',
-            showBack: true,
+    final header = ZHeader(
+      title: _isEditing ? 'Edit Moment' : 'Share Moment',
+      showBack: true,
+    );
+    // Планшет и двухэкранные устройства: слева превью, справа форма.
+    final bool twoPane =
+        ZLayout.widthOf(context) >= 720 || ZLayout.hasHinge(context);
+
+    final Column previewSection = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _PreviewCard(
+          attachment: cover,
+          remoteUrl: _remoteImageUrl,
+          photoCount: images.length,
+          music: _music,
+          picking: _picking,
+          onPickPhoto: _onAttachTap,
+          onOpenMusic: _openMusicPicker,
+          onRemoveMusic: () => setState(() => _music = null),
+        ),
+        if (images.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          _PhotoStrip(
+            photos: images,
+            picking: _picking,
+            onAdd: _onAttachTap,
+            onRemove: _removeAttachment,
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _PreviewCard(
-                  attachment: cover,
-                  remoteUrl: _remoteImageUrl,
-                  photoCount: images.length,
-                  music: _music,
-                  picking: _picking,
-                  onPickPhoto: _onAttachTap,
-                  onOpenMusic: _openMusicPicker,
-                  onRemoveMusic: () => setState(() => _music = null),
-                ),
-                if (images.isNotEmpty) ...[
-                  const SizedBox(height: 12),
-                  _PhotoStrip(
-                    photos: images,
-                    picking: _picking,
-                    onAdd: _onAttachTap,
-                    onRemove: _removeAttachment,
-                  ),
-                ],
-                const SizedBox(height: 16),
+        ],
+      ],
+    );
+
+    final Column formSection = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: 16),
                 ZBlock(
                   radius: cardRadius,
                   lip: vk ? 0 : 3,
@@ -682,7 +687,47 @@ class _ShareMomentScreenState extends State<ShareMomentScreen> {
                   onTap: _publish,
                 ),
                 SizedBox(height: bottomSafe + 8),
-              ],
+      ],
+    );
+
+    if (twoPane) {
+      return Scaffold(
+        backgroundColor: Z.canvas,
+        body: ZTwoPane(
+          tabletStartWidth: 420,
+          startPane: ZPage(
+            children: [
+              header,
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
+                child: previewSection,
+              ),
+              SizedBox(height: bottomSafe + 8),
+            ],
+          ),
+          endPane: ZPage(
+            children: [
+              SizedBox(height: MediaQuery.paddingOf(context).top + 14),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
+                child: formSection,
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return Scaffold(
+      backgroundColor: Z.canvas,
+      body: ZPage(
+        children: [
+          header,
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [...previewSection.children, formSection],
             ),
           ),
         ],

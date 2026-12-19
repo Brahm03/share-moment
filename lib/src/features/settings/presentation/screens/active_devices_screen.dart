@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
 import 'package:share_moment/src/core/service/device_session_service.dart';
+import 'package:share_moment/src/core/utils/z_layout.dart';
 import 'package:share_moment/src/core/utils/zest_snackbar.dart';
 import 'package:share_moment/widgets/zest_shimmer.dart';
 import 'package:share_moment/widgets/zest_widgets.dart';
@@ -130,9 +131,11 @@ class _ActiveDevicesScreenState extends State<ActiveDevicesScreen> {
         builder: (context, snapshot) {
           final sessions = snapshot.data ?? const <DeviceSession>[];
 
-          return ZPage(
-            children: [
-              const ZHeader(title: 'Active Devices', showBack: true),
+          return ZLayout.singlePane(
+            context,
+            ZPage(
+              children: [
+                const ZHeader(title: 'Active Devices', showBack: true),
               if (snapshot.connectionState == ConnectionState.waiting &&
                   sessions.isEmpty)
                 const ZCardListSkeleton(rows: 3)
@@ -189,8 +192,9 @@ class _ActiveDevicesScreenState extends State<ActiveDevicesScreen> {
                 ),
               ],
             ],
-          );
-        },
+          ),
+        );
+      },
       ),
     );
   }

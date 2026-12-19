@@ -190,7 +190,13 @@ class ZGlassDock extends StatelessWidget {
         // содержимое таблетки отступает от её краёв на `itemPadding`, а ширина
         // ячейки = (ширина таблетки − 2·itemPadding) / число вкладок.
         final double itemPadding = 6 * s;
-        final double cellWidth = (barWidth - 2 * itemPadding) / items.length;
+        // Не даём ширине ячейки уйти в минус на сверх-узких экранах
+        // (свёрнутый складной экран): отрицательная ширина в [Positioned]
+        // ниже роняет ассерт.
+        final double cellWidth = math.max(
+          0.0,
+          (barWidth - 2 * itemPadding) / items.length,
+        );
         final double safeBottom = MediaQuery.paddingOf(context).bottom;
 
         return Stack(

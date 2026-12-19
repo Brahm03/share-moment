@@ -1,9 +1,14 @@
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
 import 'package:share_moment/src/core/models/app_notification.dart';
+import 'package:share_moment/src/core/utils/z_layout.dart';
+import 'package:share_moment/src/core/utils/zest_snackbar.dart';
+import 'package:share_moment/src/features/moment/model/moment_post.dart';
+import 'package:share_moment/src/features/moment_view/presentation/screens/moment_post_detail_screen.dart';
 import 'package:share_moment/src/features/notification/repository/notification_repository.dart';
 import 'package:share_moment/src/features/profile/presentation/screens/user_profile_screen.dart';
 import '../../../../../widgets/shimmer_box.dart';
@@ -21,8 +26,45 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   late final String _uid = FirebaseAuth.instance.currentUser?.uid ?? '';
   late final NotificationRepository _repo =
       context.read<NotificationRepository>();
-  late final Stream < List < AppNotification > > _stream =
+  late final Stream<List<AppNotification>> _stream =
       _repo.watchNotifications(_uid);
+
+  Future<void> _openNotificationTarget(AppNotification item) async {
+    final postId = (item.postId ?? '').trim();
+    final isPostEvent = item.type == NotificationType.like ||
+        item.type == NotificationType.comment ||
+        item.type == NotificationType.share;
+
+    if (isPostEvent && postId.isNotEmpty) {
+      try {
+        final doc = await FirebaseFirestore.instance
+            .collection('overall')
+            .doc(postId)
+            .get();
+        if (!mounted) return;
+        final data = doc.data();
+        if (doc.exists && data != null) {
+          final post = MomentPost.fromMap(id: doc.id, map: data);
+          await Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => MomentPostDetailScreen(posts: [post]),
+            ),
+          );
+          return;
+        }
+        ZSnackBar.warning(context, 'Bu moment o‘chirilgan yoki topilmadi.');
+      } catch (_) {
+        if (mounted) {
+          ZSnackBar.error(context, 'Momentni ochib bo‘lmadi.');
+        }
+      }
+      return;
+    }
+
+    if (item.actorUid.trim().isNotEmpty && mounted) {
+      await UserProfileScreen.open(context, uid: item.actorUid.trim());
+    }
+  }
 
   String _timeAgo(DateTime? dt) {
     if (dt == null) return 'Just now';
@@ -107,14 +149,16 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Z.canvas,
-      body: StreamBuilder < List < AppNotification > > (
+      body: StreamBuilder<List<AppNotification>>(
         stream: _stream,
         builder: (context, snapshot) {
           final items = snapshot.data ?? const <AppNotification>[];
           final hasUnread = items.any((e) => !e.isRead);
 
-          return ZPage(
-            children: [
+          return ZLayout.singlePane(
+            context,
+            ZPage(
+              children: [
               ZHeader(
                 title: 'Notifications',
                 showBack: true,
@@ -166,12 +210,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                               if (!item.isRead) {
                                 _repo.markAsRead(_uid, item.id);
                               }
-                              if (item.actorUid.trim().isNotEmpty) {
-                                UserProfileScreen.open(
-                                  context,
-                                  uid: item.actorUid,
-                                );
-                              }
+                              _openNotificationTarget(item);
                             },
                           ),
                         ],
@@ -179,7 +218,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                     ),
                   ),
                 ),
-            ],
+              ],
+            ),
           );
         },
       ),
@@ -202,7 +242,8 @@ class _NotificationRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final canOpenProfile = item.actorUid.trim().isNotEmpty;
+    final postId = (item.postId ?? '').trim();
+    final canNavigate = postId.isNotEmpty || item.actorUid.trim().isNotEmpty;
 
     return InkWell(
       onTap: onTap,
@@ -256,7 +297,7 @@ class _NotificationRow extends StatelessWidget {
                 ],
               ),
             ),
-            if (canOpenProfile) ...[
+            if (canNavigate) ...[
               const SizedBox(width: 8),
               const ZChevron(),
             ],

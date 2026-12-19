@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
+import 'package:share_moment/src/core/localization/app_language.dart';
 
 enum VideoQuality {
   hd720('720p 30fps'),
@@ -89,11 +90,12 @@ class SettingsData {
     this.themeMode = AppThemeMode.system,
     this.videoQuality = VideoQuality.fhd60,
     this.blockedUsers = const [],
-    this.logoStyle = ZLogoStyle.classic,
+    this.logoStyle = ZLogoStyle.defaultStyle,
     // Для всех новых пользователей темой по умолчанию является Lumen.
     // Сохраняется в настройках пользователя и применяется в последующих сессиях.
     this.appDesign = AppSkin.vk,
     this.navLabelMode = NavLabelMode.labelAndIcon,
+    this.language = AppLanguage.en,
   });
 
   final bool pushNotifications;
@@ -117,6 +119,7 @@ class SettingsData {
 
   /// Режим подписей нижней навигации: «иконка + текст» или «только иконки».
   final NavLabelMode navLabelMode;
+  final AppLanguage language;
 
   factory SettingsData.fromMap(Map<String, dynamic> map) {
     final rawBlocked = map['blockedUsers'] as List? ?? const [];
@@ -135,9 +138,9 @@ class SettingsData {
       themeMode: AppThemeMode.fromName(map['themeMode'] as String?),
       videoQuality: VideoQuality.fromName(map['videoQuality'] as String?),
       blockedUsers: blocked,
-      logoStyle: ZLogoStyle.fromName(map['logoStyle'] as String?),
       appDesign: AppSkin.fromName(map['appDesign'] as String?),
       navLabelMode: NavLabelMode.fromName(map['navLabelMode'] as String?),
+      language: AppLanguage.fromCode(map['language'] as String?),
     );
   }
 
@@ -150,9 +153,9 @@ class SettingsData {
       'themeMode': themeMode.name,
       'videoQuality': videoQuality.name,
       'blockedUsers': blockedUsers.map((u) => u.toMap()).toList(),
-      'logoStyle': logoStyle.name,
       'appDesign': appDesign.name,
       'navLabelMode': navLabelMode.name,
+      'language': language.code,
     };
   }
 
@@ -167,6 +170,7 @@ class SettingsData {
     ZLogoStyle? logoStyle,
     AppSkin? appDesign,
     NavLabelMode? navLabelMode,
+    AppLanguage? language,
   }) {
     return SettingsData(
       pushNotifications: pushNotifications ?? this.pushNotifications,
@@ -179,6 +183,7 @@ class SettingsData {
       logoStyle: logoStyle ?? this.logoStyle,
       appDesign: appDesign ?? this.appDesign,
       navLabelMode: navLabelMode ?? this.navLabelMode,
+      language: language ?? this.language,
     );
   }
 }

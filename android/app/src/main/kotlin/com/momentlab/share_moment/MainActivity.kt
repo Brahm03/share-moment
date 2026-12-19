@@ -99,6 +99,10 @@ class MainActivity : FlutterActivity() {
                     result.success(true)
                 }
 
+                "getAppIcon" -> {
+                    result.success(AppIconManager.savedKey(this))
+                }
+
                 else -> result.notImplemented()
             }
         }
@@ -121,21 +125,18 @@ class MainActivity : FlutterActivity() {
  * тогда launcher показывает нужную иконку на рабочем столе.
  */
 object AppIconManager {
-    const val DEFAULT_KEY = "classic"
+    const val DEFAULT_KEY = "default"
 
     private const val PREFS = "app_icon_prefs"
     private const val KEY_SELECTED = "selected_icon"
 
     val aliases = mapOf(
-        "classic" to ".Icon_classic",
-        "papercraft" to ".Icon_papercraft",
-        "dark_mode" to ".Icon_dark_mode",
-        "premium_gold" to ".Icon_premium_gold",
+        "default" to ".Icon_default",
+        "film" to ".Icon_film",
+        "light" to ".Icon_light",
+        "mint" to ".Icon_mint",
         "neon" to ".Icon_neon",
-        "stealth" to ".Icon_stealth",
         "sunset" to ".Icon_sunset",
-        "aqua_emerald" to ".Icon_aqua_emerald",
-        "vintage" to ".Icon_vintage",
     )
 
     // Включает alias выбранного стиля и выключает остальные.

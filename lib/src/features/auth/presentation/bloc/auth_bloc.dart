@@ -72,6 +72,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
       () => _authRepository.signUpWithEmail(
         email: event.email,
         password: event.password,
+        username: event.username,
       ),
     );
   }

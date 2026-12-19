@@ -1,14 +1,12 @@
 import 'dart:async';
+import 'dart:math' as math;
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
 import 'package:share_moment/src/features/auth/presentation/screens/auth_gate.dart';
 import 'package:share_moment/widgets/zest_widgets.dart';
 
-/// Splash-экран: фирменный логотип плавно «всплывает» (scale + fade),
-/// под ним проявляется название и подпись бренда, а затем экран уступает
-/// место [AuthGate]. Анимация не блокирует загрузку — auth-состояние в это
-/// время уже резолвится в [AuthBloc].
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
 
@@ -17,122 +15,188 @@ class SplashScreen extends StatefulWidget {
 }
 
 class _SplashScreenState extends State<SplashScreen>
-    with SingleTickerProviderStateMixin {
-  /// Общая длительность вводной анимации.
-  static const _intro = Duration(milliseconds: 1100);
+    with TickerProviderStateMixin {
+  static const _introDuration = Duration(milliseconds: 1150);
+  static const _holdDuration = Duration(milliseconds: 650);
 
-  /// Сколько splash висит на экране после проигрывания анимации.
-  static const _hold = Duration(milliseconds: 700);
+  late final AnimationController _intro;
+  late final AnimationController _ambient;
 
-  late final AnimationController _controller;
   late final Animation<double> _logoScale;
   late final Animation<double> _logoFade;
+  late final Animation<double> _ringProgress;
   late final Animation<double> _textFade;
   late final Animation<Offset> _textSlide;
-  late final Animation<double> _kickerFade;
+  late final Animation<double> _footerFade;
 
   Timer? _timer;
+  bool _navigated = false;
 
   @override
   void initState() {
     super.initState();
-    _controller = AnimationController(vsync: this, duration: _intro);
+    _intro = AnimationController(vsync: this, duration: _introDuration);
+    _ambient = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 4),
+    )..repeat(reverse: true);
 
-    _logoScale = Tween<double>(begin: 0.62, end: 1).animate(
+    _logoScale = Tween<double>(begin: 0.68, end: 1.0).animate(
       CurvedAnimation(
-        parent: _controller,
-        curve: const Interval(0, 0.72, curve: Curves.easeOutBack),
+        parent: _intro,
+        curve: const Interval(0.0, 0.72, curve: Curves.easeOutBack),
       ),
     );
     _logoFade = CurvedAnimation(
-      parent: _controller,
-      curve: const Interval(0, 0.45, curve: Curves.easeOut),
+      parent: _intro,
+      curve: const Interval(0.0, 0.45, curve: Curves.easeOut),
+    );
+    _ringProgress = CurvedAnimation(
+      parent: _intro,
+      curve: const Interval(0.15, 0.85, curve: Curves.easeInOutCubic),
     );
     _textFade = CurvedAnimation(
-      parent: _controller,
-      curve: const Interval(0.42, 0.86, curve: Curves.easeOut),
+      parent: _intro,
+      curve: const Interval(0.42, 0.88, curve: Curves.easeOut),
     );
     _textSlide = Tween<Offset>(
-      begin: const Offset(0, 0.35),
+      begin: const Offset(0, 0.30),
       end: Offset.zero,
     ).animate(
       CurvedAnimation(
-        parent: _controller,
-        curve: const Interval(0.42, 0.9, curve: Curves.easeOutCubic),
+        parent: _intro,
+        curve: const Interval(0.42, 0.92, curve: Curves.easeOutCubic),
       ),
     );
-    _kickerFade = CurvedAnimation(
-      parent: _controller,
-      curve: const Interval(0.66, 1, curve: Curves.easeOut),
+    _footerFade = CurvedAnimation(
+      parent: _intro,
+      curve: const Interval(0.68, 1.0, curve: Curves.easeOut),
     );
 
-    _controller.forward();
-    _timer = Timer(_intro + _hold, _goToApp);
+    _intro.forward();
+    _timer = Timer(_introDuration + _holdDuration, _goToApp);
   }
 
   @override
   void dispose() {
     _timer?.cancel();
-    _controller.dispose();
+    _intro.dispose();
+    _ambient.dispose();
     super.dispose();
   }
 
   void _goToApp() {
-    if (!mounted) return;
+    if (!mounted || _navigated) return;
+    _navigated = true;
     Navigator.of(context).pushReplacement(
       PageRouteBuilder<void>(
         transitionDuration: const Duration(milliseconds: 520),
         pageBuilder: (_, _, _) => const AuthGate(),
-        transitionsBuilder: (_, animation, _, child) =>
-            FadeTransition(opacity: animation, child: child),
+        transitionsBuilder: (_, animation, _, child) => FadeTransition(
+          opacity: CurvedAnimation(parent: animation, curve: Curves.easeOutCubic),
+          child: child,
+        ),
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Z.isDark;
     return Scaffold(
       backgroundColor: Z.canvas,
       body: Stack(
+        fit: StackFit.expand,
         children: [
-          // Лёгкое фирменное свечение за логотипом.
-          Positioned.fill(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: RadialGradient(
-                  radius: 0.85,
-                  colors: [
-                    Z.primary.withValues(alpha: 0.10),
-                    Z.primary.withValues(alpha: 0.0),
-                  ],
-                ),
-              ),
-            ),
+          AnimatedBuilder(
+            animation: _ambient,
+            builder: (context, _) {
+              final pulse = 0.85 + 0.25 * math.sin(_ambient.value * math.pi);
+              return Stack(
+                children: [
+                  Positioned(
+                    top: -90,
+                    left: -70,
+                    child: _GlowOrb(
+                      size: 280 * pulse,
+                      color: Z.primary.withValues(alpha: isDark ? 0.22 : 0.14),
+                    ),
+                  ),
+                  Positioned(
+                    bottom: -110,
+                    right: -70,
+                    child: _GlowOrb(
+                      size: 310 * pulse,
+                      color:
+                          Z.tertiary.withValues(alpha: isDark ? 0.18 : 0.12),
+                    ),
+                  ),
+                ],
+              );
+            },
           ),
           Center(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                FadeTransition(
-                  opacity: _logoFade,
-                  child: ScaleTransition(
-                    scale: _logoScale,
-                    child: const ZLogo(size: 132, rotation: -0.05),
-                  ),
+                AnimatedBuilder(
+                  animation: Listenable.merge([_intro, _ambient]),
+                  builder: (context, child) {
+                    final floatY = math.sin(_ambient.value * math.pi) * -5;
+                    return Opacity(
+                      opacity: _logoFade.value.clamp(0.0, 1.0),
+                      child: Transform.translate(
+                        offset: Offset(0, floatY),
+                        child: Transform.scale(
+                          scale: _logoScale.value,
+                          child: SizedBox(
+                            width: 168,
+                            height: 168,
+                            child: Stack(
+                              alignment: Alignment.center,
+                              children: [
+                                CustomPaint(
+                                  size: const Size(168, 168),
+                                  painter: _HaloRingPainter(
+                                    progress: _ringProgress.value,
+                                    color: Z.primary,
+                                    accent: Z.tertiary,
+                                  ),
+                                ),
+                                child!,
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                  child: const ZLogo(size: 122, rotation: -0.04),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 18),
                 FadeTransition(
                   opacity: _textFade,
                   child: SlideTransition(
                     position: _textSlide,
                     child: Column(
                       children: [
-                        Text('Setlog', style: Z.display(38)),
-                        const SizedBox(height: 8),
+                        ShaderMask(
+                          shaderCallback: (bounds) => LinearGradient(
+                            colors: [
+                              Z.ink,
+                              Z.primary,
+                            ],
+                          ).createShader(bounds),
+                          child: Text(
+                            'Setlog',
+                            style: Z.display(40, color: Colors.white),
+                          ),
+                        ),
+                        const SizedBox(height: 6),
                         Text(
                           'Share moments that matter',
                           style: Z.text(
-                            13.5,
+                            14,
                             w: FontWeight.w600,
                             color: Z.ink2,
                           ),
@@ -146,17 +210,34 @@ class _SplashScreenState extends State<SplashScreen>
           ),
           Align(
             alignment: Alignment.bottomCenter,
-            child: Padding(
-              padding: const EdgeInsets.only(bottom: 48),
-              child: FadeTransition(
-                opacity: _kickerFade,
-                child: SizedBox(
-                  width: 26,
-                  height: 26,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2.6,
-                    valueColor: AlwaysStoppedAnimation<Color>(Z.primary),
-                    backgroundColor: Z.primarySoft,
+            child: SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 34),
+                child: FadeTransition(
+                  opacity: _footerFade,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      SizedBox(
+                        width: 24,
+                        height: 24,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.5,
+                          valueColor: AlwaysStoppedAnimation<Color>(Z.primary),
+                          backgroundColor: Z.primarySoft,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        'SETLOG · LUMEN & ZEST',
+                        style: Z.text(
+                          10.5,
+                          w: FontWeight.w800,
+                          color: Z.ink3,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -166,4 +247,66 @@ class _SplashScreenState extends State<SplashScreen>
       ),
     );
   }
+}
+
+class _GlowOrb extends StatelessWidget {
+  const _GlowOrb({required this.size, required this.color});
+
+  final double size;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return ImageFiltered(
+      imageFilter: ImageFilter.blur(sigmaX: 48, sigmaY: 48),
+      child: Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(shape: BoxShape.circle, color: color),
+      ),
+    );
+  }
+}
+
+class _HaloRingPainter extends CustomPainter {
+  const _HaloRingPainter({
+    required this.progress,
+    required this.color,
+    required this.accent,
+  });
+
+  final double progress;
+  final Color color;
+  final Color accent;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.6
+      ..strokeCap = StrokeCap.round
+      ..shader = SweepGradient(
+        colors: [
+          color.withValues(alpha: 0.0),
+          color.withValues(alpha: 0.75),
+          accent.withValues(alpha: 0.85),
+          color.withValues(alpha: 0.0),
+        ],
+      ).createShader(rect);
+
+    canvas.drawArc(
+      rect.deflate(6),
+      -math.pi / 2,
+      math.pi * 2 * progress.clamp(0.0, 1.0),
+      false,
+      paint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _HaloRingPainter oldDelegate) =>
+      oldDelegate.progress != progress ||
+      oldDelegate.color != color ||
+      oldDelegate.accent != accent;
 }

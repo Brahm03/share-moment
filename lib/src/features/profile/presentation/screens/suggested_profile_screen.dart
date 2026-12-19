@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
 import 'package:share_moment/src/core/models/user_model.dart';
 import 'package:share_moment/src/core/service/user_firestore_service.dart';
+import 'package:share_moment/src/core/utils/z_layout.dart';
 import 'package:share_moment/src/features/moment/model/moment_post.dart';
 import 'package:share_moment/src/features/moment/repository/moment_repository.dart';
 import 'package:share_moment/src/features/moment_view/presentation/screens/moment_post_detail_screen.dart';
@@ -144,24 +145,29 @@ class _SuggestedProfileScreenState extends State<SuggestedProfileScreen> {
                 }
                 return Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: GridView.builder(
-                    itemCount: posts.length,
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    gridDelegate:
-                        const SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: 3,
-                          mainAxisSpacing: 10,
-                          crossAxisSpacing: 10,
-                          childAspectRatio: 0.72,
-                        ),
-                    itemBuilder: (context, index) => _MomentTile(
-                      post: posts[index],
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => MomentPostDetailScreen(
-                            posts: posts,
-                            initialIndex: index,
+                  child: LayoutBuilder(
+                    builder: (context, constraints) => GridView.builder(
+                      itemCount: posts.length,
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      gridDelegate:
+                          SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: ZLayout.gridColumns(
+                              context,
+                              paneWidth: constraints.maxWidth,
+                            ),
+                            mainAxisSpacing: 10,
+                            crossAxisSpacing: 10,
+                            childAspectRatio: 0.72,
+                          ),
+                      itemBuilder: (context, index) => _MomentTile(
+                        post: posts[index],
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => MomentPostDetailScreen(
+                              posts: posts,
+                              initialIndex: index,
+                            ),
                           ),
                         ),
                       ),

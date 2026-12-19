@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
+import 'package:share_moment/src/core/utils/z_layout.dart';
 import 'package:share_moment/widgets/zest_widgets.dart';
 
 enum AttachSource { camera, gallery, files }
@@ -9,6 +10,7 @@ Future<AttachSource?> showAttachSourceSheet(BuildContext context) {
     context: context,
     backgroundColor: Colors.transparent,
     isScrollControlled: true,
+    constraints: ZLayout.sheetConstraints(context),
     builder: (context) {
       return SafeArea(
         child: Padding(

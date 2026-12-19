@@ -11,6 +11,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
 import 'package:share_moment/src/core/service/klipy_service.dart';
 import 'package:share_moment/src/core/service/push_notification_service.dart';
+import 'package:share_moment/src/core/utils/z_layout.dart';
 import 'package:share_moment/src/core/utils/zest_snackbar.dart';
 import 'package:share_moment/src/features/chat/model/chat_conversation.dart';
 import 'package:share_moment/src/features/chat/model/chat_message.dart';
@@ -28,9 +29,18 @@ import 'package:share_moment/widgets/zest_widgets.dart';
 /// Экран переписки 1:1: текст, фото (ImageKit), GIF (KLIPY), шаринг постов,
 /// ответы (reply), удаление своих сообщений и статус прочтения.
 class ChatRoomScreen extends StatefulWidget {
-  const ChatRoomScreen({super.key, required this.conversation});
+  const ChatRoomScreen({
+    super.key,
+    required this.conversation,
+    this.embedded = false,
+  });
 
   final ChatConversation conversation;
+
+  /// Встроенный режим: экран открыт внутри правой панели мастер-детейл
+  /// раскладки (планшет / двухэкранное устройство), а не как push-маршрут.
+  /// В нём прячем кнопку «назад» — переписку закрывают повторным тапом.
+  final bool embedded;
 
   static Future<void> open(
     BuildContext context,
@@ -331,6 +341,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     final action = await showModalBottomSheet<String>(
       context: context,
       backgroundColor: Colors.transparent,
+      constraints: ZLayout.sheetConstraints(context),
       builder: (ctx) =>
           _MessageActionsSheet(canCopy: message.hasText, canDelete: isMine),
     );
@@ -377,7 +388,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         child: Column(
           children: [
             ZHeader(
-              showBack: true,
+              showBack: !widget.embedded,
               titleWidget: GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onTap: other.uid.isEmpty
@@ -747,28 +758,32 @@ class _MessageBubble extends StatelessWidget {
             ),
     );
 
-    final constrained = ConstrainedBox(
-      constraints: BoxConstraints(
-        maxWidth: MediaQuery.sizeOf(context).width * 0.74,
-      ),
-      child: bubble,
-    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final constrained = ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: math.min(constraints.maxWidth * 0.74, 460),
+          ),
+          child: bubble,
+        );
 
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Row(
-        mainAxisAlignment: isMine
-            ? MainAxisAlignment.end
-            : MainAxisAlignment.start,
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          if (!isMine) ...[
-            ChatAvatar(photoUrl: photoUrl, size: 30, tone: tone),
-            const SizedBox(width: 8),
-          ],
-          constrained,
-        ],
-      ),
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Row(
+            mainAxisAlignment: isMine
+                ? MainAxisAlignment.end
+                : MainAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              if (!isMine) ...[
+                ChatAvatar(photoUrl: photoUrl, size: 30, tone: tone),
+                const SizedBox(width: 8),
+              ],
+              constrained,
+            ],
+          ),
+        );
+      },
     );
   }
 }
@@ -808,14 +823,16 @@ class _SharedPostCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final width = math.min(230.0, MediaQuery.sizeOf(context).width * 0.62);
     final author = shared.authorName.trim().isNotEmpty
         ? shared.authorName.trim()
         : 'Setlog';
     final useLightOverlay = isMine && !vkLightMine;
 
-    return GestureDetector(
-      onTap: () => _openPost(context),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = math.min(constraints.maxWidth, 260.0);
+        return GestureDetector(
+          onTap: () => _openPost(context),
       child: Container(
         width: width,
         clipBehavior: Clip.antiAlias,
@@ -935,6 +952,8 @@ class _SharedPostCard extends StatelessWidget {
           ],
         ),
       ),
+        );
+      },
     );
   }
 }
@@ -1009,12 +1028,16 @@ class _BubbleMedia extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final width = math.min(230.0, MediaQuery.sizeOf(context).width * 0.62);
-    final height = width * 0.82;
+    // В двухпанельном режиме ширина ограничена панелью, а не экраном —
+    // поэтому считаем размер от фактических constraints, а не от MediaQuery.
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = math.min(constraints.maxWidth * 0.62, 230.0);
+        final height = width * 0.82;
 
-    return GestureDetector(
-      onTap: () => showPhotoViewer(context, url: url, heroTag: heroTag),
-      child: ClipRRect(
+        return GestureDetector(
+          onTap: () => showPhotoViewer(context, url: url, heroTag: heroTag),
+          child: ClipRRect(
         borderRadius: BorderRadius.circular(14),
         child: Stack(
           children: [
@@ -1058,7 +1081,9 @@ class _BubbleMedia extends StatelessWidget {
               ),
           ],
         ),
-      ),
+          ),
+        );
+      },
     );
   }
 }
@@ -1502,6 +1527,7 @@ Future<ImageSource?> _showPhotoSourceSheet(BuildContext context) {
   return showModalBottomSheet<ImageSource>(
     context: context,
     backgroundColor: Colors.transparent,
+    constraints: ZLayout.sheetConstraints(context),
     builder: (ctx) => SafeArea(
       top: false,
       child: Padding(

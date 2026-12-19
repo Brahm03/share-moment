@@ -6,6 +6,7 @@ import 'package:share_moment/src/core/consts/theme/zest.dart';
 import 'package:share_moment/src/core/models/user_model.dart';
 import 'package:share_moment/src/core/service/user_firestore_service.dart';
 import 'package:share_moment/src/core/utils/formate_time.dart';
+import 'package:share_moment/src/core/utils/z_layout.dart';
 import 'package:share_moment/src/features/feed/presentation/bloc/feed_bloc.dart';
 import 'package:share_moment/src/features/moment/model/moment_post.dart';
 import 'package:share_moment/src/features/moment/presentation/widgets/post_actions_bar.dart';
@@ -115,6 +116,9 @@ class _FeedViewState extends State<_FeedView> {
   @override
   Widget build(BuildContext context) {
     final currentUid = FirebaseAuth.instance.currentUser?.uid ?? '';
+    // Планшет без петли — центрируем ленту; двухэкранный — делим панелями.
+    final bool hasHinge = ZLayout.hasHinge(context);
+    final bool isTablet = ZLayout.isTablet(context);
 
     void openMoment(List<MomentPost> posts, int index) =>
         Navigator.of(context).push(
@@ -124,7 +128,7 @@ class _FeedViewState extends State<_FeedView> {
           ),
         );
 
-    return ZAdaptiveHeaderPage(
+    final page = ZAdaptiveHeaderPage(
       controller: _scroll,
       physics: const AlwaysScrollableScrollPhysics(),
       refreshKey: _refreshKey,
@@ -193,6 +197,26 @@ class _FeedViewState extends State<_FeedView> {
         ),
       ],
     );
+
+    // Двухэкранный режим: лента — слева, подсказки авторов — справа,
+    // так ни одна карточка не попадает под петлю.
+    if (hasHinge) {
+      return ZTwoPane(
+        tabletStartWidth: 420,
+        startPane: page,
+        endPane: const _FeedHighlightsPane(),
+      );
+    }
+    // Планшет без петли: аккуратная центрированная колонка.
+    if (isTablet) {
+      return Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 620),
+          child: page,
+        ),
+      );
+    }
+    return page;
   }
 
   Widget _buildFeedBody(
@@ -967,6 +991,45 @@ class _TabPill extends StatelessWidget {
               child: SizedBox(height: 42, child: Center(child: inner)),
             )
           : SizedBox(height: 42, child: Center(child: inner)),
+    );
+  }
+}
+
+/// Правая панель ленты на двухэкранных устройствах: подсказки авторов,
+/// а при их отсутствии — спокойная подсказка. Контент целиком внутри панели,
+/// поэтому не пересекает физическую петлю.
+class _FeedHighlightsPane extends StatelessWidget {
+  const _FeedHighlightsPane();
+
+  @override
+  Widget build(BuildContext context) {
+    return BlocBuilder<FeedBloc, FeedState>(
+      builder: (context, state) {
+        final users = state.suggestions[0] ?? const <UserModel>[];
+        return ZSafeArea(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 24, 16, 24),
+            children: [
+              Text('Discover more', style: Z.display(20)),
+              const SizedBox(height: 12),
+              if (users.isEmpty)
+                Text(
+                  'Откройте момент из ленты слева.',
+                  style: Z.text(13, color: Z.ink2),
+                )
+              else
+                _CreatorSuggestions(
+                  users: users,
+                  onUserTap: (user) => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => UserProfileScreen(targetUid: user.uid),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
     );
   }
 }

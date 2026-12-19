@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
+import 'package:share_moment/src/core/utils/z_layout.dart';
 import 'package:share_moment/src/core/widgets/z_app_icon.dart';
 import 'package:share_moment/src/features/auth/presentation/extensions/auth_user_x.dart';
 import 'package:share_moment/src/features/settings/repository/setting_repository.dart';
@@ -140,6 +141,7 @@ Future<T?> _showZestSheet<T>(
     context: context,
     backgroundColor: Colors.transparent,
     isScrollControlled: true,
+    constraints: ZLayout.sheetConstraints(context),
     builder: (ctx) {
       if (Z.isVk) {
         return Container(

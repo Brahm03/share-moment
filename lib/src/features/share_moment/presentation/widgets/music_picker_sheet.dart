@@ -7,6 +7,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
 import 'package:share_moment/src/core/service/deezer_service.dart';
+import 'package:share_moment/src/core/utils/z_layout.dart';
 import 'package:share_moment/src/features/moment/model/moment_music.dart';
 import 'package:share_moment/widgets/music_wave.dart';
 import 'package:share_moment/widgets/shimmer_box.dart';
@@ -35,6 +36,7 @@ Future<MusicPickerResult?> showMusicPicker(
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
     barrierColor: Colors.black.withValues(alpha: 0.45),
+    constraints: ZLayout.sheetConstraints(context),
     builder: (_) => MusicPickerSheet(
       deezer: context.read<DeezerService>(),
       current: current,
@@ -504,6 +506,7 @@ class _MusicPickerSheetState extends State<MusicPickerSheet> {
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       barrierColor: Colors.black.withValues(alpha: 0.45),
+      constraints: ZLayout.sheetConstraints(context),
       builder: (_) => _TrimSheet(
         track: track,
         initial: current?.id == track.id ? current : null,
