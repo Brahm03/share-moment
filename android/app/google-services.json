@@ -14,11 +14,11 @@
       },
       "oauth_client": [
         {
-          "client_id": "957426657940-nh3mf0bonb2l0ivsgijghnvvdq828pc3.apps.googleusercontent.com",
+          "client_id": "957426657940-dviq307a8906jp50dl3ifk4tbdc2t8ad.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {
             "package_name": "com.momentlab.share_moment",
-            "certificate_hash": "5a4fead4063fe3cfca50aec2f479c8cb41da88f7"
+            "certificate_hash": "40f7beffdc4b77c1a2ed6814190daca4f706730b"
           }
         },
         {

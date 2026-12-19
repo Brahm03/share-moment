@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
+import android.os.Bundle
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -22,6 +23,18 @@ class MainActivity : FlutterActivity() {
      * закрывает приложение даже с DONT_KILL_APP.
      */
     private var pendingIconKey: String? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        // Запуск из IDE (`flutter run` передаёт эти extras) всегда идёт через
+        // .Icon_default, который Gradle-задача resetDebugAppIcon только что
+        // включила через adb. Если на устройстве остался включён другой стиль,
+        // выключаем его — иначе на рабочем столе будет два значка.
+        val launchedFromFlutterTool = intent?.hasExtra("enable-checked-mode") == true
+        if (isDebuggable(this) && launchedFromFlutterTool) {
+            AppIconManager.apply(this, AppIconManager.DEFAULT_KEY)
+        }
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -89,15 +102,17 @@ class MainActivity : FlutterActivity() {
 
                 "setAppIcon" -> {
                     val key = AppIconManager.normalize(call.argument<String>("iconKey"))
-                    // Выбор сохраняем сразу (getAppIcon вернёт его), а сами
-                    // компоненты переключаем при уходе приложения в фон.
+                    // Выбор сохраняем сразу, а сами компоненты переключаем
+                    // при уходе приложения в фон (onStop).
                     AppIconManager.saveKey(this, key)
                     pendingIconKey = key
                     result.success(true)
                 }
 
                 "getAppIcon" -> {
-                    result.success(AppIconManager.savedKey(this))
+                    // Реальное состояние компонентов, а не только prefs: после
+                    // сброса в debug prefs могут указывать на старый стиль.
+                    result.success(pendingIconKey ?: AppIconManager.currentKey(this))
                 }
 
                 else -> result.notImplemented()
@@ -124,6 +139,9 @@ class MainActivity : FlutterActivity() {
     }
 }
 
+private fun isDebuggable(context: Context): Boolean =
+    (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+
 /**
  * Сменные иконки приложения (см. <activity-alias> в AndroidManifest.xml):
  * ключ стиля логотипа -> имя alias-компонента.
@@ -137,7 +155,8 @@ object AppIconManager {
     private const val PREFS = "app_icon_prefs"
     private const val KEY_SELECTED = "selected_icon"
 
-    private val aliases = mapOf(
+    // Порядок важен для currentKey: default проверяется первым.
+    private val aliases = linkedMapOf(
         "default" to "Icon_default",
         "film" to "Icon_film",
         "light" to "Icon_light",
@@ -168,8 +187,8 @@ object AppIconManager {
 
         // Сначала включаем нужный, чтобы ни на миг не остаться без иконки...
         setState(pm, component(context, target), PackageManager.COMPONENT_ENABLED_STATE_ENABLED)
-        // ...затем выключаем все остальные, включая Icon_default. Только явный
-        // DISABLED: COMPONENT_ENABLED_STATE_DEFAULT вернул бы Icon_default в
+        // ...затем явно выключаем все остальные, включая Icon_default.
+        // Не COMPONENT_ENABLED_STATE_DEFAULT: он вернул бы Icon_default в
         // состояние из манифеста (enabled="true") — и появился бы дубль.
         for (alias in aliases.values) {
             if (alias != target) {
@@ -177,6 +196,18 @@ object AppIconManager {
             }
         }
         saveKey(context, key)
+    }
+
+    /** Стиль, чей alias сейчас реально включён на устройстве. */
+    fun currentKey(context: Context): String {
+        val pm = context.packageManager
+        for ((key, alias) in aliases) {
+            val state = pm.getComponentEnabledSetting(component(context, alias))
+            val enabled = state == PackageManager.COMPONENT_ENABLED_STATE_ENABLED ||
+                (state == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT && key == DEFAULT_KEY)
+            if (enabled) return key
+        }
+        return savedKey(context)
     }
 
     private fun setState(pm: PackageManager, cn: ComponentName, state: Int) {
@@ -200,21 +231,17 @@ object AppIconManager {
 
 /**
  * Состояние activity-alias, изменённое через setComponentEnabledSetting,
- * сохраняется между переустановками APK. flutter_tools запускает первый
- * LAUNCHER-компонент из манифеста (`.Icon_default`) и падает с Error type 3,
- * если он выключен.
- *
- * Поэтому при обновлении пакета (в т.ч. `flutter run`):
- *  - в debug возвращаем `default` (остальные alias при этом выключаются —
- *    дублей нет);
+ * сохраняется между переустановками APK. При обновлении пакета:
+ *  - в debug возвращаем `default` (остальные alias выключаются — дублей нет);
  *  - в release заново применяем выбор пользователя, чтобы состояние было чистым.
+ *
+ * Сам запуск `flutter run` без переустановки обеспечивает Gradle-задача
+ * resetDebugAppIcon (см. android/app/build.gradle.kts).
  */
 class InstallResetReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
-        val debuggable =
-            (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
-        val key = if (debuggable) AppIconManager.DEFAULT_KEY else AppIconManager.savedKey(context)
+        val key = if (isDebuggable(context)) AppIconManager.DEFAULT_KEY else AppIconManager.savedKey(context)
         AppIconManager.apply(context, key)
     }
 }
