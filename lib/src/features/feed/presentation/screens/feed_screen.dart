@@ -10,6 +10,7 @@ import 'package:share_moment/src/core/utils/z_layout.dart';
 import 'package:share_moment/src/features/feed/presentation/bloc/feed_bloc.dart';
 import 'package:share_moment/src/features/moment/model/moment_post.dart';
 import 'package:share_moment/src/features/moment/presentation/widgets/post_actions_bar.dart';
+import 'package:share_moment/src/features/moment/presentation/widgets/post_media_carousel.dart';
 import 'package:share_moment/src/features/moment/repository/moment_repository.dart';
 import 'package:share_moment/src/features/notification/presentation/widgets/notification_bell_button.dart';
 import 'package:share_moment/src/features/profile/presentation/screens/user_profile_screen.dart';
@@ -653,30 +654,9 @@ class _MomentCardState extends State<_MomentCard> {
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    CachedNetworkImage(
-                      imageUrl: post.fileUrl,
-                      fit: BoxFit.cover,
-                      errorWidget: (_, error, _) {
-                        debugPrint(
-                          'Moment image failed: post=${post.id}, '
-                          'url=${post.fileUrl}, error=$error',
-                        );
-                        return Container(
-                          color: Z.artGradient(0).colors.first,
-                          child: Icon(
-                            Icons.broken_image_outlined,
-                            color: Z.artInk,
-                            size: 34,
-                          ),
-                        );
-                      },
-                      placeholder: (context, url) => const ZShimmer(
-                        child: ZSkeleton(
-                          width: double.infinity,
-                          height: double.infinity,
-                          radius: 0,
-                        ),
-                      ),
+                    PostMediaCarousel(
+                      urls: post.photoUrls,
+                      counterAlignment: Alignment.topLeft,
                     ),
                     if (post.isPrivate)
                       Positioned(
@@ -856,31 +836,7 @@ class _MomentCardState extends State<_MomentCard> {
               borderRadius: BorderRadius.circular(14),
               child: AspectRatio(
                 aspectRatio: 4 / 5,
-                child: CachedNetworkImage(
-                  imageUrl: post.fileUrl,
-                  fit: BoxFit.cover,
-                  errorWidget: (_, error, _) {
-                    debugPrint(
-                      'Moment image failed: post=${post.id}, '
-                      'url=${post.fileUrl}, error=$error',
-                    );
-                    return Container(
-                      color: Z.surface2,
-                      child: Icon(
-                        Icons.broken_image_outlined,
-                        color: Z.ink3,
-                        size: 34,
-                      ),
-                    );
-                  },
-                  placeholder: (context, url) => const ZShimmer(
-                    child: ZSkeleton(
-                      width: double.infinity,
-                      height: double.infinity,
-                      radius: 0,
-                    ),
-                  ),
-                ),
+                child: PostMediaCarousel(urls: post.photoUrls),
               ),
             ),
           ),

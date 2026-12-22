@@ -58,28 +58,6 @@ class SettingsBoard extends StatelessWidget {
                   ),
                 ),
                 SettingsRow(
-                  icon: Icons.bookmark_border,
-                  tone: ZTone.secondary,
-                  title: l10n.autoSaveTitle,
-                  sub: l10n.autoSaveSub,
-                  trailing: ZSwitch(
-                    value: s.autoSaveToCameraRoll,
-                    onChanged: (v) => bloc.add(SettingsAutoSaveToggled(v)),
-                  ),
-                ),
-                SettingsRow(
-                  icon: Icons.play_arrow_rounded,
-                  tone: ZTone.tertiary,
-                  title: l10n.videoQualityTitle,
-                  sub: l10n.videoQualitySub,
-                  trailing: SettingsValue(s.videoQuality.label),
-                  onTap: () => showVideoQualitySheet(
-                    context,
-                    current: s.videoQuality,
-                    onSelected: (q) => bloc.add(SettingsVideoQualityChanged(q)),
-                  ),
-                ),
-                SettingsRow(
                   icon: Icons.blur_on_rounded,
                   tone: ZTone.primary,
                   title: l10n.liquidGlassTitle,
@@ -191,7 +169,16 @@ class SettingsBoard extends StatelessWidget {
                   sub: 'Only approved followers can view your feed',
                   trailing: ZSwitch(
                     value: s.privateAccount,
-                    onChanged: (v) => bloc.add(SettingsPrivateAccountToggled(v)),
+                    // Тап по переключателю не меняет состояние — открываем
+                    // диалог «Скоро».
+                    onChanged: (_) => showComingSoonDialog(
+                      context,
+                      featureName: 'Private Account',
+                    ),
+                  ),
+                  onTap: () => showComingSoonDialog(
+                    context,
+                    featureName: 'Private Account',
                   ),
                 ),
                 SettingsRow(
@@ -200,10 +187,9 @@ class SettingsBoard extends StatelessWidget {
                   title: 'Blocked Users',
                   sub: 'Manage blocked profiles and hidden tags',
                   trailing: SettingsValue('${s.blockedUsers.length} accounts'),
-                  onTap: () => showBlockedUsersSheet(
+                  onTap: () => showComingSoonDialog(
                     context,
-                    users: s.blockedUsers,
-                    onUnblock: (id) => bloc.add(SettingsUserUnblocked(id)),
+                    featureName: 'Blocked Users',
                   ),
                 ),
               ],

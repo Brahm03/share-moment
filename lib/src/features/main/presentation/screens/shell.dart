@@ -602,10 +602,7 @@ class _RailItem extends StatelessWidget {
     final Border? border = accent
         ? Border.all(color: Z.primary, width: 1.4)
         : (selected
-              ? Border.all(
-                  color: vk ? Z.glassBorder : Z.primary,
-                  width: 1.6,
-                )
+              ? Border.all(color: vk ? Z.glassBorder : Z.primary, width: 1.6)
               : (vk ? null : Border.all(color: Z.line2, width: 1.4)));
 
     final Widget inner = showLabel
@@ -623,7 +620,9 @@ class _RailItem extends StatelessWidget {
               ),
             ],
           )
-        : Center(child: ZAppIcon(glyph, size: 25, color: fg, filled: selected));
+        : Center(
+            child: ZAppIcon(glyph, size: 25, color: fg, filled: selected),
+          );
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,

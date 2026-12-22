@@ -156,25 +156,20 @@ class AppLocalizations {
         ru: 'Уведомления, когда друзья комментируют ваши моменты',
         uz: 'Do‘stlar lahzalaringizga izoh qoldirganda xabar oling',
       );
-  String get autoSaveTitle => _t(
-        en: 'Auto-Save to Camera Roll',
-        ru: 'Автосохранение в галерею',
-        uz: 'Galereyaga avtomatik saqlash',
+  String get comingSoonTitle => _t(
+        en: 'Coming soon',
+        ru: 'Скоро',
+        uz: 'Tez orada',
       );
-  String get autoSaveSub => _t(
-        en: 'Save unedited captures to your device automatically',
-        ru: 'Автоматически сохранять исходные фото и видео',
-        uz: 'Tahrirlanmagan surat va videolarni avtomatik saqlash',
+  String get comingSoonMessage => _t(
+        en: 'This feature will be added in upcoming updates.',
+        ru: 'Эта функция появится в следующих обновлениях.',
+        uz: 'Bu funksiya keyingi yangilanishlarda qo‘shiladi.',
       );
-  String get videoQualityTitle => _t(
-        en: 'Video Quality',
-        ru: 'Качество видео',
-        uz: 'Video sifati',
-      );
-  String get videoQualitySub => _t(
-        en: 'Default resolution for uploaded clips',
-        ru: 'Разрешение по умолчанию для загружаемых клипов',
-        uz: 'Yuklanadigan kliplar uchun standart sifat',
+  String get comingSoonOk => _t(
+        en: 'Got it',
+        ru: 'Понятно',
+        uz: 'Tushunarli',
       );
   String get liquidGlassTitle => _t(
         en: 'Liquid Glass Navbar',

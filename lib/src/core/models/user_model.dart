@@ -88,9 +88,7 @@ class UserModel {
       'statusMusic': statusMusic?.toJson(),
       'settings': {
         'pushNotifications': true,
-        'autoSaveToCameraRoll': false,
         'privateAccount': false,
-        'videoQuality': 'fhd60',
         'blockedUsers': [],
       },
     };

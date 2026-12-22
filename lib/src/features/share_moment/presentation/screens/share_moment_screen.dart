@@ -10,6 +10,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
+import 'package:share_moment/src/core/service/content_moderation_service.dart';
 import 'package:share_moment/src/core/service/imagekit_storage_service.dart';
 import 'package:share_moment/src/core/utils/curse_words_check.dart';
 import 'package:share_moment/src/core/utils/z_layout.dart';
@@ -24,6 +25,8 @@ import 'package:share_moment/widgets/shimmer_box.dart';
 
 import '../../../../../widgets/zest_widgets.dart';
 import 'watermark_screen.dart';
+
+enum _PublishStage { idle, checking, uploading }
 
 class ShareMomentScreen extends StatefulWidget {
   const ShareMomentScreen({super.key, this.editing});
@@ -53,6 +56,12 @@ class _ShareMomentScreenState extends State<ShareMomentScreen> {
 
   static const int _maxTags = 10;
 
+  /// Максимум фотографий в одном посте (карусель).
+  static const int _maxPhotosPerPost = 5;
+
+  static const Duration _aiCooldown = Duration(seconds: 10);
+  static final Map<String, DateTime> _lastAiCheckByUid = {};
+
   /// Быстрые подсказки хештегов — добавляются одним тапом.
   static const List<String> _suggestedTags = [
     'travel',
@@ -66,7 +75,13 @@ class _ShareMomentScreenState extends State<ShareMomentScreen> {
   ];
 
   final ImagePicker _picker = ImagePicker();
-  final List<_Attachment> _attachments = [];
+
+  /// Единый упорядоченный список фото: смесь уже загруженных (remote) и
+  /// только что выбранных (local). Первый элемент — обложка.
+  final List<_PhotoEntry> _photos = [];
+  final PageController _previewController = PageController();
+  int _previewIndex = 0;
+
   final TextEditingController _caption = TextEditingController();
   final TextEditingController _tagInput = TextEditingController();
   final List<String> _tags = [];
@@ -74,12 +89,10 @@ class _ShareMomentScreenState extends State<ShareMomentScreen> {
   MomentVisibility _selectedVisibility = MomentVisibility.public;
   MomentMusic? _music;
   bool _picking = false;
-  bool _publishing = false;
-
-  /// URL уже загруженного фото — при редактировании до замены пользователем.
-  String? _remoteImageUrl;
+  _PublishStage _publishStage = _PublishStage.idle;
 
   bool get _isEditing => widget.editing != null;
+  bool get _publishing => _publishStage != _PublishStage.idle;
 
   @override
   void initState() {
@@ -90,14 +103,32 @@ class _ShareMomentScreenState extends State<ShareMomentScreen> {
       _tags.addAll(post.tags);
       _selectedVisibility = post.visibility;
       _music = post.music;
-      _remoteImageUrl = post.fileUrl.isEmpty ? null : post.fileUrl;
+      _photos.addAll(_remoteEntriesFrom(post));
     }
+  }
+
+  /// Собирает существующие фотографии поста в [ _PhotoEntry.remote ].
+  /// Обратная совместимость: у старых постов нет `file_urls` / `file_ids`,
+  /// поэтому [MomentPost.photoUrls] и [MomentPost.fileIds] дают одиночную
+  /// обложку.
+  static List<_PhotoEntry> _remoteEntriesFrom(MomentPost post) {
+    final urls = post.photoUrls;
+    final ids = post.fileIds;
+    final entries = <_PhotoEntry>[];
+    for (var i = 0; i < urls.length; i++) {
+      final url = urls[i].trim();
+      if (url.isEmpty) continue;
+      final id = i < ids.length ? ids[i].trim() : '';
+      entries.add(_PhotoEntry.remote(remoteUrl: url, remoteFileId: id));
+    }
+    return entries;
   }
 
   @override
   void dispose() {
     _caption.dispose();
     _tagInput.dispose();
+    _previewController.dispose();
     super.dispose();
   }
 
@@ -192,9 +223,26 @@ class _ShareMomentScreenState extends State<ShareMomentScreen> {
   Future<void> _appendFiles(List<XFile> files) async {
     if (files.isEmpty) return;
 
+    // Сколько ещё фото можно добавить до лимита карусели.
+    final remaining = _maxPhotosPerPost - _photos.length;
+    if (remaining <= 0) {
+      if (mounted) {
+        ZSnackBar.warning(
+          context,
+          'Можно добавить не больше $_maxPhotosPerPost фото',
+        );
+      }
+      return;
+    }
+
     final accepted = <_Attachment>[];
     final rejected = <String>[];
+    var overflow = 0;
     for (final file in files) {
+      if (accepted.length >= remaining) {
+        overflow++;
+        continue;
+      }
       try {
         final size = await file.length();
         if (size > _maxBytes) {
@@ -218,18 +266,60 @@ class _ShareMomentScreenState extends State<ShareMomentScreen> {
 
     if (!mounted) return;
     if (accepted.isNotEmpty) {
-      setState(() => _attachments.addAll(accepted));
+      setState(() {
+        _photos.addAll(accepted.map(_PhotoEntry.local));
+        if (_photos.length == 1) _previewIndex = 0;
+      });
     }
-    if (rejected.isNotEmpty) {
-      ZSnackBar.warning(
-        context,
+
+    final warnings = <String>[
+      if (rejected.isNotEmpty)
         'Файлы больше 10 МБ не добавлены: ${rejected.join(', ')}',
-      );
+      if (overflow > 0)
+        'Можно добавить не больше $_maxPhotosPerPost фото — '
+            'лишние $overflow пропущены',
+    ];
+    if (warnings.isNotEmpty) {
+      ZSnackBar.warning(context, warnings.join('\n'));
     }
   }
 
-  void _removeAttachment(_Attachment attachment) {
-    setState(() => _attachments.remove(attachment));
+  /// Удаляет фото по индексу, безопасно корректируя активную страницу
+  /// превью, чтобы не выйти за границы [PageView].
+  void _removePhoto(int index) {
+    if (index < 0 || index >= _photos.length) return;
+    final previousActive = _previewIndex;
+    setState(() {
+      _photos.removeAt(index);
+      if (_photos.isEmpty) {
+        _previewIndex = 0;
+      } else if (index < previousActive) {
+        _previewIndex = previousActive - 1;
+      } else {
+        _previewIndex = previousActive.clamp(0, _photos.length - 1);
+      }
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_previewController.hasClients) return;
+      if (_previewController.page?.round() != _previewIndex) {
+        _previewController.jumpToPage(_previewIndex);
+      }
+    });
+  }
+
+  /// Переключает превью на фото с указанным индексом (тап по превью-ленте).
+  void _jumpToPhoto(int index) {
+    if (index < 0 || index >= _photos.length) return;
+    if (_previewController.hasClients) {
+      _previewController.animateToPage(
+        index,
+        duration: Z.motionFast,
+        curve: Z.motionCurve,
+      );
+    }
+    if (_previewIndex != index) {
+      setState(() => _previewIndex = index);
+    }
   }
 
   // ---- Music --------------------------------------------------------------
@@ -285,18 +375,16 @@ class _ShareMomentScreenState extends State<ShareMomentScreen> {
   Future<void> _publish() async {
     if (_publishing) return;
 
+    final captionText = _caption.text.trim();
     final rejection = ProfanityFilter.rejectionMessage(
-      '${_caption.text} ${_tags.join(' ')}',
+      '$captionText ${_tags.join(' ')}',
     );
     if (rejection != null) {
       ZSnackBar.warning(context, rejection);
       return;
     }
 
-    final images = _attachments.where((a) => a.isImage).toList();
-    final hasRemoteImage =
-        _remoteImageUrl != null && _remoteImageUrl!.isNotEmpty;
-    if (images.isEmpty && !hasRemoteImage) {
+    if (_photos.isEmpty) {
       ZSnackBar.warning(context, 'Добавьте фото для публикации');
       return;
     }
@@ -311,63 +399,157 @@ class _ShareMomentScreenState extends State<ShareMomentScreen> {
         ? user.displayName!.trim()
         : user.email?.split('@').first ?? 'Creator';
 
-    setState(() => _publishing = true);
-    final repository = context.read<MomentRepository>();
-    String? uploadedFileId;
-    try {
-      String? uploadedFileUrl;
-      if (images.isNotEmpty) {
-        final first = images.first;
-        final bytes = await first.file.readAsBytes();
-        final stored = await repository.uploadPhoto(
-          bytes: bytes,
-          filename: first.name,
-          contentType: first.file.mimeType,
+    // 0. Lokal 10 soniyalik AI cooldown (rad etilgan postlarni qayta-qayta yuborishni ham to'xtatadi)
+    final lastAttempt = _lastAiCheckByUid[uid];
+    if (lastAttempt != null) {
+      final elapsed = DateTime.now().difference(lastAttempt);
+      if (elapsed < _aiCooldown) {
+        final leftSec =
+            ((_aiCooldown - elapsed).inMilliseconds / 1000).ceil();
+        ZSnackBar.warning(
+          context,
+          'Keyingi urinish uchun $leftSec soniya kuting.',
         );
-        uploadedFileId = stored.id;
-        uploadedFileUrl = stored.url;
+        return;
       }
-      final fileUrl = uploadedFileUrl ?? _remoteImageUrl ?? '';
+    }
+
+    final repository = context.read<MomentRepository>();
+    final moderationService = context.read<ContentModerationService>();
+
+    setState(() => _publishStage = _PublishStage.checking);
+
+    // Идентификаторы файлов, загруженных в ImageKit в рамках этого сохранения —
+    // нужны для отката при любой ошибке.
+    final uploadedFileIds = <String>[];
+    try {
+      // 1. Yangi post uchun Firestore limitini AI'dan OLDIN tekshiramiz
+      if (!_isEditing) {
+        final limitStatus = await repository.checkPostLimit(uid);
+        if (!mounted) return;
+        if (limitStatus.isDailyLimitReached) {
+          ZSnackBar.warning(
+            context,
+            'Kunlik limit tugadi (${limitStatus.dailyLimit}/${limitStatus.dailyLimit}). '
+            'Ertaga yana moment joylashingiz mumkin.',
+          );
+          return;
+        }
+        if (limitStatus.isCooldownActive) {
+          ZSnackBar.warning(
+            context,
+            'Keyingi moment uchun ${limitStatus.remainingCooldownSeconds} soniya kuting.',
+          );
+          return;
+        }
+      }
+
+      // Байты новых (локальных) фото нужны и для AI, и для загрузки.
+      final localBytes = <_PhotoEntry, Uint8List>{};
+      final moderationImages = <ModerationImage>[];
+      for (final entry in _photos) {
+        final attachment = entry.attachment;
+        if (attachment == null) continue;
+        final bytes = attachment.thumb ?? await attachment.file.readAsBytes();
+        localBytes[entry] = bytes;
+        moderationImages.add(
+          ModerationImage(
+            bytes: bytes,
+            mimeType: _resolveMimeType(attachment.file),
+          ),
+        );
+      }
+
+      // 2. Gemini AI moderatsiyasi — barcha yangi rasmlar BITTA so‘rovda
+      // (ImageKit'ga yuklashdan OLDIN).
+      final moderation = await moderationService.checkMoment(
+        caption: captionText,
+        tags: List<String>.unmodifiable(_tags),
+        images: moderationImages,
+      );
+      _lastAiCheckByUid[uid] = DateTime.now();
+
+      if (!mounted) return;
+      if (!moderation.allowed) {
+        ZSnackBar.error(
+          context,
+          moderation.reason ?? 'Ushbu moment Setlog qoidalariga mos kelmaydi.',
+          title: 'Kontent rad etildi',
+        );
+        return;
+      }
+
+      // 3. Tekshiruvdan o‘tdi — ImageKit va Firestore’ga yuklaymiz
+      setState(() => _publishStage = _PublishStage.uploading);
+
+      final fileUrls = <String>[];
+      final fileIds = <String>[];
+      for (final entry in _photos) {
+        if (entry.isRemote) {
+          fileUrls.add(entry.remoteUrl!);
+          fileIds.add(entry.remoteFileId ?? '');
+          continue;
+        }
+        final attachment = entry.attachment!;
+        final stored = await repository.uploadPhoto(
+          bytes: localBytes[entry]!,
+          filename: attachment.name,
+          contentType: _resolveMimeType(attachment.file),
+        );
+        uploadedFileIds.add(stored.id);
+        fileUrls.add(stored.url);
+        fileIds.add(stored.id);
+      }
 
       if (_isEditing) {
         final post = widget.editing!;
+        // Старые remote-файлы, которые пользователь убрал из поста.
+        final keptRemoteIds = {
+          for (final entry in _photos)
+            if (entry.isRemote && (entry.remoteFileId ?? '').isNotEmpty)
+              entry.remoteFileId!,
+        };
+        final removedRemoteIds = [
+          for (final id in post.fileIds)
+            if (id.isNotEmpty && !keptRemoteIds.contains(id)) id,
+        ];
+
         await repository.updateMomentPost(
           uid: uid,
           postId: post.id,
           authorName: authorName,
-          fileUrl: fileUrl,
-          fileId: uploadedFileId ?? post.fileId,
-          description: _caption.text.trim(),
+          fileUrls: fileUrls,
+          fileIds: fileIds,
+          description: captionText,
           visibility: _selectedVisibility,
           music: _music,
           tags: List<String>.unmodifiable(_tags),
         );
-        // Firestore обновлён — новый файл уже используется, не удаляем его при ошибках ниже.
-        uploadedFileId = null;
+        // Firestore обновлён — новые файлы уже используются, откат не нужен.
+        uploadedFileIds.clear();
 
-        if (uploadedFileUrl != null &&
-            post.fileUrl.isNotEmpty &&
-            post.fileUrl != uploadedFileUrl &&
-            post.fileId.isNotEmpty) {
+        // Удаляем из ImageKit только те старые фото, что убрал пользователь.
+        for (final id in removedRemoteIds) {
           try {
-            await repository.deletePhoto(post.fileId);
+            await repository.deletePhoto(id);
           } catch (e) {
-            debugPrint('Failed to delete previous image (${post.fileId}): $e');
+            debugPrint('Failed to delete removed image ($id): $e');
           }
         }
       } else {
         await repository.createMomentPost(
           uid: uid,
           authorName: authorName,
-          fileUrl: fileUrl,
-          fileId: uploadedFileId!,
-          description: _caption.text.trim(),
+          fileUrls: fileUrls,
+          fileIds: fileIds,
+          description: captionText,
           visibility: _selectedVisibility,
           music: _music,
           tags: List<String>.unmodifiable(_tags),
         );
-        uploadedFileId = null;
+        uploadedFileIds.clear();
       }
+
       if (!mounted) return;
       ZSnackBar.show(
         context,
@@ -375,39 +557,30 @@ class _ShareMomentScreenState extends State<ShareMomentScreen> {
         type: ZSnackType.success,
       );
       Navigator.of(context).maybePop(true);
-    } on ImageKitException catch (e) {
-      if (uploadedFileId != null) {
+    } catch (error) {
+      // Откат: удаляем ВСЕ только что загруженные файлы.
+      for (final id in uploadedFileIds) {
         try {
-          await repository.deleteUploadedFile(uploadedFileId);
+          await repository.deleteUploadedFile(id);
         } catch (_) {}
       }
-      if (mounted) {
-        ZSnackBar.error(context, 'Ошибка ImageKit: ${e.message}');
-      }
-    } on FirebaseException catch (e) {
-      if (uploadedFileId != null) {
-        try {
-          await repository.deleteUploadedFile(uploadedFileId);
-        } catch (_) {}
-      }
-      if (mounted) {
-        final message = e.code == 'permission-denied'
+      if (!mounted) return;
+      if (error is PostLimitException) {
+        ZSnackBar.warning(context, error.message);
+      } else if (error is ImageKitException) {
+        ZSnackBar.error(context, 'Ошибка ImageKit: ${error.message}');
+      } else if (error is FirebaseException) {
+        final message = error.code == 'permission-denied'
             ? 'Firestore запретил операцию. Примените правила командой '
-                  'firebase deploy --only firestore:rules.'
-            : 'Ошибка Firebase (${e.code}): ${e.message ?? 'неизвестная ошибка'}';
+                'firebase deploy --only firestore:rules.'
+            : 'Ошибка Firebase (${error.code}): '
+                  '${error.message ?? 'неизвестная ошибка'}';
         ZSnackBar.error(context, message);
-      }
-    } catch (e) {
-      if (uploadedFileId != null) {
-        try {
-          await repository.deleteUploadedFile(uploadedFileId);
-        } catch (_) {}
-      }
-      if (mounted) {
-        ZSnackBar.error(context, 'Не удалось опубликовать: $e');
+      } else {
+        ZSnackBar.error(context, 'Не удалось опубликовать: $error');
       }
     } finally {
-      if (mounted) setState(() => _publishing = false);
+      if (mounted) setState(() => _publishStage = _PublishStage.idle);
     }
   }
 
@@ -419,6 +592,24 @@ class _ShareMomentScreenState extends State<ShareMomentScreen> {
     return _imageExtensions.contains(
       file.name.substring(dot + 1).toLowerCase(),
     );
+  }
+
+  String _resolveMimeType(XFile file) {
+    final mime = file.mimeType?.trim();
+    if (mime != null && mime.startsWith('image/')) return mime;
+    final dot = file.name.lastIndexOf('.');
+    final ext = (dot == -1 || dot == file.name.length - 1)
+        ? ''
+        : file.name.substring(dot + 1).toLowerCase();
+    return switch (ext) {
+      'png' => 'image/png',
+      'webp' => 'image/webp',
+      'gif' => 'image/gif',
+      'heic' => 'image/heic',
+      'heif' => 'image/heif',
+      'bmp' => 'image/bmp',
+      _ => 'image/jpeg',
+    };
   }
 
   // ---- Permissions --------------------------------------------------------
@@ -491,8 +682,6 @@ class _ShareMomentScreenState extends State<ShareMomentScreen> {
     final vk = Z.isVk;
     final cardRadius = vk ? 20.0 : 28.0;
     final isPrivate = _selectedVisibility == MomentVisibility.private;
-    final images = _attachments.where((a) => a.isImage).toList();
-    final cover = images.isEmpty ? null : images.first;
     final bottomSafe = MediaQuery.paddingOf(context).bottom;
 
     final header = ZHeader(
@@ -507,22 +696,28 @@ class _ShareMomentScreenState extends State<ShareMomentScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _PreviewCard(
-          attachment: cover,
-          remoteUrl: _remoteImageUrl,
-          photoCount: images.length,
+          photos: _photos,
+          controller: _previewController,
+          activeIndex: _previewIndex,
+          onPageChanged: (i) {
+            if (mounted) setState(() => _previewIndex = i);
+          },
           music: _music,
           picking: _picking,
           onPickPhoto: _onAttachTap,
           onOpenMusic: _openMusicPicker,
           onRemoveMusic: () => setState(() => _music = null),
         ),
-        if (images.isNotEmpty) ...[
+        if (_photos.isNotEmpty) ...[
           const SizedBox(height: 12),
           _PhotoStrip(
-            photos: images,
+            photos: _photos,
+            activeIndex: _previewIndex,
             picking: _picking,
+            canAdd: _photos.length < _maxPhotosPerPost,
+            onTap: _jumpToPhoto,
             onAdd: _onAttachTap,
-            onRemove: _removeAttachment,
+            onRemove: _removePhoto,
           ),
         ],
       ],
@@ -532,161 +727,157 @@ class _ShareMomentScreenState extends State<ShareMomentScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const SizedBox(height: 16),
-                ZBlock(
-                  radius: cardRadius,
-                  lip: vk ? 0 : 3,
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          const ZIconTile(
-                            icon: Icons.edit_note_rounded,
-                            tone: ZTone.soft,
-                            size: 30,
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Text(
-                              'Описание и теги',
-                              style: Z.text(14.5, w: FontWeight.w800),
-                            ),
-                          ),
-                          ValueListenableBuilder<TextEditingValue>(
-                            valueListenable: _caption,
-                            builder: (_, value, _) {
-                              final len = value.text.trim().length;
-                              return ZBadge(
-                                '$len симв.',
-                                fill: Z.surface2,
-                                color: Z.ink2,
-                                size: 10.5,
-                              );
-                            },
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 14),
-                      ZField(
-                        label: 'Caption',
-                        hint: 'Golden hour filming behind the scenes on set today...',
-                        maxLines: 4,
-                        helper: 'Add context for your followers',
-                        controller: _caption,
-                      ),
-                      const SizedBox(height: 16),
-                      const ZDash(),
-                      const SizedBox(height: 14),
-                      _HashtagEditor(
-                        controller: _tagInput,
-                        tags: _tags,
-                        maxTags: _maxTags,
-                        suggestions: _suggestedTags,
-                        onAdd: _commitTags,
-                        onRemove: _removeTag,
-                        onSuggestion: _addTag,
-                      ),
-                    ],
+        ZBlock(
+          radius: cardRadius,
+          lip: vk ? 0 : 3,
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const ZIconTile(
+                    icon: Icons.edit_note_rounded,
+                    tone: ZTone.soft,
+                    size: 30,
                   ),
-                ),
-                const SizedBox(height: 12),
-                ZBlock(
-                  radius: cardRadius,
-                  lip: vk ? 0 : 3,
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          ZIconTile(
-                            icon: isPrivate
-                                ? Icons.lock_outline_rounded
-                                : Icons.public_rounded,
-                            tone: isPrivate ? ZTone.secondary : ZTone.tertiary,
-                            size: 30,
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Text(
-                              'Audience',
-                              style: Z.text(14.5, w: FontWeight.w800),
-                            ),
-                          ),
-                          ZBadge(
-                            isPrivate ? 'Only followers' : 'Everyone',
-                            fill: isPrivate ? Z.secondarySoft : Z.primarySoft,
-                            color: isPrivate
-                                ? Z.onSecondarySoft
-                                : Z.onPrimarySoft,
-                            size: 10.5,
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _AudienceOption(
-                              icon: Icons.public_rounded,
-                              label: 'Public',
-                              subtitle: 'Everyone',
-                              selected: !isPrivate,
-                              onTap: () {
-                                Z.hapticTap();
-                                setState(
-                                  () => _selectedVisibility =
-                                      MomentVisibility.public,
-                                );
-                              },
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: _AudienceOption(
-                              icon: Icons.lock_outline_rounded,
-                              label: 'Private',
-                              subtitle: 'Followers',
-                              selected: isPrivate,
-                              onTap: () {
-                                Z.hapticTap();
-                                setState(
-                                  () => _selectedVisibility =
-                                      MomentVisibility.private,
-                                );
-                              },
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 12),
-                ZBlock(
-                  radius: vk ? 18 : 24,
-                  lip: vk ? 0 : 3,
-                  child: _ActionRow(
-                    icon: Icons.branding_watermark_outlined,
-                    tone: ZTone.secondary,
-                    title: 'Фото со штампом',
-                    subtitle: 'Добавить дату, устройство и текст',
-                    trailing: const ZChevron(),
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => const WatermarkScreen(),
-                      ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'Описание и теги',
+                      style: Z.text(14.5, w: FontWeight.w800),
                     ),
                   ),
-                ),
-                const SizedBox(height: 20),
-                _PublishButton(
-                  publishing: _publishing,
-                  isEditing: _isEditing,
-                  onTap: _publish,
-                ),
-                SizedBox(height: bottomSafe + 8),
+                  ValueListenableBuilder<TextEditingValue>(
+                    valueListenable: _caption,
+                    builder: (_, value, _) {
+                      final len = value.text.trim().length;
+                      return ZBadge(
+                        '$len симв.',
+                        fill: Z.surface2,
+                        color: Z.ink2,
+                        size: 10.5,
+                      );
+                    },
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              ZField(
+                label: 'Caption',
+                hint: 'Golden hour filming behind the scenes on set today...',
+                maxLines: 4,
+                helper: 'Add context for your followers',
+                controller: _caption,
+              ),
+              const SizedBox(height: 16),
+              const ZDash(),
+              const SizedBox(height: 14),
+              _HashtagEditor(
+                controller: _tagInput,
+                tags: _tags,
+                maxTags: _maxTags,
+                suggestions: _suggestedTags,
+                onAdd: _commitTags,
+                onRemove: _removeTag,
+                onSuggestion: _addTag,
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        ZBlock(
+          radius: cardRadius,
+          lip: vk ? 0 : 3,
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  ZIconTile(
+                    icon: isPrivate
+                        ? Icons.lock_outline_rounded
+                        : Icons.public_rounded,
+                    tone: isPrivate ? ZTone.secondary : ZTone.tertiary,
+                    size: 30,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'Audience',
+                      style: Z.text(14.5, w: FontWeight.w800),
+                    ),
+                  ),
+                  ZBadge(
+                    isPrivate ? 'Only followers' : 'Everyone',
+                    fill: isPrivate ? Z.secondarySoft : Z.primarySoft,
+                    color: isPrivate ? Z.onSecondarySoft : Z.onPrimarySoft,
+                    size: 10.5,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: _AudienceOption(
+                      icon: Icons.public_rounded,
+                      label: 'Public',
+                      subtitle: 'Everyone',
+                      selected: !isPrivate,
+                      onTap: () {
+                        Z.hapticTap();
+                        setState(
+                          () => _selectedVisibility = MomentVisibility.public,
+                        );
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _AudienceOption(
+                      icon: Icons.lock_outline_rounded,
+                      label: 'Private',
+                      subtitle: 'Followers',
+                      selected: isPrivate,
+                      onTap: () {
+                        Z.hapticTap();
+                        setState(
+                          () => _selectedVisibility = MomentVisibility.private,
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        ZBlock(
+          radius: vk ? 18 : 24,
+          lip: vk ? 0 : 3,
+          child: _ActionRow(
+            icon: Icons.branding_watermark_outlined,
+            tone: ZTone.secondary,
+            title: 'Фото со штампом',
+            subtitle: 'Добавить дату, устройство и текст',
+            trailing: const ZChevron(),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => const WatermarkScreen(),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 20),
+        _PublishButton(
+          stage: _publishStage,
+          isEditing: _isEditing,
+          onTap: _publish,
+        ),
+        SizedBox(height: bottomSafe + 8),
       ],
     );
 
@@ -738,37 +929,40 @@ class _ShareMomentScreenState extends State<ShareMomentScreen> {
 
 class _PublishButton extends StatelessWidget {
   const _PublishButton({
-    required this.publishing,
+    required this.stage,
     required this.isEditing,
     required this.onTap,
   });
 
-  final bool publishing;
+  final _PublishStage stage;
   final bool isEditing;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final vk = Z.isVk;
-    final label = publishing
-        ? (isEditing ? 'Saving...' : 'Publishing...')
-        : (isEditing ? 'Save Changes' : 'Publish Now');
+    final busy = stage != _PublishStage.idle;
+    final label = switch (stage) {
+      _PublishStage.checking => 'Checking content...',
+      _PublishStage.uploading => isEditing ? 'Saving...' : 'Publishing...',
+      _PublishStage.idle => isEditing ? 'Save Changes' : 'Publish Now',
+    };
 
     return IgnorePointer(
-      ignoring: publishing,
+      ignoring: busy,
       child: Opacity(
-        opacity: publishing ? 0.78 : 1,
+        opacity: busy ? 0.78 : 1,
         child: ZBlock(
           radius: Z.radiusPill,
           lip: vk ? 0 : 3,
           fill: Z.primary,
-          onTap: publishing ? null : onTap,
+          onTap: busy ? null : onTap,
           child: SizedBox(
             height: vk ? 50 : 54,
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                if (publishing) ...[
+                if (busy) ...[
                   SizedBox(
                     width: 18,
                     height: 18,
@@ -783,10 +977,12 @@ class _PublishButton extends StatelessWidget {
                   label,
                   style: Z.text(15.5, w: FontWeight.w800, color: Z.onPrimary),
                 ),
-                if (!publishing) ...[
+                if (!busy) ...[
                   const SizedBox(width: 8),
                   Icon(
-                    isEditing ? Icons.check_rounded : Icons.arrow_forward_rounded,
+                    isEditing
+                        ? Icons.check_rounded
+                        : Icons.arrow_forward_rounded,
                     size: 19,
                     color: Z.onPrimary,
                   ),
@@ -1178,6 +1374,26 @@ class _ActionRow extends StatelessWidget {
   }
 }
 
+/// Одна фотография в редакторе: либо уже загруженная (remote), либо только что
+/// выбранная пользователем (local). Позволяет смешивать существующие и новые
+/// фото, добавлять, удалять и заменять их.
+class _PhotoEntry {
+  const _PhotoEntry.local(_Attachment this.attachment)
+    : remoteUrl = null,
+      remoteFileId = null;
+
+  const _PhotoEntry.remote({
+    required String this.remoteUrl,
+    required String this.remoteFileId,
+  }) : attachment = null;
+
+  final _Attachment? attachment;
+  final String? remoteUrl;
+  final String? remoteFileId;
+
+  bool get isRemote => remoteUrl != null;
+}
+
 class _Attachment {
   const _Attachment({
     required this.file,
@@ -1196,9 +1412,10 @@ class _Attachment {
 
 class _PreviewCard extends StatelessWidget {
   const _PreviewCard({
-    required this.attachment,
-    required this.remoteUrl,
-    required this.photoCount,
+    required this.photos,
+    required this.controller,
+    required this.activeIndex,
+    required this.onPageChanged,
     required this.music,
     required this.picking,
     required this.onPickPhoto,
@@ -1206,22 +1423,45 @@ class _PreviewCard extends StatelessWidget {
     required this.onRemoveMusic,
   });
 
-  final _Attachment? attachment;
-  final String? remoteUrl;
-  final int photoCount;
+  final List<_PhotoEntry> photos;
+  final PageController controller;
+  final int activeIndex;
+  final ValueChanged<int> onPageChanged;
   final MomentMusic? music;
   final bool picking;
   final VoidCallback onPickPhoto;
   final VoidCallback onOpenMusic;
   final VoidCallback onRemoveMusic;
 
+  Widget _buildPhoto(_PhotoEntry entry) {
+    if (entry.isRemote) {
+      return CachedNetworkImage(
+        imageUrl: entry.remoteUrl!,
+        fit: BoxFit.cover,
+        placeholder: (_, _) => const ShimmerBox(radius: 0),
+        errorWidget: (_, _, _) =>
+            _EmptyPreview(picking: false, onPick: onPickPhoto),
+      );
+    }
+    final thumb = entry.attachment?.thumb;
+    if (thumb == null) {
+      return Center(child: Icon(Icons.image_outlined, color: Z.artInk));
+    }
+    return Image.memory(
+      thumb,
+      fit: BoxFit.cover,
+      gaplessPlayback: true,
+      errorBuilder: (_, _, _) =>
+          _EmptyPreview(picking: false, onPick: onPickPhoto),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final vk = Z.isVk;
-    final thumb = attachment?.thumb;
-    final hasRemote =
-        thumb == null && remoteUrl != null && remoteUrl!.isNotEmpty;
-    final hasImage = thumb != null || hasRemote;
+    final count = photos.length;
+    final hasImage = count > 0;
+    final safeIndex = count == 0 ? 0 : activeIndex.clamp(0, count - 1);
 
     return ZBlock(
       radius: vk ? 20 : 28,
@@ -1231,21 +1471,12 @@ class _PreviewCard extends StatelessWidget {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            if (thumb != null)
-              Image.memory(
-                thumb,
-                fit: BoxFit.cover,
-                gaplessPlayback: true,
-                errorBuilder: (_, _, _) =>
-                    _EmptyPreview(picking: false, onPick: onPickPhoto),
-              )
-            else if (hasRemote)
-              CachedNetworkImage(
-                imageUrl: remoteUrl!,
-                fit: BoxFit.cover,
-                placeholder: (_, _) => const ShimmerBox(radius: 0),
-                errorWidget: (_, _, _) =>
-                    _EmptyPreview(picking: false, onPick: onPickPhoto),
+            if (hasImage)
+              PageView.builder(
+                controller: controller,
+                itemCount: count,
+                onPageChanged: onPageChanged,
+                itemBuilder: (context, i) => _buildPhoto(photos[i]),
               )
             else
               _EmptyPreview(picking: picking, onPick: onPickPhoto),
@@ -1285,7 +1516,7 @@ class _PreviewCard extends StatelessWidget {
                 ),
               ),
             ],
-            if (hasImage && photoCount > 1)
+            if (hasImage && count > 1)
               Positioned(
                 top: 12,
                 left: 12,
@@ -1300,7 +1531,7 @@ class _PreviewCard extends StatelessWidget {
                       ),
                       const SizedBox(width: 5),
                       Text(
-                        '1 / $photoCount',
+                        '${safeIndex + 1} / $count',
                         style: Z.text(
                           11.5,
                           w: FontWeight.w800,
@@ -1321,13 +1552,13 @@ class _PreviewCard extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       const Icon(
-                        Icons.swap_horiz_rounded,
+                        Icons.add_photo_alternate_rounded,
                         size: 15,
                         color: Colors.white,
                       ),
                       const SizedBox(width: 5),
                       Text(
-                        'Change',
+                        'Add',
                         style: Z.text(
                           11.5,
                           w: FontWeight.w800,
@@ -1461,7 +1692,7 @@ class _EmptyPreview extends StatelessWidget {
                         Text('Добавьте фото', style: Z.display(21)),
                         const SizedBox(height: 6),
                         Text(
-                          'Галерея, камера или файлы • до 10 МБ',
+                          'Галерея, камера или файлы • до 5 фото, 10 МБ каждое',
                           textAlign: TextAlign.center,
                           style: Z.text(12.5, color: Z.ink2, height: 1.35),
                         ),
@@ -1752,33 +1983,42 @@ class _MusicThumbFallback extends StatelessWidget {
 class _PhotoStrip extends StatelessWidget {
   const _PhotoStrip({
     required this.photos,
+    required this.activeIndex,
     required this.picking,
+    required this.canAdd,
+    required this.onTap,
     required this.onAdd,
     required this.onRemove,
   });
 
-  final List<_Attachment> photos;
+  final List<_PhotoEntry> photos;
+  final int activeIndex;
   final bool picking;
+  final bool canAdd;
+  final void Function(int) onTap;
   final VoidCallback onAdd;
-  final void Function(_Attachment) onRemove;
+  final void Function(int) onRemove;
 
   @override
   Widget build(BuildContext context) {
+    final showAdd = canAdd;
     return SizedBox(
       height: 66,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         padding: EdgeInsets.zero,
-        itemCount: photos.length + 1,
+        itemCount: photos.length + (showAdd ? 1 : 0),
         separatorBuilder: (_, _) => const SizedBox(width: 10),
         itemBuilder: (context, i) {
           if (i == photos.length) {
             return _AddTile(picking: picking, onTap: onAdd);
           }
           return _ThumbTile(
-            attachment: photos[i],
+            entry: photos[i],
             isCover: i == 0,
-            onRemove: () => onRemove(photos[i]),
+            active: i == activeIndex,
+            onTap: () => onTap(i),
+            onRemove: () => onRemove(i),
           );
         },
       ),
@@ -1788,69 +2028,111 @@ class _PhotoStrip extends StatelessWidget {
 
 class _ThumbTile extends StatelessWidget {
   const _ThumbTile({
-    required this.attachment,
+    required this.entry,
     required this.isCover,
+    required this.active,
+    required this.onTap,
     required this.onRemove,
   });
 
-  final _Attachment attachment;
+  final _PhotoEntry entry;
   final bool isCover;
+  final bool active;
+  final VoidCallback onTap;
   final VoidCallback onRemove;
 
   @override
   Widget build(BuildContext context) {
     final vk = Z.isVk;
-    final thumb = attachment.thumb;
     return SizedBox(
       width: 66,
       height: 66,
-      child: Stack(
-        children: [
-          Positioned.fill(
-            child: Container(
-              clipBehavior: Clip.antiAlias,
-              decoration: BoxDecoration(
-                color: Z.surface2,
-                borderRadius: BorderRadius.circular(vk ? 14 : 18),
-                border: Border.all(
-                  color: isCover ? Z.primary : (vk ? Z.cardBorder : Z.outline),
-                  width: isCover ? 2.2 : (vk ? 1 : 2),
-                ),
-              ),
-              child: thumb != null
-                  ? Image.memory(
-                      thumb,
-                      fit: BoxFit.cover,
-                      gaplessPlayback: true,
-                    )
-                  : Icon(Icons.image_outlined, color: Z.artInk),
-            ),
-          ),
-          Positioned(
-            top: 3,
-            right: 3,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: onRemove,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Stack(
+          children: [
+            Positioned.fill(
               child: Container(
-                width: 22,
-                height: 22,
+                clipBehavior: Clip.antiAlias,
                 decoration: BoxDecoration(
-                  color: Z.inverse,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: Z.surface, width: 1.5),
+                  color: Z.surface2,
+                  borderRadius: BorderRadius.circular(vk ? 14 : 18),
+                  border: Border.all(
+                    color: active
+                        ? Z.primary
+                        : (vk ? Z.cardBorder : Z.outline),
+                    width: active ? 2.4 : (vk ? 1 : 2),
+                  ),
                 ),
-                child: Icon(
-                  Icons.close_rounded,
-                  size: 13,
-                  color: Z.onInverse,
+                child: _thumb(),
+              ),
+            ),
+            if (isCover)
+              Positioned(
+                left: 3,
+                bottom: 3,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 5,
+                    vertical: 1.5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.55),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    'Обложка',
+                    style: Z.text(
+                      8.5,
+                      w: FontWeight.w800,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ),
+            Positioned(
+              top: 3,
+              right: 3,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: onRemove,
+                child: Container(
+                  width: 22,
+                  height: 22,
+                  decoration: BoxDecoration(
+                    color: Z.inverse,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Z.surface, width: 1.5),
+                  ),
+                  child: Icon(
+                    Icons.close_rounded,
+                    size: 13,
+                    color: Z.onInverse,
+                  ),
                 ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
+  }
+
+  Widget _thumb() {
+    if (entry.isRemote) {
+      return CachedNetworkImage(
+        imageUrl: entry.remoteUrl!,
+        fit: BoxFit.cover,
+        placeholder: (_, _) => const ShimmerBox(radius: 0),
+        errorWidget: (_, _, _) => Icon(Icons.image_outlined, color: Z.artInk),
+      );
+    }
+    final thumb = entry.attachment?.thumb;
+    if (thumb == null) {
+      return Icon(Icons.image_outlined, color: Z.artInk);
+    }
+    return Image.memory(thumb, fit: BoxFit.cover, gaplessPlayback: true);
   }
 }
 

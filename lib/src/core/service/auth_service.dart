@@ -129,9 +129,7 @@ class AuthService {
           'statusMusic': null,
           'settings': {
             'pushNotifications': true,
-            'autoSaveToCameraRoll': false,
             'privateAccount': false,
-            'videoQuality': 'fhd60',
             'blockedUsers': <dynamic>[],
           },
         }, SetOptions(merge: true));
