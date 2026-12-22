@@ -22,6 +22,7 @@ import 'package:share_moment/src/features/moment/presentation/widgets/comment_co
 import 'package:share_moment/src/features/moment/presentation/widgets/comment_thread.dart';
 import 'package:share_moment/src/features/moment/presentation/widgets/photo_viewer.dart';
 import 'package:share_moment/src/features/moment/presentation/widgets/post_actions_bar.dart';
+import 'package:share_moment/src/features/moment/presentation/widgets/post_media_carousel.dart';
 import 'package:share_moment/src/features/moment/repository/moment_repository.dart';
 import 'package:share_moment/src/features/moment_view/presentation/widgets/music_lyrics_sheet.dart';
 import 'package:share_moment/src/features/profile/presentation/screens/user_profile_screen.dart';
@@ -576,6 +577,7 @@ class _PostStageState extends State<_PostStage> {
             postId: post.id,
             fileUrl: post.fileUrl,
             fileId: post.fileId,
+            fileIds: post.fileIds,
           );
       if (!mounted) return;
       ZSnackBar.success(context, 'Момент удалён');
@@ -798,42 +800,14 @@ class _ForegroundImage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Center(
-      child: CachedNetworkImage(
-        imageUrl: post.fileUrl,
-        fit: BoxFit.contain,
-        fadeInDuration: const Duration(milliseconds: 220),
-        placeholder: (_, _) => Center(
-          child: ClipOval(
-            child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-              child: Container(
-                width: 48,
-                height: 48,
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.35),
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.18),
-                  ),
-                ),
-                child: const CircularProgressIndicator(
-                  strokeWidth: 2.2,
-                  color: Colors.white70,
-                ),
-              ),
-            ),
-          ),
-        ),
-        errorWidget: (_, _, error) {
-          debugPrint(
-            'Moment image failed: post=${post.id}, '
-            'url=${post.fileUrl}, error=$error',
-          );
-          return const _ImageUnavailable();
-        },
-      ),
+    // Одиночное фото — на весь экран; несколько фото — свайпаемая карусель
+    // со счётчиком `1 / N` по центру сверху (чтобы не мешать кнопке «назад»
+    // и значку приватности).
+    return PostMediaCarousel(
+      urls: post.photoUrls,
+      fit: BoxFit.contain,
+      counterAlignment: Alignment.topCenter,
+      counterInset: const EdgeInsets.only(top: 60),
     );
   }
 }

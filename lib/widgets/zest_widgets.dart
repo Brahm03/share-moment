@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import 'package:share_moment/src/core/consts/theme/zest.dart';
+import 'package:share_moment/src/core/localization/app_localizations.dart';
 import 'package:share_moment/src/core/models/user_model.dart';
 import 'package:share_moment/src/core/service/user_firestore_service.dart';
 import 'package:share_moment/src/core/utils/z_adaptive.dart';
@@ -895,6 +896,54 @@ class _ZSelectFieldState extends State<ZSelectField> {
       ],
     );
   }
+}
+
+/// Диалог «Скоро» для функций, которые ещё не реализованы. Оформлен в стиле
+/// Zest и локализован под текущий язык приложения.
+Future<void> showComingSoonDialog(
+  BuildContext context, {
+  String? featureName,
+}) {
+  final l10n = context.l10n;
+  final feature = featureName?.trim();
+
+  return showDialog<void>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      backgroundColor: Z.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(24),
+        side: BorderSide(color: Z.outline, width: 2),
+      ),
+      title: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(l10n.comingSoonTitle, style: Z.text(16, w: FontWeight.w800)),
+          if (feature != null && feature.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(
+              feature,
+              style: Z.text(12.5, w: FontWeight.w600, color: Z.primary),
+            ),
+          ],
+        ],
+      ),
+      content: Text(
+        l10n.comingSoonMessage,
+        style: Z.text(13.5, color: Z.ink2, height: 1.4),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx),
+          child: Text(
+            l10n.comingSoonOk,
+            style: Z.text(13.5, w: FontWeight.w800, color: Z.primary),
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 /// Toggle with outline.

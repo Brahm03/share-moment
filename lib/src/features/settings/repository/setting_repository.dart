@@ -2,23 +2,6 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
 import 'package:share_moment/src/core/localization/app_language.dart';
 
-enum VideoQuality {
-  hd720('720p 30fps'),
-  fhd30('1080p 30fps'),
-  fhd60('1080p 60fps'),
-  uhd4k('4K 60fps');
-
-  const VideoQuality(this.label);
-  final String label;
-
-  static VideoQuality fromName(String? value) {
-    for (final q in VideoQuality.values) {
-      if (q.name == value) return q;
-    }
-    return VideoQuality.fhd60;
-  }
-}
-
 /// Выбор оформления приложения: как в системе, всегда светлое или всегда
 /// тёмное. Соответствие с [ThemeMode] задаётся на уровне UI (`main.dart`).
 enum AppThemeMode {
@@ -84,11 +67,9 @@ class BlockedUser {
 class SettingsData {
   const SettingsData({
     this.pushNotifications = true,
-    this.autoSaveToCameraRoll = false,
     this.privateAccount = false,
     this.glassDock = false,
     this.themeMode = AppThemeMode.system,
-    this.videoQuality = VideoQuality.fhd60,
     this.blockedUsers = const [],
     this.logoStyle = ZLogoStyle.defaultStyle,
     // Для всех новых пользователей темой по умолчанию является Lumen.
@@ -99,7 +80,6 @@ class SettingsData {
   });
 
   final bool pushNotifications;
-  final bool autoSaveToCameraRoll;
   final bool privateAccount;
 
   /// Стиль нижней навигации: `false` — фирменный Zest-док, `true` — стеклянный
@@ -108,7 +88,6 @@ class SettingsData {
 
   /// Оформление приложения: системное, светлое или тёмное.
   final AppThemeMode themeMode;
-  final VideoQuality videoQuality;
   final List<BlockedUser> blockedUsers;
 
   /// Выбранный пользователем стиль фирменного логотипа.
@@ -132,11 +111,9 @@ class SettingsData {
 
     return SettingsData(
       pushNotifications: (map['pushNotifications'] as bool?) ?? true,
-      autoSaveToCameraRoll: (map['autoSaveToCameraRoll'] as bool?) ?? false,
       privateAccount: (map['privateAccount'] as bool?) ?? false,
       glassDock: (map['glassDock'] as bool?) ?? false,
       themeMode: AppThemeMode.fromName(map['themeMode'] as String?),
-      videoQuality: VideoQuality.fromName(map['videoQuality'] as String?),
       blockedUsers: blocked,
       appDesign: AppSkin.fromName(map['appDesign'] as String?),
       navLabelMode: NavLabelMode.fromName(map['navLabelMode'] as String?),
@@ -147,11 +124,9 @@ class SettingsData {
   Map<String, dynamic> toMap() {
     return {
       'pushNotifications': pushNotifications,
-      'autoSaveToCameraRoll': autoSaveToCameraRoll,
       'privateAccount': privateAccount,
       'glassDock': glassDock,
       'themeMode': themeMode.name,
-      'videoQuality': videoQuality.name,
       'blockedUsers': blockedUsers.map((u) => u.toMap()).toList(),
       'appDesign': appDesign.name,
       'navLabelMode': navLabelMode.name,
@@ -161,11 +136,9 @@ class SettingsData {
 
   SettingsData copyWith({
     bool? pushNotifications,
-    bool? autoSaveToCameraRoll,
     bool? privateAccount,
     bool? glassDock,
     AppThemeMode? themeMode,
-    VideoQuality? videoQuality,
     List<BlockedUser>? blockedUsers,
     ZLogoStyle? logoStyle,
     AppSkin? appDesign,
@@ -174,11 +147,9 @@ class SettingsData {
   }) {
     return SettingsData(
       pushNotifications: pushNotifications ?? this.pushNotifications,
-      autoSaveToCameraRoll: autoSaveToCameraRoll ?? this.autoSaveToCameraRoll,
       privateAccount: privateAccount ?? this.privateAccount,
       glassDock: glassDock ?? this.glassDock,
       themeMode: themeMode ?? this.themeMode,
-      videoQuality: videoQuality ?? this.videoQuality,
       blockedUsers: blockedUsers ?? this.blockedUsers,
       logoStyle: logoStyle ?? this.logoStyle,
       appDesign: appDesign ?? this.appDesign,

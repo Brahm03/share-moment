@@ -10,6 +10,7 @@ import 'package:share_moment/firebase_options.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
 import 'package:share_moment/src/core/localization/app_localizations.dart';
 import 'package:share_moment/src/core/service/auth_service.dart';
+import 'package:share_moment/src/core/service/content_moderation_service.dart';
 import 'package:share_moment/src/core/service/deezer_service.dart';
 import 'package:share_moment/src/core/service/device_session_service.dart';
 import 'package:share_moment/src/core/service/push_notification_service.dart';
@@ -100,9 +101,7 @@ class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
     };
     push.onOpenNotifications = () {
       _navigatorKey.currentState?.push(
-        MaterialPageRoute<void>(
-          builder: (_) => const NotificationsScreen(),
-        ),
+        MaterialPageRoute<void>(builder: (_) => const NotificationsScreen()),
       );
     };
   }
@@ -149,6 +148,14 @@ class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
 
     return MultiRepositoryProvider(
       providers: [
+        RepositoryProvider<DeezerService>(
+          create: (_) => DeezerService(),
+          dispose: (service) => service.dispose(),
+        ),
+        RepositoryProvider<ContentModerationService>(
+          create: (_) => ContentModerationService(),
+        ),
+
         RepositoryProvider<PushNotificationService>.value(
           value: pushNotificationService,
         ),

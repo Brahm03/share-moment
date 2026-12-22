@@ -57,6 +57,7 @@ class _ProfileMusicStatusState extends State<ProfileMusicStatus> {
     super.didUpdateWidget(oldWidget);
     // При смене трека или его отрезка останавливаем превью и сбрасываем URL.
     if (oldWidget.music?.id != widget.music?.id ||
+        oldWidget.music?.previewUrl != widget.music?.previewUrl ||
         oldWidget.music?.startMs != widget.music?.startMs ||
         oldWidget.music?.endMs != widget.music?.endMs) {
       _stopPreview();
@@ -73,8 +74,8 @@ class _ProfileMusicStatusState extends State<ProfileMusicStatus> {
   void _onPlayerState(PlayerState state) {
     if (!mounted) return;
     if (state.processingState == ProcessingState.completed) {
-      _player.pause();
-      _player.seek(Duration.zero);
+      unawaited(_player.pause());
+      unawaited(_player.seek(Duration.zero));
       if (_isPlaying) setState(() => _isPlaying = false);
       return;
     }
@@ -87,7 +88,7 @@ class _ProfileMusicStatusState extends State<ProfileMusicStatus> {
     _loadedUrl = null;
     _activeUrl = null;
     _loading = false;
-    _player.stop();
+    unawaited(_player.stop());
     if (mounted && _isPlaying) setState(() => _isPlaying = false);
   }
 
@@ -129,7 +130,17 @@ class _ProfileMusicStatusState extends State<ProfileMusicStatus> {
             _loadedUrl = url;
           }
           _activeUrl = url;
-          await _player.play();
+          // Не блокируемся на play(): его Future завершается только при
+          // паузе, остановке или конце трека. Если его дождаться, флаг
+          // _loading останется включённым на всё время воспроизведения и
+          // кнопка паузы перестанет реагировать на нажатия.
+          unawaited(
+            _player.play().catchError((Object _) {
+              if (mounted && _isPlaying) {
+                setState(() => _isPlaying = false);
+              }
+            }),
+          );
           return;
         } catch (_) {
           // Ссылка могла устареть — пробуем запросить новую.

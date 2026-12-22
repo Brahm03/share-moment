@@ -26,6 +26,8 @@ class MomentPost {
     required this.fileId,
     required this.description,
     required this.userId,
+    this.fileUrls = const [],
+    this.fileIds = const [],
     this.authorName = '',
     this.uploadedTime,
     this.visibility = MomentVisibility.public,
@@ -43,6 +45,14 @@ class MomentPost {
   /// Идентификатор файла в ImageKit (нужен для удаления из хранилища).
   final String fileId;
 
+  /// Все фотографии поста по порядку. Первый элемент совпадает с [fileUrl]
+  /// (обложка) и остаётся доступным старым клиентам. Для одиночных постов
+  /// содержит один элемент.
+  final List<String> fileUrls;
+
+  /// Идентификаторы всех фотографий в ImageKit (параллельно [fileUrls]).
+  final List<String> fileIds;
+
   final String description;
   final String userId;
   final String authorName;
@@ -58,10 +68,20 @@ class MomentPost {
   bool get isPublic => visibility == MomentVisibility.public;
   bool get isPrivate => visibility == MomentVisibility.private;
 
+  /// Пост содержит несколько фотографий (карусель).
+  bool get isCarousel => fileUrls.length > 1;
+
+  /// Полный список фотографий: либо [fileUrls], либо (для старых постов)
+  /// единственная обложка [fileUrl].
+  List<String> get photoUrls =>
+      fileUrls.isNotEmpty ? fileUrls : (fileUrl.isEmpty ? const [] : [fileUrl]);
+
   MomentPost copyWith({
     String? id,
     String? fileUrl,
     String? fileId,
+    List<String>? fileUrls,
+    List<String>? fileIds,
     String? description,
     String? userId,
     String? authorName,
@@ -74,6 +94,8 @@ class MomentPost {
       id: id ?? this.id,
       fileUrl: fileUrl ?? this.fileUrl,
       fileId: fileId ?? this.fileId,
+      fileUrls: fileUrls ?? this.fileUrls,
+      fileIds: fileIds ?? this.fileIds,
       description: description ?? this.description,
       userId: userId ?? this.userId,
       authorName: authorName ?? this.authorName,
@@ -105,10 +127,23 @@ class MomentPost {
     required Map<String, dynamic> map,
     String? fallbackUserId,
   }) {
+    final fileUrl = (map['file_url'] as String?) ?? '';
+    final fileId = (map['file_id'] as String?) ?? '';
+    final fileUrls = _readStringList(map['file_urls']);
+    final fileIds = _readStringList(map['file_ids']);
+
     return MomentPost(
       id: id,
-      fileUrl: (map['file_url'] as String?) ?? '',
-      fileId: (map['file_id'] as String?) ?? '',
+      fileUrl: fileUrl,
+      fileId: fileId,
+      // Обратная совместимость: у старых одиночных постов нет `file_urls` /
+      // `file_ids`, поэтому подставляем одиночную обложку.
+      fileUrls: fileUrls.isNotEmpty
+          ? fileUrls
+          : (fileUrl.isEmpty ? const [] : [fileUrl]),
+      fileIds: fileIds.isNotEmpty
+          ? fileIds
+          : (fileId.isEmpty ? const [] : [fileId]),
       description: (map['description'] as String?) ?? '',
       userId: (map['user'] as String?) ?? fallbackUserId ?? '',
       authorName: (map['user_name'] as String?) ?? '',
@@ -128,6 +163,8 @@ class MomentPost {
     return {
       'file_url': fileUrl,
       'file_id': fileId,
+      if (fileUrls.isNotEmpty) 'file_urls': fileUrls,
+      if (fileIds.isNotEmpty) 'file_ids': fileIds,
       'description': description,
       'uploaded_time': uploadedTime == null
           ? FieldValue.serverTimestamp()
@@ -145,6 +182,8 @@ class MomentPost {
     return {
       'file_url': fileUrl,
       'file_id': fileId,
+      if (fileUrls.isNotEmpty) 'file_urls': fileUrls,
+      if (fileIds.isNotEmpty) 'file_ids': fileIds,
       'description': description,
       'uploaded_time': uploadedTime == null
           ? FieldValue.serverTimestamp()
@@ -154,6 +193,16 @@ class MomentPost {
       if (music != null) 'music': music!.toJson(),
       if (tags.isNotEmpty) 'tags': tags,
     };
+  }
+
+  static List<String> _readStringList(Object? value) {
+    if (value is! List) return const [];
+    final result = <String>[];
+    for (final item in value) {
+      final text = item?.toString().trim() ?? '';
+      if (text.isNotEmpty) result.add(text);
+    }
+    return result;
   }
 
   static List<String> _readTags(Object? value) {
