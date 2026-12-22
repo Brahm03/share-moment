@@ -282,6 +282,25 @@ class _MomentTile extends StatelessWidget {
                   ),
                 ),
               ),
+            if (post.isCarousel)
+              Positioned(
+                top: 6,
+                right: 6,
+                child: Container(
+                  width: 22,
+                  height: 22,
+                  decoration: BoxDecoration(
+                    color: Z.inverse,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Z.surface, width: 1.5),
+                  ),
+                  child: Icon(
+                    Icons.photo_library_rounded,
+                    size: 12,
+                    color: Z.onInverse,
+                  ),
+                ),
+              ),
           ],
         ),
       ),

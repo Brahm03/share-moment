@@ -18,11 +18,6 @@ final class SettingsPushToggled extends SettingsEvent {
   final bool enabled;
 }
 
-final class SettingsAutoSaveToggled extends SettingsEvent {
-  const SettingsAutoSaveToggled(this.enabled);
-  final bool enabled;
-}
-
 final class SettingsPrivateAccountToggled extends SettingsEvent {
   const SettingsPrivateAccountToggled(this.enabled);
   final bool enabled;
@@ -36,11 +31,6 @@ final class SettingsGlassDockToggled extends SettingsEvent {
 final class SettingsThemeModeChanged extends SettingsEvent {
   const SettingsThemeModeChanged(this.mode);
   final AppThemeMode mode;
-}
-
-final class SettingsVideoQualityChanged extends SettingsEvent {
-  const SettingsVideoQualityChanged(this.quality);
-  final VideoQuality quality;
 }
 
 final class SettingsLogoStyleChanged extends SettingsEvent {

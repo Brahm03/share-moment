@@ -329,31 +329,35 @@ class ProfileLinkedRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      child: Row(
-        children: [
-          Container(
-            width: 48,
-            height: 48,
-            decoration: BoxDecoration(
-              gradient: Z.artGradient(tone * 2),
-              borderRadius: BorderRadius.circular(Z.isVk ? 12 : 14),
-              border: Z.isVk ? null : Border.all(color: Z.outline, width: 2),
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => showComingSoonDialog(context, featureName: title),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        child: Row(
+          children: [
+            Container(
+              width: 48,
+              height: 48,
+              decoration: BoxDecoration(
+                gradient: Z.artGradient(tone * 2),
+                borderRadius: BorderRadius.circular(Z.isVk ? 12 : 14),
+                border: Z.isVk ? null : Border.all(color: Z.outline, width: 2),
+              ),
+              child: Icon(icon, size: 22, color: Z.artInk),
             ),
-            child: Icon(icon, size: 22, color: Z.artInk),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: Z.text(13.5, w: FontWeight.w800),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Z.text(13.5, w: FontWeight.w800),
+              ),
             ),
-          ),
-          const ZChevron(),
-        ],
+            const ZChevron(),
+          ],
+        ),
       ),
     );
   }
@@ -1601,28 +1605,48 @@ class ProfileMomentTile extends StatelessWidget {
                 ],
               ),
             ),
-            if (moment.post.isPrivate)
+            if (moment.post.isPrivate || moment.post.isCarousel)
               Positioned(
                 top: 6,
                 right: 6,
-                child: Container(
-                  width: 22,
-                  height: 22,
-                  decoration: BoxDecoration(
-                    color: Z.inverse,
-                    shape: BoxShape.circle,
-                    border: Border.all(color: Z.surface, width: 1.5),
-                  ),
-                  child: Icon(
-                    Icons.lock_outline_rounded,
-                    size: 12,
-                    color: Z.onInverse,
-                  ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (moment.post.isCarousel) ...[
+                      const _MomentTileBadge(
+                        icon: Icons.photo_library_rounded,
+                      ),
+                      if (moment.post.isPrivate) const SizedBox(width: 4),
+                    ],
+                    if (moment.post.isPrivate)
+                      const _MomentTileBadge(icon: Icons.lock_outline_rounded),
+                  ],
                 ),
               ),
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Маленький круглый значок поверх миниатюры сетки (замок / мульти-фото).
+class _MomentTileBadge extends StatelessWidget {
+  const _MomentTileBadge({required this.icon});
+
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 22,
+      height: 22,
+      decoration: BoxDecoration(
+        color: Z.inverse,
+        shape: BoxShape.circle,
+        border: Border.all(color: Z.surface, width: 1.5),
+      ),
+      child: Icon(icon, size: 12, color: Z.onInverse),
     );
   }
 }

@@ -10,6 +10,7 @@ import 'package:share_moment/src/core/utils/z_layout.dart';
 import 'package:share_moment/src/features/moment/model/moment_music.dart';
 import 'package:share_moment/src/features/moment/model/moment_post.dart';
 import 'package:share_moment/src/features/moment/presentation/widgets/post_actions_bar.dart';
+import 'package:share_moment/src/features/moment/presentation/widgets/post_media_carousel.dart';
 import 'package:share_moment/src/features/moment/repository/moment_repository.dart';
 
 import '../../../../../widgets/shimmer_box.dart';
@@ -398,19 +399,7 @@ class _ExploreCardState extends State<_ExploreCard> {
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    CachedNetworkImage(
-                      imageUrl: post.fileUrl,
-                      fit: BoxFit.cover,
-                      placeholder: (_, _) => const ShimmerBox(radius: 0),
-                      errorWidget: (_, _, _) => Container(
-                        color: Z.artGradient(0).colors.first,
-                        child: Icon(
-                          Icons.broken_image_outlined,
-                          color: Z.artInk,
-                          size: 34,
-                        ),
-                      ),
-                    ),
+                    PostMediaCarousel(urls: post.photoUrls),
                     if (post.music != null)
                       Positioned(
                         left: 10,
@@ -544,19 +533,7 @@ class _ExploreCardState extends State<_ExploreCard> {
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    CachedNetworkImage(
-                      imageUrl: post.fileUrl,
-                      fit: BoxFit.cover,
-                      placeholder: (_, _) => const ShimmerBox(radius: 0),
-                      errorWidget: (_, _, _) => Container(
-                        color: Z.surface2,
-                        child: Icon(
-                          Icons.broken_image_outlined,
-                          color: Z.ink3,
-                          size: 34,
-                        ),
-                      ),
-                    ),
+                    PostMediaCarousel(urls: post.photoUrls),
                     if (post.music != null)
                       Positioned(
                         left: 10,

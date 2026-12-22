@@ -10,6 +10,8 @@ import 'package:share_moment/src/features/moment/model/moment_music.dart';
 import 'package:share_moment/src/features/moment/model/moment_post.dart';
 import 'package:share_moment/src/features/notification/repository/notification_repository.dart';
 
+typedef _JsonMap = Map<String, dynamic>;
+
 class MomentFeedCursor {
   const MomentFeedCursor(this.document);
   final QueryDocumentSnapshot document;
@@ -27,7 +29,46 @@ class MomentFeedPage {
   final bool hasMore;
 }
 
+enum PostLimitReason { dailyLimitReached, cooldown }
+
+class PostLimitStatus {
+  const PostLimitStatus({
+    required this.usedToday,
+    required this.dailyLimit,
+    required this.remainingCooldown,
+  });
+
+  final int usedToday;
+  final int dailyLimit;
+  final Duration remainingCooldown;
+
+  int get remainingToday => (dailyLimit - usedToday).clamp(0, dailyLimit);
+  bool get isDailyLimitReached => usedToday >= dailyLimit;
+  bool get isCooldownActive => remainingCooldown > Duration.zero;
+  bool get canPost => !isDailyLimitReached && !isCooldownActive;
+
+  int get remainingCooldownSeconds =>
+      (remainingCooldown.inMilliseconds / 1000).ceil();
+}
+
+class PostLimitException implements Exception {
+  const PostLimitException({
+    required this.reason,
+    required this.status,
+    required this.message,
+  });
+
+  final PostLimitReason reason;
+  final PostLimitStatus status;
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
 abstract interface class MomentRepository {
+  Future<PostLimitStatus> checkPostLimit(String uid);
+
   Future<StoredFile> uploadPhoto({
     required Uint8List bytes,
     required String filename,
@@ -39,8 +80,8 @@ abstract interface class MomentRepository {
   Future<String> createMomentPost({
     required String uid,
     required String authorName,
-    required String fileUrl,
-    required String fileId,
+    required List<String> fileUrls,
+    required List<String> fileIds,
     required String description,
     MomentVisibility visibility = MomentVisibility.public,
     MomentMusic? music,
@@ -64,6 +105,7 @@ abstract interface class MomentRepository {
     required String postId,
     String? fileUrl,
     String? fileId,
+    List<String> fileIds = const [],
   });
 
   Stream<bool> isPostLiked({required String postId, required String uid});
@@ -130,8 +172,8 @@ abstract interface class MomentRepository {
     required String uid,
     required String postId,
     required String authorName,
-    required String fileUrl,
-    required String fileId,
+    required List<String> fileUrls,
+    required List<String> fileIds,
     required String description,
     MomentVisibility visibility = MomentVisibility.public,
     MomentMusic? music,
@@ -159,9 +201,20 @@ class MomentRepositoryImpl implements MomentRepository {
   static const String _timeField = 'uploaded_time';
   static const int _maxFollowingListeners = 30;
 
+  static const int dailyPostLimit = 5;
+  static const Duration postCooldown = Duration(seconds: 10);
+  static const String _dailyPostCountField = 'dailyPostCount';
+  static const String _lastPostAtField = 'lastPostAt';
+
   final FirebaseFirestore _firestore;
   final ImageKitStorageService _storage;
   final NotificationRepository _notifications;
+
+  @override
+  Future<PostLimitStatus> checkPostLimit(String uid) async {
+    final userSnap = await _firestore.collection(_users).doc(uid).get();
+    return _evaluateLimit(userSnap.data(), DateTime.now().toUtc());
+  }
 
   @override
   Future<StoredFile> uploadPhoto({
@@ -185,8 +238,8 @@ class MomentRepositoryImpl implements MomentRepository {
   Future<String> createMomentPost({
     required String uid,
     required String authorName,
-    required String fileUrl,
-    required String fileId,
+    required List<String> fileUrls,
+    required List<String> fileIds,
     required String description,
     MomentVisibility visibility = MomentVisibility.public,
     MomentMusic? music,
@@ -196,10 +249,17 @@ class MomentRepositoryImpl implements MomentRepository {
     final momentRef = userRef.collection(_moments).doc();
     final String postId = momentRef.id;
 
+    // Обложка (первое фото) остаётся в `file_url` / `file_id` для старых
+    // клиентов, уведомлений и пересылки в чат.
+    final coverUrl = fileUrls.isEmpty ? '' : fileUrls.first;
+    final coverId = fileIds.isEmpty ? '' : fileIds.first;
+
     final post = MomentPost(
       id: postId,
-      fileUrl: fileUrl,
-      fileId: fileId,
+      fileUrl: coverUrl,
+      fileId: coverId,
+      fileUrls: fileUrls,
+      fileIds: fileIds,
       description: description,
       userId: uid,
       authorName: authorName,
@@ -208,19 +268,80 @@ class MomentRepositoryImpl implements MomentRepository {
       tags: tags,
     );
 
-    final WriteBatch batch = _firestore.batch();
-    batch.set(momentRef, post.toUserMap());
-    batch.set(userRef, {
-      'momentsCount': FieldValue.increment(1),
-    }, SetOptions(merge: true));
+    await _firestore.runTransaction((transaction) async {
+      final userSnap = await transaction.get(userRef);
+      final nowUtc = DateTime.now().toUtc();
+      final status = _evaluateLimit(userSnap.data(), nowUtc);
 
-    if (visibility == MomentVisibility.public) {
-      final overallRef = _firestore.collection(_overall).doc(postId);
-      batch.set(overallRef, post.toMap());
+      if (status.isDailyLimitReached) {
+        throw PostLimitException(
+          reason: PostLimitReason.dailyLimitReached,
+          status: status,
+          message:
+              'Kunlik limit tugadi (${status.dailyLimit}/${status.dailyLimit}). '
+              'Ertaga yana moment joylashingiz mumkin.',
+        );
+      }
+      if (status.isCooldownActive) {
+        throw PostLimitException(
+          reason: PostLimitReason.cooldown,
+          status: status,
+          message:
+              'Keyingi moment uchun ${status.remainingCooldownSeconds} soniya kuting.',
+        );
+      }
+
+      final int nextDailyCount = status.usedToday + 1;
+
+      transaction.set(momentRef, post.toUserMap());
+      transaction.set(userRef, {
+        'momentsCount': FieldValue.increment(1),
+        _dailyPostCountField: nextDailyCount,
+        _lastPostAtField: FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+
+      if (visibility == MomentVisibility.public) {
+        final overallRef = _firestore.collection(_overall).doc(postId);
+        transaction.set(overallRef, post.toMap());
+      }
+    });
+
+    return postId;
+  }
+
+  PostLimitStatus _evaluateLimit(
+    Map<String, dynamic>? userData,
+    DateTime nowUtc,
+  ) {
+    final rawLast = userData?[_lastPostAtField];
+    final DateTime? lastPostAt = rawLast is Timestamp
+        ? rawLast.toDate().toUtc()
+        : null;
+    final int rawCount =
+        (userData?[_dailyPostCountField] as num?)?.toInt() ?? 0;
+
+    final bool sameDay =
+        lastPostAt != null && _isSameUtcDay(lastPostAt, nowUtc);
+    final int usedToday = sameDay ? rawCount : 0;
+
+    Duration remainingCooldown = Duration.zero;
+    if (lastPostAt != null) {
+      final elapsed = nowUtc.difference(lastPostAt);
+      if (elapsed < postCooldown) {
+        final remaining = postCooldown - elapsed;
+        remainingCooldown = remaining > postCooldown ? postCooldown : remaining;
+      }
     }
 
-    await batch.commit();
-    return postId;
+    return PostLimitStatus(
+      usedToday: usedToday,
+      dailyLimit: dailyPostLimit,
+      remainingCooldown: remainingCooldown,
+    );
+  }
+
+  bool _isSameUtcDay(DateTime a, DateTime b) {
+    return a.year == b.year && a.month == b.month && a.day == b.day;
   }
 
   @override
@@ -361,6 +482,7 @@ class MomentRepositoryImpl implements MomentRepository {
     required String postId,
     String? fileUrl,
     String? fileId,
+    List<String> fileIds = const [],
   }) async {
     final userRef = _firestore.collection(_users).doc(uid);
     final WriteBatch batch = _firestore.batch();
@@ -371,8 +493,18 @@ class MomentRepositoryImpl implements MomentRepository {
     }, SetOptions(merge: true));
     await batch.commit();
 
-    if (fileId != null && fileId.isNotEmpty) {
-      await _storage.delete(fileId);
+    // Удаляем ВСЕ файлы поста из ImageKit. Ошибка удаления одного файла не
+    // должна блокировать удаление остальных.
+    final idsToDelete = <String>{
+      if (fileId != null && fileId.trim().isNotEmpty) fileId.trim(),
+      ...fileIds.map((id) => id.trim()).where((id) => id.isNotEmpty),
+    };
+    for (final id in idsToDelete) {
+      try {
+        await _storage.delete(id);
+      } catch (error) {
+        debugPrint('deleteMomentPost: failed to delete file $id: $error');
+      }
     }
   }
 
@@ -628,10 +760,7 @@ class MomentRepositoryImpl implements MomentRepository {
     }
   }
 
-  DocumentReference<Map<String, dynamic>> _commentRef(
-    String postId,
-    String commentId,
-  ) {
+  DocumentReference<_JsonMap> _commentRef(String postId, String commentId) {
     return _firestore
         .collection(_overall)
         .doc(postId)
@@ -756,8 +885,8 @@ class MomentRepositoryImpl implements MomentRepository {
     required String uid,
     required String postId,
     required String authorName,
-    required String fileUrl,
-    required String fileId,
+    required List<String> fileUrls,
+    required List<String> fileIds,
     required String description,
     MomentVisibility visibility = MomentVisibility.public,
     MomentMusic? music,
@@ -773,9 +902,21 @@ class MomentRepositoryImpl implements MomentRepository {
     final momentSnapshot = await momentRef.get();
     final overallSnapshot = await overallRef.get();
 
+    // Обложка — первое фото; остальные фото уходят в `file_urls` / `file_ids`.
+    final coverUrl = fileUrls.isEmpty ? '' : fileUrls.first;
+    final coverId = fileIds.isEmpty ? '' : fileIds.first;
+
     final content = <String, dynamic>{
-      'file_url': fileUrl,
-      'file_id': fileId,
+      'file_url': coverUrl,
+      'file_id': coverId,
+      if (fileUrls.isEmpty)
+        'file_urls': FieldValue.delete()
+      else
+        'file_urls': fileUrls,
+      if (fileIds.isEmpty)
+        'file_ids': FieldValue.delete()
+      else
+        'file_ids': fileIds,
       'description': description,
       'visibility': visibility.value,
       if (authorName.trim().isNotEmpty)

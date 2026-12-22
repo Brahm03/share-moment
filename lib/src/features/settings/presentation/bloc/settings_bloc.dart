@@ -21,10 +21,6 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
       (e, emit) =>
           _update(emit, state.data.copyWith(pushNotifications: e.enabled)),
     );
-    on<SettingsAutoSaveToggled>(
-      (e, emit) =>
-          _update(emit, state.data.copyWith(autoSaveToCameraRoll: e.enabled)),
-    );
     on<SettingsPrivateAccountToggled>(
       (e, emit) =>
           _update(emit, state.data.copyWith(privateAccount: e.enabled)),
@@ -34,9 +30,6 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
     );
     on<SettingsThemeModeChanged>(
       (e, emit) => _update(emit, state.data.copyWith(themeMode: e.mode)),
-    );
-    on<SettingsVideoQualityChanged>(
-      (e, emit) => _update(emit, state.data.copyWith(videoQuality: e.quality)),
     );
     on<SettingsLogoStyleChanged>((e, emit) {
       _syncAppIcon(e.style);

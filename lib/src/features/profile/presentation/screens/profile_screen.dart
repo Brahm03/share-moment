@@ -239,6 +239,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           postId: moment.id,
           fileUrl: moment.imageUrl,
           fileId: moment.post.fileId,
+          fileIds: moment.post.fileIds,
         );
       } catch (e) {
         if (context.mounted) {

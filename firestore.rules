@@ -32,6 +32,47 @@ service cloud.firestore {
         && (isFollow || isUnfollow);
     }
 
+    // Kunlik 5 ta post va 10 soniyalik cooldown tekshiruvi (UTC kun bo'yicha).
+    function isSameUtcDay(a, b) {
+      return a.date() == b.date();
+    }
+
+    function isValidPostLimitUpdate() {
+      let newLast = request.resource.data.get('lastPostAt', null);
+      let newCount = request.resource.data.get('dailyPostCount', null);
+      let oldLast = resource.data.get('lastPostAt', null);
+      let oldCount = resource.data.get('dailyPostCount', 0);
+
+      let cooldownOk = !(oldLast is timestamp)
+        || request.time >= oldLast + duration.value(10, 's');
+
+      let countOk = (oldLast is timestamp && isSameUtcDay(oldLast, request.time))
+        ? (newCount == oldCount + 1)
+        : (newCount == 1);
+
+      return newLast == request.time
+        && newCount is int
+        && newCount >= 1
+        && newCount <= 5
+        && cooldownOk
+        && countOk;
+    }
+
+    function postLimitAppliedInBatch(userId) {
+      let userPath = /databases/$(database)/documents/users/$(userId);
+      return existsAfter(userPath)
+        && getAfter(userPath).data.get('lastPostAt', null) == request.time;
+    }
+
+    // Ko'p fotosuratli post: `file_urls` bo'lsa, u 1..5 ta elementdan iborat
+    // ro'yxat bo'lishi shart. Eski (bitta foto) postlarda bu maydon yo'q.
+    function hasValidFileUrls() {
+      return !request.resource.data.keys().hasAny(['file_urls'])
+        || (request.resource.data.file_urls is list
+            && request.resource.data.file_urls.size() >= 1
+            && request.resource.data.file_urls.size() <= 5);
+    }
+
     // Postlarning ko'rishlar soni `overall/{postId}.viewsCount` da saqlanadi va
     // muallifning umumiy ko'rishlari ularning yig'indisi sifatida hisoblanadi —
     // foydalanuvchi hujjatidagi `totalViews` maydoni mijozlardan to'g'ridan-to'g'ri oshirilmaydi.
@@ -42,17 +83,24 @@ service cloud.firestore {
         && request.resource.data.user == request.auth.uid
         && request.resource.data.file_url is string
         && request.resource.data.description is string
-        && request.resource.data.uploaded_time is timestamp;
+        && request.resource.data.uploaded_time is timestamp
+        && hasValidFileUrls()
+        && (
+          postLimitAppliedInBatch(request.auth.uid)
+          || exists(/databases/$(database)/documents/users/$(request.auth.uid)/moments/$(postId))
+        );
 
       // Muallif o'z postini tahrirlashi mumkin; qolgan tizimga kirgan
       // foydalanuvchilar esa faqat likesCount / commentsCount / sharesCount / viewsCount
       // hisoblagichlarini yangilay oladi.
-      allow update: if signedIn() && (
-        (resource.data.user == request.auth.uid
-          && request.resource.data.user == request.auth.uid)
-        || request.resource.data.diff(resource.data).affectedKeys()
-             .hasOnly(['likesCount', 'commentsCount', 'sharesCount', 'viewsCount'])
-      );
+      allow update: if signedIn()
+        && hasValidFileUrls()
+        && (
+          (resource.data.user == request.auth.uid
+            && request.resource.data.user == request.auth.uid)
+          || request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['likesCount', 'commentsCount', 'sharesCount', 'viewsCount'])
+        );
       allow delete: if signedIn()
         && resource.data.user == request.auth.uid;
 
@@ -116,13 +164,26 @@ service cloud.firestore {
 
     match /users/{userId} {
       allow read: if signedIn();
-      allow create, delete: if isOwner(userId);
-      allow update: if isOwner(userId) || isFollowCounterUpdate(userId);
+      allow delete: if isOwner(userId);
+      allow create: if isOwner(userId) && (
+        !request.resource.data.keys().hasAny(['dailyPostCount', 'lastPostAt'])
+        || (
+          request.resource.data.get('lastPostAt', null) == request.time
+          && request.resource.data.get('dailyPostCount', null) == 1
+        )
+      );
+      allow update: if (isOwner(userId) && (
+          !request.resource.data.diff(resource.data).affectedKeys()
+            .hasAny(['dailyPostCount', 'lastPostAt'])
+          || isValidPostLimitUpdate()
+        ))
+        || isFollowCounterUpdate(userId);
 
       // Foydalanuvchining shaxsiy va ommaviy momentlari.
       match /moments/{postId} {
         allow read: if signedIn();
-        allow create, update, delete: if isOwner(userId);
+        allow create: if isOwner(userId) && postLimitAppliedInBatch(userId);
+        allow update, delete: if isOwner(userId);
       }
 
       // Obuna bo'linganlar (following).
