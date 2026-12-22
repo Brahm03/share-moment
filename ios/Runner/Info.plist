@@ -2,8 +2,6 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 	<dict>
-		<key>GADApplicationIdentifier</key>
-		<string>ca-app-pub-3940256099942544~1458002511</string>
 		<key>GIDClientID</key>
 		<string>957426657940-q4sbp4h339ccft7vs339pouc70biv9d4.apps.googleusercontent.com</string>
 		<key>CFBundleURLTypes</key>

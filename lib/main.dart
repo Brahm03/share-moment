@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:share_moment/firebase_options.dart';
@@ -15,7 +14,6 @@ import 'package:share_moment/src/core/service/deezer_service.dart';
 import 'package:share_moment/src/core/service/device_session_service.dart';
 import 'package:share_moment/src/core/service/push_notification_service.dart';
 import 'package:share_moment/src/core/service/user_firestore_service.dart';
-import 'package:share_moment/src/core/utils/ad_service.dart';
 import 'package:share_moment/src/core/utils/display_insets.dart';
 import 'package:share_moment/src/core/utils/zest_snackbar.dart';
 import 'package:share_moment/src/features/auth/presentation/bloc/auth_bloc.dart';
@@ -49,18 +47,6 @@ Future<void> main() async {
   }
 
   runApp(MainApp(pushNotificationService: pushNotificationService));
-
-  WidgetsBinding.instance.addPostFrameCallback((_) {
-    if (!kIsWeb) {
-      unawaited(
-        AdService.ensureInitialized().then<void>((_) {}).catchError((
-          Object error,
-        ) {
-          debugPrint('Mobile Ads initialization failed: $error');
-        }),
-      );
-    }
-  });
 }
 
 class MainApp extends StatefulWidget {
