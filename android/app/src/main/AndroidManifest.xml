@@ -30,9 +30,6 @@
 
         </activity>
         <meta-data
-            android:name="com.google.android.gms.ads.APPLICATION_ID"
-            android:value="ca-app-pub-4155506806504827~7797166633" />
-        <meta-data
             android:name="com.google.firebase.messaging.default_notification_icon"
             android:resource="@mipmap/ic_launcher" />
         <!-- Сменные иконки приложения. Каждый стиль логотипа — свой

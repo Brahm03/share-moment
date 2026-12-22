@@ -5,14 +5,12 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:intl/intl.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
 import 'package:share_moment/src/core/models/user_model.dart';
 import 'package:share_moment/src/core/service/deezer_service.dart';
 import 'package:share_moment/src/core/service/user_firestore_service.dart';
-import 'package:share_moment/src/core/utils/ad_service.dart';
 import 'package:share_moment/src/core/utils/z_layout.dart';
 import 'package:share_moment/src/core/utils/zest_snackbar.dart';
 import 'package:share_moment/src/features/moment/model/moment_comment.dart';
@@ -51,10 +49,6 @@ class MomentPostDetailScreen extends StatefulWidget {
 }
 
 class _MomentPostDetailScreenState extends State<MomentPostDetailScreen> {
-  /// Полноэкранная реклама (Interstitial) показывается после каждых
-  /// [_adInterval] просмотренных рилсов.
-  static const int _adInterval = 5;
-
   late final int _initialReel = widget.initialIndex.clamp(
     0,
     widget.posts.isEmpty ? 0 : widget.posts.length - 1,
@@ -65,86 +59,14 @@ class _MomentPostDetailScreenState extends State<MomentPostDetailScreen> {
   /// Индекс текущего рилса.
   late int _index = _initialReel;
 
-  /// Номер группы по [_adInterval] рилсов. При переходе в новую группу
-  /// показывается реклама; группа стартового рилса берётся текущей, чтобы
-  /// реклама не появлялась сразу при открытии рилса вглубь ленты.
-  late int _adGroup = _initialReel ~/ _adInterval;
-
-  /// Просмотренные рилсы — база для проверки корректности подсчёта.
-  final Set<int> _viewedReels = <int>{};
-
-  /// Заранее загруженный полноэкранный ролик.
-  InterstitialAd? _interstitial;
-  bool _loadingInterstitial = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _viewedReels.add(_initialReel);
-    _preloadInterstitial();
-  }
-
   @override
   void dispose() {
-    _interstitial?.dispose();
     _pager.dispose();
     super.dispose();
   }
 
-  /// Заранее загружает полноэкранный ролик. Вызывается при открытии экрана и
-  /// сразу после закрытия предыдущего, чтобы к моменту показа объявление уже
-  /// было готово и не появлялось задержек.
-  void _preloadInterstitial() {
-    if (_interstitial != null || _loadingInterstitial) return;
-    _loadingInterstitial = true;
-    AdService.instance.loadInterstitial().then((ad) {
-      _loadingInterstitial = false;
-      if (!mounted) {
-        ad?.dispose();
-        return;
-      }
-      if (ad == null) return;
-      ad.fullScreenContentCallback = FullScreenContentCallback(
-        onAdDismissedFullScreenContent: (ad) {
-          ad.dispose();
-          _preloadInterstitial();
-        },
-        onAdFailedToShowFullScreenContent: (ad, error) {
-          ad.dispose();
-          _preloadInterstitial();
-        },
-      );
-      _interstitial = ad;
-    });
-  }
-
   void _onPageChanged(int reel) {
     setState(() => _index = reel);
-    _viewedReels.add(reel);
-    _maybeShowInterstitial(reel);
-  }
-
-  /// Показывает рекламу при переходе в новую группу из [_adInterval] рилсов,
-  /// то есть строго после каждого пятого просмотренного рилса.
-  void _maybeShowInterstitial(int reel) {
-    final group = reel ~/ _adInterval;
-    if (group == _adGroup) return;
-    final forward = group > _adGroup;
-    _adGroup = group;
-    // Только при движении вперёд и когда реально просмотрено не меньше
-    // [_adInterval] рилсов — защита от некорректного подсчёта.
-    if (forward && _viewedReels.length >= _adInterval) _showInterstitial();
-  }
-
-  void _showInterstitial() {
-    final ad = _interstitial;
-    if (ad == null) {
-      // Ещё не загрузилось — домотаем предзагрузку, покажем позже.
-      _preloadInterstitial();
-      return;
-    }
-    _interstitial = null;
-    ad.show();
   }
 
   @override
