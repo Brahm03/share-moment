@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:share_moment/src/core/consts/theme/zest.dart';
+import 'package:share_moment/src/core/localization/app_localizations.dart';
 
 import 'zest_widgets.dart';
 
@@ -61,7 +62,7 @@ class CommentTile extends StatelessWidget {
                     ),
                     const SizedBox(width: 14),
                     Text(
-                      'Reply',
+                      context.l10n.reply,
                       style: Z.text(11, w: FontWeight.w800, color: Z.ink3),
                     ),
                   ],

@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
+import 'package:share_moment/src/core/localization/app_localizations.dart';
 import 'package:share_moment/src/core/utils/z_layout.dart';
 import 'package:share_moment/widgets/zest_widgets.dart';
 
 enum AttachSource { camera, gallery, files }
 
 Future<AttachSource?> showAttachSourceSheet(BuildContext context) {
+  final l10n = context.l10n;
   return showModalBottomSheet<AttachSource>(
     context: context,
     backgroundColor: Colors.transparent,
@@ -35,12 +37,12 @@ Future<AttachSource?> showAttachSourceSheet(BuildContext context) {
                 ),
                 const SizedBox(height: 14),
                 Text(
-                  'Прикрепить файл',
+                  l10n.attachFileTitle,
                   style: Z.display(20),
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'Выберите источник загрузки',
+                  l10n.attachFileSub,
                   style: Z.text(12.5, color: Z.ink2),
                 ),
                 const SizedBox(height: 14),
@@ -52,8 +54,8 @@ Future<AttachSource?> showAttachSourceSheet(BuildContext context) {
                       _AttachOptionTile(
                         icon: Icons.camera_alt_outlined,
                         tone: ZTone.primary,
-                        title: 'Открыть камеру',
-                        subtitle: 'Сделать новое фото',
+                        title: l10n.openCameraTitle,
+                        subtitle: l10n.openCameraSub,
                         onTap: () => Navigator.pop(context, AttachSource.camera),
                       ),
                       const Padding(
@@ -63,8 +65,8 @@ Future<AttachSource?> showAttachSourceSheet(BuildContext context) {
                       _AttachOptionTile(
                         icon: Icons.photo_library_outlined,
                         tone: ZTone.secondary,
-                        title: 'Открыть галерею',
-                        subtitle: 'Выбрать фото или видео из альбомов',
+                        title: l10n.openGalleryTitle,
+                        subtitle: l10n.openGallerySub,
                         onTap: () =>
                             Navigator.pop(context, AttachSource.gallery),
                       ),
@@ -75,8 +77,8 @@ Future<AttachSource?> showAttachSourceSheet(BuildContext context) {
                       _AttachOptionTile(
                         icon: Icons.insert_drive_file_outlined,
                         tone: ZTone.tertiary,
-                        title: 'Открыть файлы',
-                        subtitle: 'Документы, архивы и другие файлы',
+                        title: l10n.openFilesTitle,
+                        subtitle: l10n.openFilesSub,
                         onTap: () => Navigator.pop(context, AttachSource.files),
                       ),
                     ],
@@ -84,7 +86,7 @@ Future<AttachSource?> showAttachSourceSheet(BuildContext context) {
                 ),
                 const SizedBox(height: 14),
                 ZButton(
-                  label: 'Отмена',
+                  label: l10n.cancel,
                   small: true,
                   onTap: () => Navigator.pop(context),
                 ),

@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:liquid_glass_easy/liquid_glass_easy.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
+import 'package:share_moment/src/core/localization/app_localizations.dart';
 
 /// Стеклянный (liquid glass) вариант нижней навигации — альтернатива
 /// классическому [ZDock] из `zest_widgets.dart`.
@@ -64,28 +65,31 @@ class ZGlassDock extends StatelessWidget {
 
   /// Список вкладок дока. В режиме «только иконки» подписи не передаются —
   /// пакет сам центрирует иконки в ячейке.
-  static List<LiquidGlassTabBarItem> _itemsFor(bool showLabels) => [
+  static List<LiquidGlassTabBarItem> _itemsFor(
+    AppLocalizations l10n,
+    bool showLabels,
+  ) => [
     LiquidGlassTabBarItem(
       icon: Icons.movie_outlined,
       selectedIcon: Icons.movie_rounded,
-      label: showLabels ? 'Feed' : null,
+      label: showLabels ? l10n.navFeed : null,
     ),
     LiquidGlassTabBarItem(
       icon: Icons.explore_outlined,
       selectedIcon: Icons.explore_rounded,
-      label: showLabels ? 'Explore' : null,
+      label: showLabels ? l10n.navExplore : null,
     ),
     // Порядок вкладок совпадает с Lumen-раскладкой [ZDock]: Chat идёт перед
     // Profile, чтобы во всех навбарах было Feed / Explore / … / Chat / Profile.
     LiquidGlassTabBarItem(
       icon: Icons.chat_bubble_outline,
       selectedIcon: Icons.chat_bubble_rounded,
-      label: showLabels ? 'Chat' : null,
+      label: showLabels ? l10n.navChat : null,
     ),
     LiquidGlassTabBarItem(
       icon: Icons.person_outline,
       selectedIcon: Icons.person_rounded,
-      label: showLabels ? 'Profile' : null,
+      label: showLabels ? l10n.navProfile : null,
     ),
   ];
 
@@ -146,7 +150,10 @@ class ZGlassDock extends StatelessWidget {
 
     // Вкладки и базовая высота зависят от режима подписей: таблетка в
     // «иконочном» режиме ниже, а текст под иконками не передаётся.
-    final List<LiquidGlassTabBarItem> items = _itemsFor(showLabels);
+    final List<LiquidGlassTabBarItem> items = _itemsFor(
+      context.l10n,
+      showLabels,
+    );
     // Позиция активной вкладки в отображаемом списке (см. [_displayOrder]).
     final int displayIndex = _displayOrder.indexOf(index);
     final double baseBarHeight = showLabels ? _barHeight : _iconOnlyBarHeight;

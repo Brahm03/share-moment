@@ -1510,11 +1510,13 @@ class ZDock extends StatelessWidget {
   final bool onDarkBackground;
   final bool showLabels;
 
-  static const _items = <(ZIconGlyph, ZIconGlyph, String)>[
-    (ZIconGlyph.feed, ZIconGlyph.feed, 'Feed'),
-    (ZIconGlyph.explore, ZIconGlyph.explore, 'Explore'),
-    (ZIconGlyph.person, ZIconGlyph.person, 'Profile'),
-    (ZIconGlyph.chat, ZIconGlyph.chat, 'Chat'),
+  static List<(ZIconGlyph, ZIconGlyph, String)> _itemsFor(
+    AppLocalizations l10n,
+  ) => [
+    (ZIconGlyph.feed, ZIconGlyph.feed, l10n.navFeed),
+    (ZIconGlyph.explore, ZIconGlyph.explore, l10n.navExplore),
+    (ZIconGlyph.person, ZIconGlyph.person, l10n.navProfile),
+    (ZIconGlyph.chat, ZIconGlyph.chat, l10n.navChat),
   ];
 
   static const List<int?> _vkOrder = [0, 1, null, 3, 2];
@@ -1552,6 +1554,7 @@ class ZDock extends StatelessWidget {
     // Нижний отступ — системные жесты, боковые — актуальны в ландшафте, где
     // жесты уходят на боковые грани. Иначе крайние вкладки дока оказываются
     // под системной областью.
+    final items = _itemsFor(context.l10n);
     final EdgeInsets safe = MediaQuery.paddingOf(context);
     final double blurSigma = (1 - t) * 16;
     final Color fill = Color.lerp(
@@ -1634,9 +1637,9 @@ class ZDock extends StatelessWidget {
                               child: slot == null
                                   ? _ZDockComposeButton(onTap: onCompose)
                                   : _ZestDockItem(
-                                      icon: _items[slot].$1,
-                                      activeIcon: _items[slot].$2,
-                                      label: _items[slot].$3,
+                                      icon: items[slot].$1,
+                                      activeIcon: items[slot].$2,
+                                      label: items[slot].$3,
                                       selected: slot == index,
                                       showLabels: showLabels,
                                       onTap: () {
@@ -1692,6 +1695,7 @@ class ZDock extends StatelessWidget {
   }
 
   Widget _buildVK(BuildContext context, double t, bool onDark) {
+    final items = _itemsFor(context.l10n);
     final EdgeInsets safe = MediaQuery.paddingOf(context);
     final double blurSigma = Z.glassBlur * t;
     final Widget barContent = Opacity(
@@ -1718,9 +1722,9 @@ class ZDock extends StatelessWidget {
                       child: slot == null
                           ? _VKComposeButton(onTap: onCompose)
                           : _VKDockItem(
-                              icon: _items[slot].$1,
-                              activeIcon: _items[slot].$2,
-                              label: _items[slot].$3,
+                              icon: items[slot].$1,
+                              activeIcon: items[slot].$2,
+                              label: items[slot].$3,
                               selected: slot == index,
                               showLabels: showLabels,
                               onDark: onDark,

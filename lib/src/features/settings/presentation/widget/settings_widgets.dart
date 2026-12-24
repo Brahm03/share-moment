@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
+import 'package:share_moment/src/core/localization/app_localizations.dart';
 import 'package:share_moment/src/core/utils/z_layout.dart';
 import 'package:share_moment/src/core/widgets/z_app_icon.dart';
 import 'package:share_moment/src/features/auth/presentation/extensions/auth_user_x.dart';
@@ -214,16 +215,17 @@ Future<void> showThemeModeSheet(
   required AppThemeMode current,
   required ValueChanged<AppThemeMode> onSelected,
 }) {
+  final l10n = context.l10n;
   return _showZestSheet<void>(
     context,
     builder: (ctx) => Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Appearance', style: Z.display(24)),
+        Text(l10n.appearanceTitle, style: Z.display(24)),
         const SizedBox(height: 4),
         Text(
-          'Choose how the app looks on this device',
+          l10n.appearanceSheetSub,
           style: Z.text(12.5, w: FontWeight.w600, color: Z.ink2),
         ),
         const SizedBox(height: 16),
@@ -231,6 +233,11 @@ Future<void> showThemeModeSheet(
           Builder(
             builder: (_) {
               final selected = mode == current;
+              final label = switch (mode) {
+                AppThemeMode.system => l10n.themeSystem,
+                AppThemeMode.light => l10n.themeLight,
+                AppThemeMode.dark => l10n.themeDark,
+              };
               return ZBlock(
                 radius: 18,
                 lip: 3,
@@ -252,7 +259,7 @@ Future<void> showThemeModeSheet(
                     const SizedBox(width: 12),
                     Expanded(
                       child: Text(
-                        mode.label,
+                        label,
                         style: Z.text(
                           14,
                           w: FontWeight.w800,
@@ -268,7 +275,7 @@ Future<void> showThemeModeSheet(
           const SizedBox(height: 10),
         ],
         const SizedBox(height: 4),
-        ZButton(label: 'Cancel', onTap: () => Navigator.pop(ctx)),
+        ZButton(label: l10n.cancel, onTap: () => Navigator.pop(ctx)),
       ],
     ),
   );
@@ -280,16 +287,17 @@ Future<void> showAppDesignSheet(
   required AppSkin current,
   required ValueChanged<AppSkin> onSelected,
 }) {
+  final l10n = context.l10n;
   return _showZestSheet<void>(
     context,
     builder: (ctx) => Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('App Design', style: Z.display(24)),
+        Text(l10n.appDesignTitle, style: Z.display(24)),
         const SizedBox(height: 4),
         Text(
-          'Pick the overall style of the app',
+          l10n.appDesignSheetSub,
           style: Z.text(12.5, w: FontWeight.w600, color: Z.ink2),
         ),
         const SizedBox(height: 16),
@@ -351,7 +359,7 @@ Future<void> showAppDesignSheet(
           const SizedBox(height: 10),
         ],
         const SizedBox(height: 4),
-        ZButton(label: 'Cancel', onTap: () => Navigator.pop(ctx)),
+        ZButton(label: l10n.cancel, onTap: () => Navigator.pop(ctx)),
       ],
     ),
   );
@@ -399,16 +407,17 @@ Future<void> showNavLabelModeSheet(
   required NavLabelMode current,
   required ValueChanged<NavLabelMode> onSelected,
 }) {
+  final l10n = context.l10n;
   return _showZestSheet<void>(
     context,
     builder: (ctx) => Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Bottom Navigation', style: Z.display(24)),
+        Text(l10n.bottomNavTitle, style: Z.display(24)),
         const SizedBox(height: 4),
         Text(
-          'Show tab names under the icons, or keep it icon-only',
+          l10n.bottomNavSheetSub,
           style: Z.text(12.5, w: FontWeight.w600, color: Z.ink2),
         ),
         const SizedBox(height: 16),
@@ -434,7 +443,7 @@ Future<void> showNavLabelModeSheet(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            iconOnly ? 'Icons only' : 'Icons + text',
+                            iconOnly ? l10n.iconsOnlyTitle : l10n.iconsAndTextTitle,
                             style: Z.text(
                               14.5,
                               w: FontWeight.w800,
@@ -443,9 +452,7 @@ Future<void> showNavLabelModeSheet(
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            iconOnly
-                                ? 'Just the glyphs — a wider, cleaner dock'
-                                : 'Tab names under each icon',
+                            iconOnly ? l10n.iconsOnlySub : l10n.iconsAndTextSub,
                             style: Z.text(11.5, w: FontWeight.w600, color: Z.ink2),
                           ),
                           const SizedBox(height: 10),
@@ -469,7 +476,7 @@ Future<void> showNavLabelModeSheet(
           const SizedBox(height: 10),
         ],
         const SizedBox(height: 4),
-        ZButton(label: 'Cancel', onTap: () => Navigator.pop(ctx)),
+        ZButton(label: l10n.cancel, onTap: () => Navigator.pop(ctx)),
       ],
     ),
   );
@@ -545,6 +552,7 @@ Future<void> showLogoStyleSheet(
   required ZLogoStyle current,
   required ValueChanged<ZLogoStyle> onSelected,
 }) {
+  final l10n = context.l10n;
   return _showZestSheet<void>(
     context,
     builder: (ctx) => SizedBox(
@@ -552,10 +560,10 @@ Future<void> showLogoStyleSheet(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('App Logo', style: Z.display(24)),
+          Text(l10n.appLogoTitle, style: Z.display(24)),
           const SizedBox(height: 4),
           Text(
-            'Choose the logo style shown across the app',
+            l10n.appLogoSheetSub,
             style: Z.text(12.5, w: FontWeight.w600, color: Z.ink2),
           ),
           const SizedBox(height: 14),
@@ -579,7 +587,7 @@ Future<void> showLogoStyleSheet(
             ),
           ),
           const SizedBox(height: 12),
-          ZButton(label: 'Cancel', onTap: () => Navigator.pop(ctx)),
+          ZButton(label: l10n.cancel, onTap: () => Navigator.pop(ctx)),
         ],
       ),
     ),
@@ -632,6 +640,7 @@ Future<bool?> showSignOutSheet(
   BuildContext context, {
   required String handle,
 }) {
+  final l10n = context.l10n;
   return _showZestSheet<bool>(
     context,
     builder: (ctx) => Column(
@@ -659,7 +668,7 @@ Future<bool?> showSignOutSheet(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Sign out?', style: Z.display(24)),
+                  Text(l10n.signOutConfirmTitle, style: Z.display(24)),
                   const SizedBox(height: 2),
                   ZBadge(
                     handle,
@@ -674,7 +683,7 @@ Future<bool?> showSignOutSheet(
         ),
         const SizedBox(height: 14),
         Text(
-          'Are you sure you want to sign out? You will need to sign in again to access your account.',
+          l10n.signOutConfirmMessage,
           style: Z.text(13, w: FontWeight.w600, color: Z.ink2, height: 1.4),
         ),
         const SizedBox(height: 18),
@@ -687,7 +696,7 @@ Future<bool?> showSignOutSheet(
                 padding: const EdgeInsets.symmetric(vertical: 14),
                 onTap: () => Navigator.pop(ctx, false),
                 child: Center(
-                  child: Text('Cancel', style: Z.text(14, w: FontWeight.w800)),
+                  child: Text(l10n.cancel, style: Z.text(14, w: FontWeight.w800)),
                 ),
               ),
             ),
@@ -705,7 +714,7 @@ Future<bool?> showSignOutSheet(
                     const Icon(Icons.logout_rounded, size: 17, color: Colors.white),
                     const SizedBox(width: 6),
                     Text(
-                      'Sign out',
+                      l10n.signOut,
                       style: Z.text(14, w: FontWeight.w800, color: Colors.white),
                     ),
                   ],
@@ -723,17 +732,18 @@ Future<void> showConnectedAccountsSheet(
   BuildContext context, {
   required List<LinkedProviderInfo> providers,
 }) {
+  final l10n = context.l10n;
   return _showZestSheet<void>(
     context,
     builder: (ctx) => Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Connected Accounts', style: Z.display(24)),
+        Text(l10n.connectedAccountsTitle, style: Z.display(24)),
         const SizedBox(height: 14),
         if (providers.isEmpty)
           Text(
-            'No connected accounts found.',
+            l10n.noConnectedAccounts,
             style: Z.text(13, w: FontWeight.w600, color: Z.ink2),
           )
         else
@@ -770,17 +780,18 @@ Future<void> showBlockedUsersSheet(
   required List<BlockedUser> users,
   required ValueChanged<String> onUnblock,
 }) {
+  final l10n = context.l10n;
   return _showZestSheet<void>(
     context,
     builder: (ctx) => Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Blocked Users', style: Z.display(24)),
+        Text(l10n.blockedUsersTitle, style: Z.display(24)),
         const SizedBox(height: 14),
         if (users.isEmpty)
           Text(
-            'No blocked users.',
+            l10n.noBlockedUsers,
             style: Z.text(13, w: FontWeight.w600, color: Z.ink2),
           )
         else
@@ -815,7 +826,7 @@ Future<void> showBlockedUsersSheet(
                         Navigator.pop(ctx);
                       },
                       child: Text(
-                        'Unblock',
+                        l10n.unblock,
                         style: Z.text(12, w: FontWeight.w800, color: Colors.white),
                       ),
                     ),

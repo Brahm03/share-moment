@@ -8,6 +8,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
+import 'package:share_moment/src/core/localization/app_localizations.dart';
 import 'package:share_moment/src/core/models/user_model.dart';
 import 'package:share_moment/src/core/service/deezer_service.dart';
 import 'package:share_moment/src/core/service/user_firestore_service.dart';
@@ -438,6 +439,7 @@ class _PostStageState extends State<_PostStage> {
         break;
       case 'edit':
         await _player.pause();
+        if (!mounted) return;
         await Navigator.of(context).push(
           MaterialPageRoute<void>(
             builder: (_) => ShareMomentScreen(editing: post),
@@ -455,6 +457,7 @@ class _PostStageState extends State<_PostStage> {
     final post = widget.post;
     final uid = FirebaseAuth.instance.currentUser?.uid;
     if (uid == null || post.id.isEmpty) return;
+    final l10n = context.l10n;
 
     final confirmed = await showDialog<bool>(
       context: context,
@@ -467,7 +470,7 @@ class _PostStageState extends State<_PostStage> {
             width: Z.isVk ? 1 : 2,
           ),
         ),
-        title: Text('Удалить момент?', style: Z.text(16, w: FontWeight.w800)),
+        title: Text(l10n.deleteMomentQuestion, style: Z.text(16, w: FontWeight.w800)),
         content: Text(
           'Пост исчезнет из вашего профиля и из общей ленты.',
           style: Z.text(13.5, color: Z.ink2, height: 1.4),
@@ -476,14 +479,14 @@ class _PostStageState extends State<_PostStage> {
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
             child: Text(
-              'Отмена',
+              l10n.cancel,
               style: Z.text(13.5, w: FontWeight.w700, color: Z.ink2),
             ),
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
             child: Text(
-              'Удалить',
+              l10n.delete,
               style: Z.text(13.5, w: FontWeight.w800, color: Z.danger),
             ),
           ),
@@ -492,9 +495,10 @@ class _PostStageState extends State<_PostStage> {
     );
 
     if (confirmed != true || !mounted) return;
+    final repo = context.read<MomentRepository>();
     try {
       await _stopMusic();
-      await context.read<MomentRepository>().deleteMomentPost(
+      await repo.deleteMomentPost(
             uid: uid,
             postId: post.id,
             fileUrl: post.fileUrl,

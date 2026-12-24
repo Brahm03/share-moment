@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
+import 'package:share_moment/src/core/localization/app_localizations.dart';
 import 'package:share_moment/src/core/models/user_model.dart';
 import 'package:share_moment/src/core/service/user_firestore_service.dart';
 import 'package:share_moment/src/core/utils/formate_time.dart';
@@ -157,14 +158,15 @@ class _FeedViewState extends State<_FeedView> {
       children: [
         if (!Z.isVk)
           ZSearch(
-            hint: 'Search creators, tags, or moments',
+            hint: context.l10n.feedSearchHint,
             onTap: () => FeedSearchScreen.open(context),
           ),
         BlocBuilder<FeedBloc, FeedState>(
           builder: (context, state) {
+            final l10n = context.l10n;
             final tabs = <(String, String)>[
-              ('Following', '${state.followingPosts.length}'),
-              ('Discover', '${state.discoverPosts.length}'),
+              (l10n.tabFollowing, '${state.followingPosts.length}'),
+              (l10n.tabDiscover, '${state.discoverPosts.length}'),
             ];
 
             return Column(
@@ -245,7 +247,7 @@ class _FeedViewState extends State<_FeedView> {
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    state.errorMessage ?? 'Не удалось загрузить ленту',
+                    state.errorMessage ?? context.l10n.feedLoadFailed,
                     style: Z.text(13, color: Z.ink2),
                   ),
                 ),
@@ -268,9 +270,10 @@ class _FeedViewState extends State<_FeedView> {
     final children = <Widget>[];
 
     if (posts.isEmpty) {
+      final l10n = context.l10n;
       final emptyText = state.tabIndex == 0
-          ? 'Подпишитесь на авторов, чтобы видеть их публичные и приватные моменты.'
-          : 'Пока нет моментов. Опубликуйте первый!';
+          ? l10n.feedEmptyFollowing
+          : l10n.feedEmptyDiscover;
       children.add(
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 24, 16, 16),

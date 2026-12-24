@@ -10,6 +10,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
+import 'package:share_moment/src/core/localization/app_localizations.dart';
 import 'package:share_moment/src/core/service/content_moderation_service.dart';
 import 'package:share_moment/src/core/service/imagekit_storage_service.dart';
 import 'package:share_moment/src/core/utils/curse_words_check.dart';
@@ -684,8 +685,9 @@ class _ShareMomentScreenState extends State<ShareMomentScreen> {
     final isPrivate = _selectedVisibility == MomentVisibility.private;
     final bottomSafe = MediaQuery.paddingOf(context).bottom;
 
+    final l10n = context.l10n;
     final header = ZHeader(
-      title: _isEditing ? 'Edit Moment' : 'Share Moment',
+      title: _isEditing ? l10n.editMomentScreenTitle : l10n.shareMomentTitle,
       showBack: true,
     );
     // Планшет и двухэкранные устройства: слева превью, справа форма.
@@ -744,7 +746,7 @@ class _ShareMomentScreenState extends State<ShareMomentScreen> {
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      'Описание и теги',
+                      l10n.captionAndTagsTitle,
                       style: Z.text(14.5, w: FontWeight.w800),
                     ),
                   ),
@@ -753,7 +755,7 @@ class _ShareMomentScreenState extends State<ShareMomentScreen> {
                     builder: (_, value, _) {
                       final len = value.text.trim().length;
                       return ZBadge(
-                        '$len симв.',
+                        l10n.charsCount(len),
                         fill: Z.surface2,
                         color: Z.ink2,
                         size: 10.5,
@@ -764,10 +766,10 @@ class _ShareMomentScreenState extends State<ShareMomentScreen> {
               ),
               const SizedBox(height: 14),
               ZField(
-                label: 'Caption',
-                hint: 'Golden hour filming behind the scenes on set today...',
+                label: l10n.captionLabel,
+                hint: l10n.captionHint,
                 maxLines: 4,
-                helper: 'Add context for your followers',
+                helper: l10n.captionHelper,
                 controller: _caption,
               ),
               const SizedBox(height: 16),
@@ -805,12 +807,12 @@ class _ShareMomentScreenState extends State<ShareMomentScreen> {
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      'Audience',
+                      l10n.audienceTitle,
                       style: Z.text(14.5, w: FontWeight.w800),
                     ),
                   ),
                   ZBadge(
-                    isPrivate ? 'Only followers' : 'Everyone',
+                    isPrivate ? l10n.onlyFollowers : l10n.everyone,
                     fill: isPrivate ? Z.secondarySoft : Z.primarySoft,
                     color: isPrivate ? Z.onSecondarySoft : Z.onPrimarySoft,
                     size: 10.5,
@@ -823,8 +825,8 @@ class _ShareMomentScreenState extends State<ShareMomentScreen> {
                   Expanded(
                     child: _AudienceOption(
                       icon: Icons.public_rounded,
-                      label: 'Public',
-                      subtitle: 'Everyone',
+                      label: l10n.audiencePublic,
+                      subtitle: l10n.everyone,
                       selected: !isPrivate,
                       onTap: () {
                         Z.hapticTap();
@@ -838,8 +840,8 @@ class _ShareMomentScreenState extends State<ShareMomentScreen> {
                   Expanded(
                     child: _AudienceOption(
                       icon: Icons.lock_outline_rounded,
-                      label: 'Private',
-                      subtitle: 'Followers',
+                      label: l10n.audiencePrivate,
+                      subtitle: l10n.followers,
                       selected: isPrivate,
                       onTap: () {
                         Z.hapticTap();
@@ -861,8 +863,8 @@ class _ShareMomentScreenState extends State<ShareMomentScreen> {
           child: _ActionRow(
             icon: Icons.branding_watermark_outlined,
             tone: ZTone.secondary,
-            title: 'Фото со штампом',
-            subtitle: 'Добавить дату, устройство и текст',
+            title: l10n.watermarkPhotoTitle,
+            subtitle: l10n.watermarkPhotoSub,
             trailing: const ZChevron(),
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute(

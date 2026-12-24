@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
+import 'package:share_moment/src/core/localization/app_localizations.dart';
 import 'package:share_moment/src/core/utils/zest_snackbar.dart';
 import 'package:share_moment/src/core/utils/z_layout.dart';
 import 'package:share_moment/src/features/moment/repository/moment_repository.dart';
@@ -300,7 +301,7 @@ class _ProfileTotalViewsRowState extends State<ProfileTotalViewsRow> {
       return ProfileMetricRow(
         Icons.visibility_outlined,
         ZTone.secondary,
-        'Total Views',
+        context.l10n.totalViewsLabel,
         widget.initialLabel,
       );
     }
@@ -313,7 +314,7 @@ class _ProfileTotalViewsRowState extends State<ProfileTotalViewsRow> {
         return ProfileMetricRow(
           Icons.visibility_outlined,
           ZTone.secondary,
-          'Total Views',
+          context.l10n.totalViewsLabel,
           label,
         );
       },
@@ -515,24 +516,24 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
                 ),
               ),
               const SizedBox(height: 16),
-              Text('Edit Profile', style: Z.display(22)),
+              Text(context.l10n.editProfileTitle, style: Z.display(22)),
               const SizedBox(height: 16),
               ZField(
-                label: 'Display name',
-                hint: 'Your name',
+                label: context.l10n.displayNameLabel,
+                hint: context.l10n.displayNameHint,
                 icon: Icons.person_outline,
                 controller: _nameCtrl,
               ),
               const SizedBox(height: 12),
               ZField(
-                label: 'Bio',
-                hint: 'Setlog Creator',
+                label: context.l10n.bioLabel,
+                hint: context.l10n.bioHint,
                 icon: Icons.edit_outlined,
                 controller: _bioCtrl,
               ),
               const SizedBox(height: 18),
               ZButton(
-                label: 'Save changes',
+                label: context.l10n.saveChanges,
                 tone: ZTone.primary,
                 onTap: () {
                   widget.onSave(_nameCtrl.text, _bioCtrl.text);
@@ -578,24 +579,24 @@ Future<ImageSource?> showAvatarSourceSheet(BuildContext context) {
                 ),
               ),
               const SizedBox(height: 16),
-              Text('Фото профиля', style: Z.display(22)),
+              Text(context.l10n.profilePhotoTitle, style: Z.display(22)),
               const SizedBox(height: 4),
               Text(
-                'Выберите источник фотографии',
+                context.l10n.attachFileSub,
                 style: Z.text(12.5, w: FontWeight.w600, color: Z.ink2),
               ),
               const SizedBox(height: 16),
               _AvatarSourceAction(
                 icon: Icons.photo_library_rounded,
-                label: 'Из галереи',
-                subtitle: 'Выбрать готовое фото',
+                label: context.l10n.fromGallery,
+                subtitle: context.l10n.fromGallerySub,
                 onTap: () => Navigator.pop(ctx, ImageSource.gallery),
               ),
               const SizedBox(height: 10),
               _AvatarSourceAction(
                 icon: Icons.photo_camera_rounded,
-                label: 'Из камеры',
-                subtitle: 'Сделать новое фото',
+                label: context.l10n.fromCamera,
+                subtitle: context.l10n.fromCameraSub,
                 onTap: () => Navigator.pop(ctx, ImageSource.camera),
               ),
             ],
@@ -899,7 +900,7 @@ class _BannerEditButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return Semantics(
       button: true,
-      label: 'Сменить обложку',
+      label: context.l10n.changeCover,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
@@ -1161,6 +1162,7 @@ class ProfileStatsRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     if (Z.isVk) {
       return Padding(
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
@@ -1170,7 +1172,9 @@ class ProfileStatsRow extends StatelessWidget {
           padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 6),
           child: Row(
             children: [
-              Expanded(child: _VkStatColumn(value: uploads, label: 'Uploads')),
+              Expanded(
+                child: _VkStatColumn(value: uploads, label: l10n.uploadsLabel),
+              ),
               const _MetricDivider(),
               Expanded(
                 child: GestureDetector(
@@ -1181,7 +1185,10 @@ class ProfileStatsRow extends StatelessWidget {
                           Z.hapticTap();
                           onFollowersTap!();
                         },
-                  child: _VkStatColumn(value: followers, label: 'Followers'),
+                  child: _VkStatColumn(
+                    value: followers,
+                    label: l10n.followers,
+                  ),
                 ),
               ),
               const _MetricDivider(),
@@ -1194,7 +1201,10 @@ class ProfileStatsRow extends StatelessWidget {
                           Z.hapticTap();
                           onFollowingTap!();
                         },
-                  child: _VkStatColumn(value: following, label: 'Following'),
+                  child: _VkStatColumn(
+                    value: following,
+                    label: l10n.following,
+                  ),
                 ),
               ),
             ],
@@ -1209,7 +1219,7 @@ class ProfileStatsRow extends StatelessWidget {
           Expanded(
             child: ProfileStatTile(
               uploads,
-              'Uploads',
+              l10n.uploadsLabel,
               Z.primarySoft,
               Z.onPrimarySoft,
             ),
@@ -1218,7 +1228,7 @@ class ProfileStatsRow extends StatelessWidget {
           Expanded(
             child: ProfileStatTile(
               followers,
-              'Followers',
+              l10n.followers,
               Z.secondarySoft,
               Z.onSecondarySoft,
               onTap: onFollowersTap,
@@ -1228,7 +1238,7 @@ class ProfileStatsRow extends StatelessWidget {
           Expanded(
             child: ProfileStatTile(
               following,
-              'Following',
+              l10n.following,
               Z.tertiarySoft,
               Z.onTertiarySoft,
               onTap: onFollowingTap,
@@ -1320,7 +1330,7 @@ class _ProfileAnalyticsCardState extends State<ProfileAnalyticsCard> {
                 icon: Icons.auto_awesome,
                 tone: ZTone.primary,
                 value: widget.momentsLabel,
-                label: 'Moments',
+                label: context.l10n.momentsTitle,
               ),
             ),
             const _MetricDivider(),
@@ -1330,7 +1340,7 @@ class _ProfileAnalyticsCardState extends State<ProfileAnalyticsCard> {
                       icon: Icons.visibility_outlined,
                       tone: ZTone.secondary,
                       value: widget.totalViewsInitial,
-                      label: 'Total Views',
+                      label: context.l10n.totalViewsLabel,
                     )
                   : StreamBuilder<int>(
                       stream: _viewsStream,
@@ -1342,7 +1352,7 @@ class _ProfileAnalyticsCardState extends State<ProfileAnalyticsCard> {
                           icon: Icons.visibility_outlined,
                           tone: ZTone.secondary,
                           value: label,
-                          label: 'Total Views',
+                          label: context.l10n.totalViewsLabel,
                         );
                       },
                     ),
@@ -1354,7 +1364,7 @@ class _ProfileAnalyticsCardState extends State<ProfileAnalyticsCard> {
                   icon: Icons.show_chart,
                   tone: ZTone.tertiary,
                   value: widget.engagementLabel!,
-                  label: 'Engagement',
+                  label: context.l10n.engagementLabel,
                 ),
               ),
             ],
@@ -1442,7 +1452,7 @@ class ProfileMomentsHeader extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(20, 22, 20, 12),
       child: Row(
         children: [
-          Text('Moments', style: Z.display(22)),
+          Text(context.l10n.momentsTitle, style: Z.display(22)),
           const SizedBox(width: 10),
           ZBadge(
             '$count',
@@ -1584,7 +1594,9 @@ class ProfileMomentTile extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    moment.title,
+                    moment.post.description.trim().isEmpty
+                        ? context.l10n.momentSingle
+                        : moment.title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: Z.text(11.5, w: FontWeight.w800, color: Colors.white),

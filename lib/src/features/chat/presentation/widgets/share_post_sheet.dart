@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
+import 'package:share_moment/src/core/localization/app_localizations.dart';
 import 'package:share_moment/src/core/models/user_model.dart';
 import 'package:share_moment/src/core/service/user_firestore_service.dart';
 import 'package:share_moment/src/core/utils/z_layout.dart';
@@ -368,7 +369,7 @@ class _SharePostSheetState extends State<_SharePostSheet> {
                   children: [
                     Expanded(
                       child: ZButton(
-                        label: 'Other apps',
+                        label: context.l10n.otherApps,
                         icon: Icons.ios_share_rounded,
                         tone: ZTone.primary,
                         small: true,
@@ -378,7 +379,7 @@ class _SharePostSheetState extends State<_SharePostSheet> {
                     const SizedBox(width: 10),
                     Expanded(
                       child: ZButton(
-                        label: 'Copy link',
+                        label: context.l10n.copyLink,
                         icon: Icons.link_rounded,
                         tone: ZTone.plain,
                         small: true,
@@ -528,7 +529,7 @@ class _ShareRecipientRow extends StatelessWidget {
             ),
             const SizedBox(width: 8),
             ZButton(
-              label: sent ? 'Sent' : (sending ? '...' : 'Send'),
+              label: sent ? context.l10n.sent : (sending ? '...' : context.l10n.send),
               icon: sent ? Icons.check_rounded : Icons.send_rounded,
               tone: sent ? ZTone.soft : ZTone.primary,
               small: true,

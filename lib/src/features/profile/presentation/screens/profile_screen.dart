@@ -1,3 +1,4 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -6,6 +7,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
+import 'package:share_moment/src/core/localization/app_localizations.dart';
 import 'package:share_moment/src/core/utils/zest_snackbar.dart';
 import 'package:share_moment/src/core/utils/z_layout.dart';
 import 'package:share_moment/src/features/auth/presentation/bloc/auth_bloc.dart';
@@ -209,7 +211,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             borderRadius: BorderRadius.circular(24),
             side: BorderSide(color: Z.outline, width: 2),
           ),
-          title: Text('Удалить момент?', style: Z.text(16, w: FontWeight.w800)),
+          title: Text(context.l10n.deleteMomentQuestion, style: Z.text(16, w: FontWeight.w800)),
           content: Text(
             'Пост исчезнет из вашего профиля и из общей ленты.',
             style: Z.text(13.5, color: Z.ink2, height: 1.4),
@@ -218,14 +220,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
             TextButton(
               onPressed: () => Navigator.pop(ctx, false),
               child: Text(
-                'Отмена',
+                context.l10n.cancel,
                 style: Z.text(13.5, w: FontWeight.w700, color: Z.ink2),
               ),
             ),
             TextButton(
               onPressed: () => Navigator.pop(ctx, true),
               child: Text(
-                'Удалить',
+                context.l10n.delete,
                 style: Z.text(13.5, w: FontWeight.w800, color: Z.danger),
               ),
             ),
@@ -241,6 +243,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
           fileId: moment.post.fileId,
           fileIds: moment.post.fileIds,
         );
+        for (final url in moment.post.photoUrls) {
+          final trimmed = url.trim();
+          if (trimmed.isNotEmpty) {
+            await CachedNetworkImage.evictFromCache(trimmed);
+          }
+        }
       } catch (e) {
         if (context.mounted) {
           ZSnackBar.error(context, 'Не удалось удалить: $e');
@@ -318,13 +326,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
               const SizedBox(width: 8),
               ProfileAppBarBadge(
                 icon: Icons.edit_outlined,
-                tooltip: 'Редактировать',
+                tooltip: context.l10n.edit,
                 onTap: openEditProfile,
               ),
               const SizedBox(width: 8),
               ProfileAppBarBadge(
                 icon: Icons.ios_share_rounded,
-                tooltip: 'Поделиться',
+                tooltip: context.l10n.share,
                 onTap: () => shareProfile(
                   context,
                   displayName: displayName,
@@ -334,7 +342,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               const SizedBox(width: 8),
               ProfileAppBarBadge(
                 icon: Icons.settings_outlined,
-                tooltip: 'Настройки',
+                tooltip: context.l10n.settingsTitle,
                 onTap: () => SettingsScreen.open(context),
               ),
             ],
@@ -465,7 +473,7 @@ class _LinkedAccountsSection extends StatelessWidget {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(22, 26, 22, 8),
-          child: Text('Linked Accounts', style: Z.display(22)),
+          child: Text(context.l10n.linkedAccountsTitle, style: Z.display(22)),
         ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 22),
@@ -507,7 +515,7 @@ class _ActivitySection extends StatelessWidget {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(22, 26, 22, 8),
-          child: Text('Recent Activity History', style: Z.display(22)),
+          child: Text(context.l10n.recentActivityTitle, style: Z.display(22)),
         ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 22),
@@ -564,14 +572,14 @@ class _MomentActionsSheet extends StatelessWidget {
             ),
             _SheetAction(
               icon: Icons.edit_outlined,
-              label: 'Редактировать момент',
-              subtitle: 'Фото, описание, музыка, хештеги и приватность',
+              label: context.l10n.editMomentTitle,
+              subtitle: context.l10n.editMomentSub,
               onTap: () => Navigator.pop(context, 'edit'),
             ),
             const SizedBox(height: 6),
             _SheetAction(
               icon: Icons.delete_outline_rounded,
-              label: 'Удалить момент',
+              label: context.l10n.deleteMomentTitle,
               subtitle: isPrivate
                   ? 'Приватный момент исчезнет только из профиля'
                   : 'Пост исчезнет из профиля и из общей ленты',
@@ -603,14 +611,14 @@ class _MomentActionsSheet extends StatelessWidget {
               ),
               _SheetAction(
                 icon: Icons.edit_outlined,
-                label: 'Редактировать момент',
-                subtitle: 'Фото, описание, музыка, хештеги и приватность',
+                label: context.l10n.editMomentTitle,
+                subtitle: context.l10n.editMomentSub,
                 onTap: () => Navigator.pop(context, 'edit'),
               ),
               const SizedBox(height: 8),
               _SheetAction(
                 icon: Icons.delete_outline_rounded,
-                label: 'Удалить момент',
+                label: context.l10n.deleteMomentTitle,
                 subtitle: isPrivate
                     ? 'Приватный момент исчезнет только из профиля'
                     : 'Пост исчезнет из профиля и из общей ленты',

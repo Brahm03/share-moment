@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:share_moment/src/core/consts/theme/zest.dart';
+import 'package:share_moment/src/core/localization/app_localizations.dart';
 import 'package:share_moment/src/core/widgets/z_app_icon.dart';
 import 'package:share_moment/widgets/zest_widgets.dart';
 
@@ -48,15 +49,18 @@ class ZNavRail extends StatelessWidget {
   /// сам индекс вкладки в `Shell` при этом не меняется.
   static const List<int> _order = [0, 1, 3, 2];
 
-  static const List<(ZIconGlyph, ZIconGlyph, String)> _items = [
-    (ZIconGlyph.feed, ZIconGlyph.feed, 'Feed'),
-    (ZIconGlyph.explore, ZIconGlyph.explore, 'Explore'),
-    (ZIconGlyph.person, ZIconGlyph.person, 'Profile'),
-    (ZIconGlyph.chat, ZIconGlyph.chat, 'Chat'),
+  static List<(ZIconGlyph, ZIconGlyph, String)> _itemsFor(
+    AppLocalizations l10n,
+  ) => [
+    (ZIconGlyph.feed, ZIconGlyph.feed, l10n.navFeed),
+    (ZIconGlyph.explore, ZIconGlyph.explore, l10n.navExplore),
+    (ZIconGlyph.person, ZIconGlyph.person, l10n.navProfile),
+    (ZIconGlyph.chat, ZIconGlyph.chat, l10n.navChat),
   ];
 
   @override
   Widget build(BuildContext context) {
+    final items = _itemsFor(context.l10n);
     return SizedBox(
       width: widthFor(showLabels),
       child: SafeArea(
@@ -84,9 +88,9 @@ class ZNavRail extends StatelessWidget {
                       children: [
                         for (final slot in _order)
                           _ZRailItem(
-                            icon: _items[slot].$1,
-                            activeIcon: _items[slot].$2,
-                            label: _items[slot].$3,
+                            icon: items[slot].$1,
+                            activeIcon: items[slot].$2,
+                            label: items[slot].$3,
                             selected: slot == index,
                             showLabels: showLabels,
                             onTap: () {
