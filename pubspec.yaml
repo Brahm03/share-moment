@@ -1,7 +1,7 @@
 name: share_moment
 description: "A new Flutter project."
 publish_to: 'none'
-version: 3.0.0
+version: 1.0.1+1
 # ! major.minor.patch
 # ! big changes -> major
 # ! minor changes -> 1
