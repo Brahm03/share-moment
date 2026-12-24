@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
+import 'package:share_moment/src/core/localization/app_localizations.dart';
 import 'package:share_moment/src/core/service/klipy_service.dart';
 import 'package:share_moment/src/core/service/push_notification_service.dart';
 import 'package:share_moment/src/core/utils/z_layout.dart';
@@ -1453,14 +1454,14 @@ class _MessageActionsSheet extends StatelessWidget {
               ),
               _ActionSheetRow(
                 icon: Icons.reply_rounded,
-                label: 'Reply',
+                label: context.l10n.reply,
                 onTap: () => Navigator.pop(context, 'reply'),
               ),
               if (canCopy) ...[
                 const SizedBox(height: 8),
                 _ActionSheetRow(
                   icon: Icons.copy_rounded,
-                  label: 'Copy text',
+                  label: context.l10n.copyText,
                   onTap: () => Navigator.pop(context, 'copy'),
                 ),
               ],
@@ -1468,7 +1469,7 @@ class _MessageActionsSheet extends StatelessWidget {
                 const SizedBox(height: 8),
                 _ActionSheetRow(
                   icon: Icons.delete_outline_rounded,
-                  label: 'Delete message',
+                  label: context.l10n.deleteMessage,
                   danger: true,
                   onTap: () => Navigator.pop(context, 'delete'),
                 ),
@@ -1551,17 +1552,17 @@ Future<ImageSource?> _showPhotoSourceSheet(BuildContext context) {
                 ),
               ),
               const SizedBox(height: 14),
-              Text('Send photo', style: Z.display(20)),
+              Text(context.l10n.sendPhotoTitle, style: Z.display(20)),
               const SizedBox(height: 12),
               _ActionSheetRow(
                 icon: Icons.photo_library_outlined,
-                label: 'Gallery',
+                label: context.l10n.gallery,
                 onTap: () => Navigator.pop(ctx, ImageSource.gallery),
               ),
               const SizedBox(height: 8),
               _ActionSheetRow(
                 icon: Icons.photo_camera_outlined,
-                label: 'Camera',
+                label: context.l10n.camera,
                 onTap: () => Navigator.pop(ctx, ImageSource.camera),
               ),
             ],

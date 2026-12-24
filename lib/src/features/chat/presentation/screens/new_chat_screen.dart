@@ -4,6 +4,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
+import 'package:share_moment/src/core/localization/app_localizations.dart';
 import 'package:share_moment/src/core/models/user_model.dart';
 import 'package:share_moment/src/core/service/user_firestore_service.dart';
 import 'package:share_moment/src/core/utils/z_layout.dart';
@@ -100,9 +101,9 @@ class _NewChatScreenState extends State<NewChatScreen> {
         ZSafeArea(
           child: Column(
           children: [
-            const ZHeader(title: 'New message', showBack: true),
+            ZHeader(title: context.l10n.newMessageTitle, showBack: true),
             ZSearch(
-              hint: 'Search people',
+              hint: context.l10n.searchPeopleHint,
               controller: _query,
               onChanged: _onQueryChanged,
             ),
@@ -128,7 +129,7 @@ class _NewChatScreenState extends State<NewChatScreen> {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Text(
-                              'Could not load people',
+                              context.l10n.couldNotLoadPeople,
                               style: Z.text(
                                 14,
                                 w: FontWeight.w700,
@@ -137,7 +138,7 @@ class _NewChatScreenState extends State<NewChatScreen> {
                             ),
                             const SizedBox(height: 12),
                             ZButton(
-                              label: 'Retry',
+                              label: context.l10n.retry,
                               tone: ZTone.primary,
                               small: true,
                               block: false,
@@ -158,7 +159,7 @@ class _NewChatScreenState extends State<NewChatScreen> {
                   if (users.isEmpty) {
                     return Center(
                       child: Text(
-                        'No people found',
+                        context.l10n.noPeopleFound,
                         style: Z.text(14, w: FontWeight.w700, color: Z.ink2),
                       ),
                     );

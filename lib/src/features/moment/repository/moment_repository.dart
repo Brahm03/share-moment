@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:share_moment/src/core/models/app_notification.dart';
@@ -504,6 +505,14 @@ class MomentRepositoryImpl implements MomentRepository {
         await _storage.delete(id);
       } catch (error) {
         debugPrint('deleteMomentPost: failed to delete file $id: $error');
+      }
+    }
+
+    if (fileUrl != null && fileUrl.trim().isNotEmpty) {
+      try {
+        await CachedNetworkImage.evictFromCache(fileUrl.trim());
+      } catch (error) {
+        debugPrint('deleteMomentPost: failed to evict cache: $error');
       }
     }
   }

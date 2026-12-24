@@ -4,6 +4,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
 import 'package:share_moment/src/core/localization/app_language.dart';
+import 'package:share_moment/src/core/localization/language_storage.dart';
 import 'package:share_moment/src/core/utils/native_bridge_service.dart';
 import 'package:share_moment/src/features/settings/repository/setting_repository.dart';
 
@@ -16,6 +17,7 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
       super(const SettingsState()) {
     on<SettingsStarted>(_onStarted);
     unawaited(_loadCachedIcon());
+    unawaited(_loadCachedLanguage());
     on<SettingsCleared>(_onCleared);
     on<SettingsPushToggled>(
       (e, emit) =>
@@ -44,15 +46,22 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
       _appliedIconKey = e.style.iconKey;
       emit(state.copyWith(data: state.data.copyWith(logoStyle: e.style)));
     });
+    on<_SettingsLocalLanguageLoaded>((e, emit) {
+      _hasLocalLanguage = true;
+      emit(state.copyWith(data: state.data.copyWith(language: e.language)));
+    });
     on<SettingsAppDesignChanged>(
       (e, emit) => _update(emit, state.data.copyWith(appDesign: e.skin)),
     );
     on<SettingsNavLabelModeChanged>(
       (e, emit) => _update(emit, state.data.copyWith(navLabelMode: e.mode)),
     );
-    on<SettingsLanguageChanged>(
-      (e, emit) => _update(emit, state.data.copyWith(language: e.language)),
-    );
+    on<SettingsLanguageChanged>((e, emit) {
+      _hasLocalLanguage = true;
+      _languageChangedLocally = true;
+      unawaited(LanguageStorage.save(e.language));
+      return _update(emit, state.data.copyWith(language: e.language));
+    });
     on<SettingsUserUnblocked>(_onUnblock);
     on<_SettingsStreamUpdated>(_onStreamUpdated);
     on<_SettingsStreamFailed>(_onStreamFailed);
@@ -65,6 +74,8 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
   /// Последний ключ иконки, отправленный в нативную часть, — чтобы не дёргать
   /// платформу повторно на каждый апдейт настроек.
   String? _appliedIconKey;
+  bool _hasLocalLanguage = false;
+  bool _languageChangedLocally = false;
 
   Future<void> _onStarted(
     SettingsStarted event,
@@ -103,11 +114,25 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
     }
   }
 
+  Future<void> _loadCachedLanguage() async {
+    final lang = await LanguageStorage.load();
+    if (lang != null && !isClosed && !_languageChangedLocally) {
+      add(_SettingsLocalLanguageLoaded(lang));
+    }
+  }
+
   Future<void> _reset(Emitter<SettingsState> emit) async {
     await _settingsSub?.cancel();
     _settingsSub = null;
     _activeUid = null;
-    emit(SettingsState(data: SettingsData(logoStyle: state.data.logoStyle)));
+    emit(
+      SettingsState(
+        data: SettingsData(
+          logoStyle: state.data.logoStyle,
+          language: state.data.language,
+        ),
+      ),
+    );
   }
 
   void _onStreamUpdated(
@@ -115,12 +140,36 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
     Emitter<SettingsState> emit,
   ) {
     // Стиль иконки хранится только локально в кеше устройства, не в Firebase.
+    // Язык храним локально и синхронизируем с Firestore: если пользователь
+    // выбрал язык до входа, не затираем его дефолтом из облака.
+    final resolvedLanguage = _languageChangedLocally
+        ? state.data.language
+        : (_hasLocalLanguage && event.data.language == AppLanguage.en
+            ? state.data.language
+            : event.data.language);
+    if (resolvedLanguage != state.data.language) {
+      unawaited(LanguageStorage.save(resolvedLanguage));
+    }
     emit(
       state.copyWith(
         status: SettingsStatus.loaded,
-        data: event.data.copyWith(logoStyle: state.data.logoStyle),
+        data: event.data.copyWith(
+          logoStyle: state.data.logoStyle,
+          language: resolvedLanguage,
+        ),
       ),
     );
+    if (_languageChangedLocally &&
+        event.data.language != state.data.language &&
+        _activeUid != null) {
+      _languageChangedLocally = false;
+      unawaited(
+        _repository.saveSettings(
+          _activeUid!,
+          event.data.copyWith(language: state.data.language),
+        ),
+      );
+    }
   }
 
   void _onStreamFailed(

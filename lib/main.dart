@@ -260,13 +260,15 @@ class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
                   );
                   if (_revokedSignOutPending) {
                     _revokedSignOutPending = false;
+                    final lang = context.read<SettingsBloc>().state.data.language;
+                    final l10n = AppLocalizations(lang);
                     WidgetsBinding.instance.addPostFrameCallback((_) {
                       final navCtx = _navigatorKey.currentContext;
                       if (navCtx != null && navCtx.mounted) {
                         ZSnackBar.warning(
                           navCtx,
-                          'Bu qurilmadagi sessiya boshqa qurilmadan yakunlandi.',
-                          title: 'Sessiya yakunlandi',
+                          l10n.sessionEndedBody,
+                          title: l10n.sessionEndedTitle,
                         );
                       }
                     });
@@ -284,27 +286,37 @@ class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
               return AppLocaleScope(
                 language: settingsState.data.language,
                 child: ZLogoStyleScope(
-                style: settingsState.data.logoStyle,
-                child: MaterialApp(
-                  navigatorKey: _navigatorKey,
-                  debugShowCheckedModeBanner: false,
-                  locale: settingsState.data.language.locale,
-                  theme: Z.lightTheme(),
-                  darkTheme: Z.darkTheme(),
-                  themeMode: _themeModeFor(mode),
-                  themeAnimationDuration: const Duration(milliseconds: 260),
-                  themeAnimationCurve: Curves.easeOutCubic,
-                  builder: (context, child) {
-                    return AnimatedContainer(
-                      duration: const Duration(milliseconds: 260),
-                      curve: Curves.easeOutCubic,
-                      decoration: BoxDecoration(gradient: Z.ambientGradient),
-                      child: child ?? const SizedBox.shrink(),
-                    );
-                  },
-                  home: const SplashScreen(),
+                  style: settingsState.data.logoStyle,
+                  child: MaterialApp(
+                    navigatorKey: _navigatorKey,
+                    debugShowCheckedModeBanner: false,
+                    locale: settingsState.data.language.locale,
+                    theme: Z.lightTheme(),
+                    darkTheme: Z.darkTheme(),
+                    themeMode: _themeModeFor(mode),
+                    themeAnimationDuration: const Duration(milliseconds: 260),
+                    themeAnimationCurve: Curves.easeOutCubic,
+                    builder: (context, child) {
+                      final content = child ?? const SizedBox.shrink();
+                      final hinge = ZDisplayInsets.hingeOf(context);
+                      return AnimatedContainer(
+                        duration: const Duration(milliseconds: 260),
+                        curve: Curves.easeOutCubic,
+                        decoration: BoxDecoration(gradient: Z.ambientGradient),
+                        child: hinge == EdgeInsets.zero
+                            ? content
+                            : Padding(
+                                padding: hinge,
+                                child: MediaQuery(
+                                  data: _hingeMediaQuery(context, hinge),
+                                  child: content,
+                                ),
+                              ),
+                      );
+                    },
+                    home: const SplashScreen(),
+                  ),
                 ),
-               ),
               );
             },
           ),
