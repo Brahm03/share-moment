@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
+import 'package:share_moment/src/core/localization/app_localizations.dart';
 import 'package:share_moment/src/core/service/deezer_service.dart';
 import 'package:share_moment/src/core/widgets/z_app_icon.dart';
 import 'package:share_moment/src/features/moment/model/moment_music.dart';
@@ -229,7 +230,7 @@ class _ProfileMusicStatusState extends State<ProfileMusicStatus> {
               ),
               const SizedBox(width: 10),
               Text(
-                'Добавить музыку в статус',
+                context.l10n.addMusicStatus,
                 style: Z.text(
                   13.5,
                   w: FontWeight.w800,

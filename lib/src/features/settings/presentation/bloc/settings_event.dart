@@ -72,3 +72,8 @@ final class _SettingsLocalIconLoaded extends SettingsEvent {
   const _SettingsLocalIconLoaded(this.style);
   final ZLogoStyle style;
 }
+
+final class _SettingsLocalLanguageLoaded extends SettingsEvent {
+  const _SettingsLocalLanguageLoaded(this.language);
+  final AppLanguage language;
+}

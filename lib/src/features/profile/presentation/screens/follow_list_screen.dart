@@ -2,6 +2,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
+import 'package:share_moment/src/core/localization/app_localizations.dart';
 import 'package:share_moment/src/core/models/user_model.dart';
 import 'package:share_moment/src/core/utils/z_layout.dart';
 import 'package:share_moment/src/core/utils/zest_snackbar.dart';
@@ -76,7 +77,7 @@ class _FollowListScreenState extends State<FollowListScreen> {
                 children: [
                   Expanded(
                     child: _FollowTabPill(
-                      label: 'Followers',
+                      label: context.l10n.followers,
                       selected: _tabIndex == 0,
                       onTap: () => setState(() => _tabIndex = 0),
                     ),
@@ -84,7 +85,7 @@ class _FollowListScreenState extends State<FollowListScreen> {
                   const SizedBox(width: 10),
                   Expanded(
                     child: _FollowTabPill(
-                      label: 'Following',
+                      label: context.l10n.following,
                       selected: _tabIndex == 1,
                       onTap: () => setState(() => _tabIndex = 1),
                     ),
@@ -250,7 +251,7 @@ class _FollowListBodyState extends State<_FollowListBody> {
                   ),
                   const SizedBox(height: 12),
                   ZButton(
-                    label: 'Retry',
+                    label: context.l10n.retry,
                     tone: ZTone.primary,
                     small: true,
                     block: false,
@@ -380,7 +381,7 @@ class _FollowUserRow extends StatelessWidget {
             Opacity(
               opacity: isPending ? 0.65 : 1,
               child: ZButton(
-                label: isFollowing ? 'Following' : 'Follow',
+                label: isFollowing ? context.l10n.following : context.l10n.follow,
                 tone: isFollowing ? ZTone.plain : ZTone.primary,
                 small: true,
                 block: false,

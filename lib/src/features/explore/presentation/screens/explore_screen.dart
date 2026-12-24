@@ -5,6 +5,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
+import 'package:share_moment/src/core/localization/app_localizations.dart';
 import 'package:share_moment/src/core/utils/formate_time.dart';
 import 'package:share_moment/src/core/utils/z_layout.dart';
 import 'package:share_moment/src/features/moment/model/moment_music.dart';
@@ -154,7 +155,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
   }
 
   Widget _header() => ZHeader(
-    title: 'Explore',
+    title: context.l10n.navExplore,
     large: true,
     actions: [
       ZIconButton(
@@ -167,7 +168,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
   );
 
   Widget _search() => ZSearch(
-    hint: 'Поиск: описание, автор, #хештег или музыка',
+    hint: context.l10n.exploreSearchHint,
     onTap: () => FeedSearchScreen.open(context),
   );
 
@@ -237,7 +238,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    'Не удалось загрузить моменты. Нажмите, чтобы повторить.',
+                    context.l10n.exploreLoadFailed,
                     style: Z.text(13, color: Z.ink2),
                   ),
                 ),
@@ -248,13 +249,14 @@ class _ExploreScreenState extends State<ExploreScreen> {
       ];
     }
     if (_pool.isEmpty) {
+      final l10n = context.l10n;
       return [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 32, 16, 16),
           child: _EmptyState(
             icon: Icons.explore_outlined,
-            title: 'Пока нет моментов',
-            subtitle: 'Опубликуйте первый момент — он появится здесь.',
+            title: l10n.exploreEmptyTitle,
+            subtitle: l10n.exploreEmptySubtitle,
           ),
         ),
       ];

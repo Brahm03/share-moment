@@ -10,6 +10,7 @@ import 'package:share_moment/src/features/auth/presentation/extensions/auth_user
 import 'package:share_moment/src/features/settings/presentation/bloc/settings_bloc.dart';
 import 'package:share_moment/src/features/settings/presentation/screens/active_devices_screen.dart';
 import 'package:share_moment/src/features/settings/presentation/widget/settings_widgets.dart';
+import 'package:share_moment/src/features/settings/repository/setting_repository.dart';
 import 'package:share_moment/widgets/zest_widgets.dart';
 
 class SettingsBoard extends StatelessWidget {
@@ -72,7 +73,11 @@ class SettingsBoard extends StatelessWidget {
                   tone: ZTone.secondary,
                   title: l10n.bottomNavTitle,
                   sub: l10n.bottomNavSub,
-                  trailing: SettingsValue(s.navLabelMode.label),
+                  trailing: SettingsValue(
+                    s.navLabelMode == NavLabelMode.iconOnly
+                        ? l10n.navIconsOnly
+                        : l10n.navLabels,
+                  ),
                   onTap: () => showNavLabelModeSheet(
                     context,
                     current: s.navLabelMode,
@@ -85,7 +90,11 @@ class SettingsBoard extends StatelessWidget {
                   tone: ZTone.tertiary,
                   title: l10n.appearanceTitle,
                   sub: l10n.appearanceSub,
-                  trailing: SettingsValue(s.themeMode.label),
+                  trailing: SettingsValue(switch (s.themeMode) {
+                    AppThemeMode.system => l10n.themeSystem,
+                    AppThemeMode.light => l10n.themeLight,
+                    AppThemeMode.dark => l10n.themeDark,
+                  }),
                   onTap: () => showThemeModeSheet(
                     context,
                     current: s.themeMode,
@@ -139,8 +148,8 @@ class SettingsBoard extends StatelessWidget {
                 SettingsRow(
                   icon: Icons.person_outline,
                   tone: ZTone.secondary,
-                  title: 'Connected Accounts',
-                  sub: 'Active sign-in methods for your profile',
+                  title: l10n.connectedAccountsTitle,
+                  sub: l10n.connectedAccountsSub,
                   trailing: SettingsValue(user.connectedSummary),
                   onTap: () => showConnectedAccountsSheet(
                     context,
@@ -150,14 +159,13 @@ class SettingsBoard extends StatelessWidget {
                 SettingsRow(
                   icon: Icons.devices_outlined,
                   tone: ZTone.primary,
-                  title: 'Active Devices',
-                  sub: 'Manage phones logged in to your account',
+                  title: l10n.activeDevicesTitle,
+                  sub: l10n.activeDevicesSub,
                   trailing: StreamBuilder<List<DeviceSession>>(
                     stream: deviceService.watchSessions(uid),
                     builder: (context, snap) {
                       final count = snap.data?.length ?? 0;
-                      final label = count == 1 ? '1 device' : '$count devices';
-                      return SettingsValue(label);
+                      return SettingsValue(l10n.deviceCount(count));
                     },
                   ),
                   onTap: () => ActiveDevicesScreen.open(context),
@@ -165,31 +173,33 @@ class SettingsBoard extends StatelessWidget {
                 SettingsRow(
                   icon: Icons.lock_outline,
                   tone: ZTone.tertiary,
-                  title: 'Private Account',
-                  sub: 'Only approved followers can view your feed',
+                  title: l10n.privateAccountTitle,
+                  sub: l10n.privateAccountSub,
                   trailing: ZSwitch(
                     value: s.privateAccount,
                     // Тап по переключателю не меняет состояние — открываем
                     // диалог «Скоро».
                     onChanged: (_) => showComingSoonDialog(
                       context,
-                      featureName: 'Private Account',
+                      featureName: l10n.privateAccountTitle,
                     ),
                   ),
                   onTap: () => showComingSoonDialog(
                     context,
-                    featureName: 'Private Account',
+                    featureName: l10n.privateAccountTitle,
                   ),
                 ),
                 SettingsRow(
                   icon: Icons.block,
                   tone: ZTone.primary,
-                  title: 'Blocked Users',
-                  sub: 'Manage blocked profiles and hidden tags',
-                  trailing: SettingsValue('${s.blockedUsers.length} accounts'),
+                  title: l10n.blockedUsersTitle,
+                  sub: l10n.blockedUsersSub,
+                  trailing: SettingsValue(
+                    l10n.accountsCount(s.blockedUsers.length),
+                  ),
                   onTap: () => showComingSoonDialog(
                     context,
-                    featureName: 'Blocked Users',
+                    featureName: l10n.blockedUsersTitle,
                   ),
                 ),
               ],
@@ -201,8 +211,8 @@ class SettingsBoard extends StatelessWidget {
                 SettingsRow(
                   icon: Icons.logout_rounded,
                   tone: ZTone.primary,
-                  title: 'Sign Out',
-                  sub: 'Log out from ${user.handle} on this device',
+                  title: l10n.signOut,
+                  sub: l10n.signOutSub(user.handle),
                   titleColor: Z.danger,
                   trailing: const ZChevron(),
                   onTap: () => _confirmSignOut(context, user.handle),

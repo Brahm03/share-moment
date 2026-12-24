@@ -2,6 +2,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
+import 'package:share_moment/src/core/localization/app_localizations.dart';
 import 'package:share_moment/src/core/utils/z_layout.dart';
 import 'package:share_moment/src/features/chat/model/chat_conversation.dart';
 import 'package:share_moment/src/features/chat/presentation/bloc/chat_bloc.dart';
@@ -143,7 +144,7 @@ class _ChatViewState extends State<_ChatView> {
       controller: _scroll,
       children: [
         ZHeader(
-          title: 'Chat',
+          title: context.l10n.chatTitle,
           large: true,
           actions: [
             ZIconButton(icon: Icons.edit_outlined, onTap: _openNewChat),
@@ -166,8 +167,7 @@ class _ChatViewState extends State<_ChatView> {
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
-                        state.errorMessage ??
-                            'Could not load chats. Tap to retry.',
+                        state.errorMessage ?? context.l10n.couldNotLoadChats,
                         style: Z.text(13, w: FontWeight.w600, color: Z.ink2),
                       ),
                     ),
@@ -236,16 +236,16 @@ class _SplitEmptyRoom extends StatelessWidget {
           children: [
             const ZIconTile(icon: Icons.forum_outlined, size: 56),
             const SizedBox(height: 16),
-            Text('Select a chat', style: Z.display(22)),
+            Text(context.l10n.selectChatTitle, style: Z.display(22)),
             const SizedBox(height: 6),
             Text(
-              'Chap tarafdan suhbatni tanlang yoki yangi xabar boshlang.',
+              context.l10n.selectChatSubtitle,
               textAlign: TextAlign.center,
               style: Z.text(13, w: FontWeight.w600, color: Z.ink2, height: 1.4),
             ),
             const SizedBox(height: 18),
             ZButton(
-              label: 'New message',
+              label: context.l10n.newMessageTitle,
               icon: Icons.edit_outlined,
               block: false,
               small: true,

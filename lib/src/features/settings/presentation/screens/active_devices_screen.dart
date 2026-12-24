@@ -2,6 +2,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
+import 'package:share_moment/src/core/localization/app_localizations.dart';
 import 'package:share_moment/src/core/service/device_session_service.dart';
 import 'package:share_moment/src/core/utils/z_layout.dart';
 import 'package:share_moment/src/core/utils/zest_snackbar.dart';
@@ -51,18 +52,19 @@ class _ActiveDevicesScreenState extends State<ActiveDevicesScreen> {
     }
   }
 
-  String _formatLastActive(DateTime? dt) {
-    if (dt == null) return 'Active now';
+  String _formatLastActive(AppLocalizations l10n, DateTime? dt) {
+    if (dt == null) return l10n.activeNow;
     final diff = DateTime.now().difference(dt);
-    if (diff.inMinutes < 2) return 'Active now';
-    if (diff.inMinutes < 60) return '${diff.inMinutes}m ago';
-    if (diff.inHours < 24) return '${diff.inHours}h ago';
-    if (diff.inDays < 7) return '${diff.inDays}d ago';
+    if (diff.inMinutes < 2) return l10n.activeNow;
+    if (diff.inMinutes < 60) return l10n.minutesShortAgo(diff.inMinutes);
+    if (diff.inHours < 24) return l10n.hoursShortAgo(diff.inHours);
+    if (diff.inDays < 7) return l10n.daysShortAgo(diff.inDays);
     return '${dt.day.toString().padLeft(2, '0')}.${dt.month.toString().padLeft(2, '0')}.${dt.year}';
   }
 
   Future<void> _revokeSession(String uid, DeviceSession session) async {
     if (_removingIds.contains(session.deviceId)) return;
+    final l10n = context.l10n;
 
     final confirmed = await showDialog<bool>(
       context: context,
@@ -73,25 +75,25 @@ class _ActiveDevicesScreenState extends State<ActiveDevicesScreen> {
           side: BorderSide(color: Z.ink, width: 2),
         ),
         title: Text(
-          'Qurilmani chiqarib yuborish?',
+          l10n.removeDeviceTitle,
           style: Z.text(16, w: FontWeight.w800),
         ),
         content: Text(
-          '${session.deviceName} qurilmasidagi hisobingizdan avtomatik chiqib ketiladi.',
+          l10n.removeDeviceBody(session.deviceName),
           style: Z.text(13.5, color: Z.ink2, height: 1.4),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
             child: Text(
-              'Bekor qilish',
+              l10n.cancel,
               style: Z.text(13.5, w: FontWeight.w700, color: Z.ink2),
             ),
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
             child: Text(
-              'Chiqarish',
+              l10n.remove,
               style: Z.text(13.5, w: FontWeight.w800, color: Z.danger),
             ),
           ),
@@ -108,10 +110,10 @@ class _ActiveDevicesScreenState extends State<ActiveDevicesScreen> {
         session.deviceId,
       );
       if (!mounted) return;
-      ZSnackBar.success(context, '${session.deviceName} hisobdan chiqarildi');
+      ZSnackBar.success(context, l10n.deviceRemoved(session.deviceName));
     } catch (e) {
       if (!mounted) return;
-      ZSnackBar.error(context, 'Sessiyani yakunlab bo‘lmadi: $e');
+      ZSnackBar.error(context, l10n.removeDeviceFailed('$e'));
     } finally {
       if (mounted) {
         setState(() => _removingIds.remove(session.deviceId));
@@ -121,6 +123,7 @@ class _ActiveDevicesScreenState extends State<ActiveDevicesScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
     final service = context.read<DeviceSessionService>();
 
@@ -135,7 +138,7 @@ class _ActiveDevicesScreenState extends State<ActiveDevicesScreen> {
             context,
             ZPage(
               children: [
-                const ZHeader(title: 'Active Devices', showBack: true),
+                ZHeader(title: l10n.activeDevicesTitle, showBack: true),
               if (snapshot.connectionState == ConnectionState.waiting &&
                   sessions.isEmpty)
                 const ZCardListSkeleton(rows: 3)
@@ -150,7 +153,7 @@ class _ActiveDevicesScreenState extends State<ActiveDevicesScreen> {
                     ),
                     child: Center(
                       child: Text(
-                        'Faol qurilmalar topilmadi',
+                        l10n.noActiveDevices,
                         style: Z.text(14, w: FontWeight.w700, color: Z.ink2),
                       ),
                     ),
@@ -160,7 +163,7 @@ class _ActiveDevicesScreenState extends State<ActiveDevicesScreen> {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(22, 4, 22, 10),
                   child: Text(
-                    'Hisobingizga kirilgan barcha qurilmalar ro‘yxati. Notanish qurilmani chiqarib yuborsangiz, u avtomatik hisobdan chiqadi.',
+                    l10n.activeDevicesHint,
                     style: Z.text(12.5, w: FontWeight.w600, color: Z.ink2),
                   ),
                 ),
@@ -177,6 +180,7 @@ class _ActiveDevicesScreenState extends State<ActiveDevicesScreen> {
                             session: sessions[i],
                             icon: _platformIcon(sessions[i].platform),
                             lastActive: _formatLastActive(
+                              l10n,
                               sessions[i].lastActiveAt,
                             ),
                             isCurrent: sessions[i].deviceId == _currentDeviceId,
@@ -255,7 +259,7 @@ class _DeviceRow extends StatelessWidget {
                     if (isCurrent) ...[
                       const SizedBox(width: 6),
                       ZBadge(
-                        'This device',
+                        context.l10n.thisDeviceBadge,
                         fill: Z.primarySoft,
                         color: Z.onPrimarySoft,
                         size: 10.5,
@@ -295,7 +299,7 @@ class _DeviceRow extends StatelessWidget {
                       color: Z.danger,
                       size: 22,
                     ),
-                    tooltip: 'Log out device',
+                    tooltip: context.l10n.logOutDeviceTooltip,
                   ),
           ],
         ],

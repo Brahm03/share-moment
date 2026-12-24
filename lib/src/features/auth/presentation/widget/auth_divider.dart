@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
+import 'package:share_moment/src/core/localization/app_localizations.dart';
 import '../../../../../widgets/zest_widgets.dart';
 
 class AuthDivider extends StatelessWidget {
@@ -19,7 +20,7 @@ class AuthDivider extends StatelessWidget {
             border: Border.all(color: Z.outline, width: 1.5),
           ),
           child: Text(
-            'or',
+            context.l10n.orDivider,
             style: Z.text(11, w: FontWeight.w800, color: Z.onSecondary),
           ),
         ),

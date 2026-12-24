@@ -101,10 +101,9 @@ class _SignUpScreenState extends State<SignUpScreen> {
         final isLoading = state is AuthLoading;
         final l10n = context.l10n;
 
-        const Widget header = AuthHeader(
-          title: 'Welcome to Setlog',
-          subtitle:
-              'Share moments through photos and short videos with friends',
+        final Widget header = AuthHeader(
+          title: l10n.createAccount,
+          subtitle: l10n.signUpSubtitle,
         );
 
         final List<Widget> formChildren = <Widget>[
@@ -124,7 +123,16 @@ class _SignUpScreenState extends State<SignUpScreen> {
           const AuthDivider(),
           const SizedBox(height: 18),
           ZField(
-            label: 'Email address',
+            label: l10n.usernameLabel,
+            hint: 'your_username',
+            icon: Icons.alternate_email,
+            controller: _usernameController,
+            textInputAction: TextInputAction.next,
+            errorText: _usernameError,
+          ),
+          const SizedBox(height: 14),
+          ZField(
+            label: l10n.emailLabel,
             hint: 'name@example.com',
             icon: Icons.mail_outline,
             controller: _emailController,
@@ -134,7 +142,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
           ),
           const SizedBox(height: 14),
           ZField(
-            label: 'Password',
+            label: l10n.passwordLabel,
             hint: '••••••••',
             icon: Icons.lock_outline,
             trailing: _obscurePassword
@@ -149,7 +157,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
           ),
           const SizedBox(height: 14),
           ZField(
-            label: 'Confirm password',
+            label: l10n.confirmPasswordLabel,
             hint: '••••••••',
             icon: Icons.lock_outline,
             trailing: _obscureConfirm
@@ -164,7 +172,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
           ),
           const SizedBox(height: 18),
           ZButton(
-            label: 'Create account',
+            label: l10n.createAccount,
             trailingIcon: Icons.arrow_forward,
             tone: ZTone.primary,
             onTap: isLoading ? null : _submit,
@@ -174,7 +182,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
             onTap: isLoading ? null : () => Navigator.of(context).pop(),
             child: Center(
               child: Text(
-                'Already have an account? Sign in',
+                '${l10n.haveAccountPrompt} ${l10n.signInButton}',
                 style: Z.text(12.5, w: FontWeight.w700, color: Z.ink2),
               ),
             ),
@@ -191,7 +199,14 @@ class _SignUpScreenState extends State<SignUpScreen> {
             startPane: Center(
               child: Padding(
                 padding: const EdgeInsets.all(24),
-                child: header,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const AuthLanguageButton(),
+                    const SizedBox(height: 8),
+                    header,
+                  ],
+                ),
               ),
             ),
             endPane: ListView(
@@ -205,6 +220,8 @@ class _SignUpScreenState extends State<SignUpScreen> {
             ListView(
               padding: const EdgeInsets.fromLTRB(22, 0, 22, 28),
               children: <Widget>[
+                const SizedBox(height: 8),
+                const AuthLanguageButton(),
                 header,
                 const SizedBox(height: 18),
                 ...formChildren,
@@ -218,100 +235,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
           backgroundColor: Z.canvas,
           body: Stack(
             children: [
-              SafeArea(
-                child: ListView(
-                  padding: const EdgeInsets.fromLTRB(22, 0, 22, 28),
-                  children: [
-                    const SizedBox(height: 8),
-                    const AuthLanguageButton(),
-                    AuthHeader(
-                      title: l10n.createAccount,
-                      subtitle: l10n.signUpSubtitle,
-                    ),
-                    const SizedBox(height: 18),
-                    SocialAuthSection(
-                      onGoogleTap: isLoading
-                          ? null
-                          : () => context
-                              .read<AuthBloc>()
-                              .add(const AuthSignInWithGoogleRequested()),
-                      onFacebookTap: isLoading
-                          ? null
-                          : () => context
-                              .read<AuthBloc>()
-                              .add(const AuthSignInWithFacebookRequested()),
-                    ),
-                    const SizedBox(height: 18),
-                    const AuthDivider(),
-                    const SizedBox(height: 18),
-                    ZField(
-                      label: l10n.usernameLabel,
-                      hint: 'your_username',
-                      icon: Icons.alternate_email,
-                      controller: _usernameController,
-                      textInputAction: TextInputAction.next,
-                      errorText: _usernameError,
-                    ),
-                    const SizedBox(height: 14),
-                    ZField(
-                      label: l10n.emailLabel,
-                      hint: 'name@example.com',
-                      icon: Icons.mail_outline,
-                      controller: _emailController,
-                      keyboardType: TextInputType.emailAddress,
-                      textInputAction: TextInputAction.next,
-                      errorText: _emailError,
-                    ),
-                    const SizedBox(height: 14),
-                    ZField(
-                      label: l10n.passwordLabel,
-                      hint: '••••••••',
-                      icon: Icons.lock_outline,
-                      trailing: _obscurePassword
-                          ? Icons.visibility_outlined
-                          : Icons.visibility_off_outlined,
-                      onTrailingTap: () =>
-                          setState(() => _obscurePassword = !_obscurePassword),
-                      obscure: _obscurePassword,
-                      controller: _passwordController,
-                      textInputAction: TextInputAction.next,
-                      errorText: _passwordError,
-                    ),
-                    const SizedBox(height: 14),
-                    ZField(
-                      label: l10n.confirmPasswordLabel,
-                      hint: '••••••••',
-                      icon: Icons.lock_outline,
-                      trailing: _obscureConfirm
-                          ? Icons.visibility_outlined
-                          : Icons.visibility_off_outlined,
-                      onTrailingTap: () =>
-                          setState(() => _obscureConfirm = !_obscureConfirm),
-                      obscure: _obscureConfirm,
-                      controller: _confirmPasswordController,
-                      textInputAction: TextInputAction.done,
-                      errorText: _confirmError,
-                    ),
-                    const SizedBox(height: 18),
-                    ZButton(
-                      label: l10n.createAccount,
-                      trailingIcon: Icons.arrow_forward,
-                      tone: ZTone.primary,
-                      onTap: isLoading ? null : _submit,
-                    ),
-                    const SizedBox(height: 18),
-                    GestureDetector(
-                      onTap: isLoading ? null : () => Navigator.of(context).pop(),
-                      child: Center(
-                        child: Text(
-                          '${l10n.haveAccountPrompt} ${l10n.signInButton}',
-                          style: Z.text(12.5, w: FontWeight.w700, color: Z.ink2),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+              SafeArea(child: content),
               if (isLoading)
                 Container(
                   color: Colors.black26,

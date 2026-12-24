@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
+import 'package:share_moment/src/core/localization/app_localizations.dart';
 import 'package:share_moment/src/core/service/klipy_service.dart';
 import 'package:share_moment/src/core/utils/curse_words_check.dart';
 import 'package:share_moment/src/features/moment/model/moment_comment.dart';
@@ -395,7 +396,7 @@ class _ReplyChip extends StatelessWidget {
             height: 36,
             child: IconButton(
               onPressed: onCancel,
-              tooltip: 'Отменить ответ',
+              tooltip: context.l10n.cancelReplyTooltip,
               padding: EdgeInsets.zero,
               iconSize: 17,
               visualDensity: VisualDensity.compact,

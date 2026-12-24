@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:share_moment/src/core/consts/theme/zest.dart';
+import 'package:share_moment/src/core/localization/app_localizations.dart';
 
 import 'zest_widgets.dart';
 
@@ -80,7 +81,7 @@ class PostCard extends StatelessWidget {
               ),
               if (showFollow)
                 ZButton(
-                  label: 'Follow',
+                  label: context.l10n.follow,
                   icon: Icons.add,
                   small: true,
                   block: false,
@@ -115,11 +116,11 @@ class PostCard extends StatelessWidget {
           const SizedBox(height: 10),
           Row(
             children: [
-              _Action(Icons.favorite_border, 'Like'),
+              _Action(Icons.favorite_border, context.l10n.like),
               const SizedBox(width: 18),
-              _Action(Icons.chat_bubble_outline, 'Comment'),
+              _Action(Icons.chat_bubble_outline, context.l10n.comment),
               const SizedBox(width: 18),
-              _Action(Icons.share_outlined, 'Share'),
+              _Action(Icons.share_outlined, context.l10n.share),
               const Spacer(),
               if (showFollow)
                 Icon(Icons.bookmark_border, size: 18, color: Z.ink),

@@ -4,6 +4,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:share_moment/src/core/consts/theme/zest.dart';
+import 'package:share_moment/src/core/localization/app_localizations.dart';
 import 'package:share_moment/src/core/models/app_notification.dart';
 import 'package:share_moment/src/core/utils/z_layout.dart';
 import 'package:share_moment/src/core/utils/zest_snackbar.dart';
@@ -52,10 +53,10 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           );
           return;
         }
-        ZSnackBar.warning(context, 'Bu moment o‘chirilgan yoki topilmadi.');
+        ZSnackBar.warning(context, context.l10n.notificationDeletedMoment);
       } catch (_) {
         if (mounted) {
-          ZSnackBar.error(context, 'Momentni ochib bo‘lmadi.');
+          ZSnackBar.error(context, context.l10n.notificationOpenFailed);
         }
       }
       return;
@@ -66,13 +67,13 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     }
   }
 
-  String _timeAgo(DateTime? dt) {
-    if (dt == null) return 'Just now';
+  String _timeAgo(AppLocalizations l10n, DateTime? dt) {
+    if (dt == null) return l10n.justNowCap;
     final diff = DateTime.now().difference(dt);
-    if (diff.inMinutes < 1) return 'Just now';
-    if (diff.inMinutes < 60) return '${diff.inMinutes}m ago';
-    if (diff.inHours < 24) return '${diff.inHours}h ago';
-    if (diff.inDays < 7) return '${diff.inDays}d ago';
+    if (diff.inMinutes < 1) return l10n.justNowCap;
+    if (diff.inMinutes < 60) return l10n.minutesShortAgo(diff.inMinutes);
+    if (diff.inHours < 24) return l10n.hoursShortAgo(diff.inHours);
+    if (diff.inDays < 7) return l10n.daysShortAgo(diff.inDays);
     return '${dt.day.toString().padLeft(2, '0')}.${dt.month.toString().padLeft(2, '0')}.${dt.year}';
   }
 
@@ -160,7 +161,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
             ZPage(
               children: [
               ZHeader(
-                title: 'Notifications',
+                title: context.l10n.notificationsTitle,
                 showBack: true,
                 actions: [
                   if (hasUnread)
@@ -184,7 +185,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                     ),
                     child: Center(
                       child: Text(
-                        'No notifications yet',
+                        context.l10n.noNotificationsYet,
                         style: Z.text(14, w: FontWeight.w700, color: Z.ink2),
                       ),
                     ),
@@ -204,7 +205,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                           _NotificationRow(
                             item: items[i],
                             avatar: _buildLeadingAvatar(items[i], i),
-                            timeText: _timeAgo(items[i].createdAt),
+                            timeText: _timeAgo(context.l10n, items[i].createdAt),
                             onTap: () {
                               final item = items[i];
                               if (!item.isRead) {
